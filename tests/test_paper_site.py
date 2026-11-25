@@ -1,5 +1,4 @@
 """Check the public Pages inventory and its reader under a project-site URL."""
-from collections import defaultdict
 import csv
 from datetime import datetime
 from functools import partial
@@ -45,12 +44,20 @@ class InventoryTests(unittest.TestCase):
     def test_catalog_publication_windows(self):
         jar_volumes = {f'JAR-Volume {v}' for v in range(51, 59)}
         rows = read_jsonl(ROOT/'docs/papers.jsonl')
+        packages_by_doi = set()
+        package_ids = set()
         for row in rows:
             if 'top_100_cited' in row['cohorts']:
                 self.assertIn(row['publication_year'], range(2000, 2021), row['paper_id'])
+            self.assertLessEqual(len(row['jar_packages']), 1, row['paper_id'])
             for package in row['jar_packages']:
                 directory = Path(package['directory_path'])
                 self.assertIn(directory.parts[2], jar_volumes, package['package_id'])
+                doi = row['doi'].casefold()
+                self.assertNotIn(doi, packages_by_doi)
+                self.assertNotIn(package['package_id'], package_ids)
+                packages_by_doi.add(doi)
+                package_ids.add(package['package_id'])
 
     def test_site_progress_matches_publications(self):
         progress = json.loads((ROOT/'site/progress.json').read_bytes())
@@ -450,27 +457,20 @@ class PaperBrowserTests(unittest.TestCase):
                     self.assertGreaterEqual(box['x'], 0)
                     self.assertLessEqual(box['x'] + box['width'], width)
 
-    def test_filter_shared_doi_and_navigation(self):
-        by_doi = defaultdict(list)
-        for row in self.rows:
-            by_doi[row['doi']].append(row)
-        doi, matches = next((key, group) for key, group in by_doi.items() if len(group) == 2)
+    def test_filter_merged_package_by_doi_and_restore_search(self):
+        doi = '10.1111/1475-679x.12208'
+        row = next(row for row in self.rows if (row.get('doi') or '').casefold() == doi)
         self.visit()
         search = self.page.get_by_role('searchbox')
         search.fill(doi)
-        self.page.get_by_role('heading', name='2 catalog records', exact=True).wait_for()
-        variants = self.page.locator('.variant').all_text_contents()
-        self.assertEqual(len(set(variants)), 2)
-        self.page.get_by_label('Journal', exact=True).select_option(matches[0]['journal'])
+        self.page.get_by_role('heading', name='1 catalog record', exact=True).wait_for()
+        self.page.get_by_label('Journal', exact=True).select_option(row['journal'])
         self.page.get_by_label('Workflow', exact=True).select_option('feasibility_execution')
         saved = self.page.url
         self.page.locator('.paper-title').first.click()
         self.page.get_by_role('heading', name='Paper overview').wait_for()
-        self.assertEqual(parse_qs(urlsplit(self.page.url).query)['paper'], [matches[0]['paper_id']])
-        self.page.get_by_role('link', name='Next paper →').click()
-        self.page.locator('.identifiers').get_by_text(matches[1]['paper_id'], exact=True).wait_for()
-        self.page.go_back()
-        self.page.locator('.identifiers').get_by_text(matches[0]['paper_id'], exact=True).wait_for()
+        self.assertEqual(parse_qs(urlsplit(self.page.url).query)['paper'], [row['paper_id']])
+        self.assertEqual(self.page.get_by_role('link', name='Next paper →').count(), 0)
         self.page.go_back()
         self.assertEqual(self.page.url, saved)
         self.assertEqual(search.input_value(), doi)

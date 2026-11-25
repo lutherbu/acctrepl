@@ -19,6 +19,8 @@ Use the supplied paper identity, an authorized author ZIP and your installationâ
 python3 skills/check-execution-feasibility/scripts/feasibility.py prepare --package-id PACKAGE_ID --archive papers/packages/AUTHOR.zip --title "Paper title" --doi DOI --output .local/assessments/PACKAGE_ID
 ```
 
+For a paper with multiple imported supplements, omit `--archive` and use its catalog package ID. The default import manifest records the original files under that ID. The helper verifies each file and prepares each ZIP in its own directory.
+
 ## Establish the workflow
 
 Read the README/datasheet, entry scripts and their dependency closure. Inspect the prepared `reading/` text, original sources when needed, inventory, metadata probes and matching static report. Source evidence uses the original package-relative `file` and line numbers in its `content_path`; notebook records also give cell locations. Search documents with targeted terms before reading large logs. A static report assists discovery; its zero findings or resolved edges do not establish feasibility.

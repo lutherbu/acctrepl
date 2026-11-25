@@ -24,6 +24,7 @@ import project_layout as layout
 from scripts import reproduction_runs as reproduction
 from scripts import deposit_reproduction
 from scripts.feasibility_verdict import matches_frozen_input
+from scripts.frozen_extractions import find_extraction
 
 BASE = ROOT / '.local/runs/extended_replications'
 SKILL = ROOT / 'skills/replicate-extended-samples'
@@ -253,6 +254,7 @@ def prepare(phase, pid, years):
     job = root / phase / pid
     with locked(root / 'control.lock'):
         if (job / 'task.json').exists():
+            context(job)
             return job
         if phase in ('paper', 'pilot'):
             need(phase == 'paper' or not (root / 'freeze.json').exists(), 'Pilot selection or quota exceeded, or sweep frozen')
@@ -265,8 +267,16 @@ def prepare(phase, pid, years):
         need(not job.exists(), 'Interrupted preparation: inspect before continuing')
         job.mkdir(parents=True)
         try:
+            sources = dict(item['sources'])
             for k, p in item['sources'].items():
-                need(matches_frozen_input(inside(ROOT, p), item['hashes'][k], ROOT, sha), 'Pinned source changed: ' + p)
+                if k in ('sample', 'models'):
+                    workflow = 'samples' if k == 'sample' else 'models'
+                    need(p == f'output/{workflow}/records/{pid}.json', 'Unexpected extraction path: ' + p)
+                    source = find_extraction(ROOT, workflow, pid, item['hashes'][k])
+                    need(source is not None, 'Pinned source changed: ' + p)
+                    sources[k] = source.relative_to(ROOT).as_posix()
+                else:
+                    need(matches_frozen_input(inside(ROOT, p), item['hashes'][k], ROOT, sha), 'Pinned source changed: ' + p)
             shutil.copytree(skill, job / 'skill', ignore=shutil.ignore_patterns('__pycache__'))
             work = job / 'work'
             work.mkdir()
@@ -290,8 +300,8 @@ def prepare(phase, pid, years):
                 for f in read(predecessor / 'local_inputs.json')['files']:
                     if f['role'] == 'code':
                         base_code[f['path']] = {'path': (predecessor / f['template']).relative_to(ROOT).as_posix(), 'sha256': f['template_sha256']}
-            samples = read(ROOT / item['sources']['sample'])
-            task = dict(item, schema_version='1.0', phase=phase, years=years, repository=str(ROOT),
+            samples = read(ROOT / sources['sample'])
+            task = dict(item, sources=sources, schema_version='1.0', phase=phase, years=years, repository=str(ROOT),
                         worker=WORKER, skill_files=tree(job/'skill'), base_code=base_code,
                         samples=[{k:s[k] for k in ('sample_id','sample_label','sample_unit','sample_period','period_detail')} for s in samples['samples']],
                         commands={cmd: [sys.executable,str(Path(__file__).resolve()),cmd,'--job',str(job)]
@@ -316,6 +326,12 @@ def context(job):
     need(job.parents[1] == root_for(task['years']) and task['paper_id'] == job.name
          and task['phase'] == job.parent.name and identity['task_sha256'] == sha(job/'task.json')
          and identity['skill_files'] == tree(job/'skill') == task['skill_files'], 'Job identity or skill changed')
+    if not (job/'report.json').is_file():
+        for key in ('sample', 'models'):
+            if key in task.get('sources', {}):
+                assigned = inside(ROOT, task['sources'][key])
+                need(assigned.is_file() and sha(assigned) == task['hashes'][key],
+                     'An extraction changed at its assigned path. Prepare a fresh job with the intended inputs.')
     return job, task
 
 

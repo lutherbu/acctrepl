@@ -59,13 +59,15 @@ def materialize(record, *, root=ROOT, crops=False, check=False, verify_inputs=Fa
             raise ValueError(f'Supply the pinned {name}: {path}')
     if crops:
         import pymupdf
+        pdf_path = layout.artifact_path(refs['pdf']['path'], root)
         seen = set()
-        with pymupdf.open(layout.artifact_path(refs['pdf']['path'], root)) as pdf:
-            for ev in regions(record):
-                digest = ev['crop_sha256']
-                if digest in seen:
-                    continue
-                seen.add(digest)
+        for ev in regions(record):
+            digest = ev['crop_sha256']
+            if digest in seen:
+                continue
+            seen.add(digest)
+            # Match render_result_evidence: prior renders on the same handle can affect pixels.
+            with pymupdf.open(pdf_path) as pdf:
                 if ev['pdf_sha256'] != refs['pdf']['sha256'] or not 1 <= ev['page'] <= len(pdf):
                     raise ValueError('Region is bound to a different PDF or page')
                 clip = pymupdf.Rect(ev['bbox'])
@@ -73,7 +75,7 @@ def materialize(record, *, root=ROOT, crops=False, check=False, verify_inputs=Fa
                 if clip.is_empty or not page.rect.contains(clip) or not 0 < ev['scale'] <= 8:
                     raise ValueError('Invalid PDF region')
                 payload = page.get_pixmap(matrix=pymupdf.Matrix(ev['scale'], ev['scale']), clip=clip, alpha=False).tobytes('png')
-                save(root, {'path':ev['crop_path'], 'sha256':digest}, payload, check)
+            save(root, {'path':ev['crop_path'], 'sha256':digest}, payload, check)
 
 
 def main():

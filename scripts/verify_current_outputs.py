@@ -15,6 +15,7 @@ from scripts import rebuild_indexes as ix
 from scripts import update_paper_catalog as catalog
 from scripts import publication as pub
 from scripts.feasibility_verdict import reviewed_bytes, classify, matches_frozen_input
+from scripts.frozen_extractions import find_extraction
 from project_layout import PATHS
 
 
@@ -75,6 +76,10 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
                     reviewed_bytes(d)
                 elif classify(read(f)) != d:
                     raise ValueError(f'Missing or inconsistent published feasibility verdict: {f}')
+            if wf == 'feasibility_reproduction':
+                sample_hash = d.get('provenance', {}).get('sample_record_sha256')
+                if sample_hash and not find_extraction(root, 'samples', item['id'], sample_hash, canonical=True):
+                    raise ValueError(f'Cannot resolve the original feasibility sample: {f}')
             if wf == 'models':
                 for key in ('reading','pdf'):
                     source = d['source_inputs'][key]

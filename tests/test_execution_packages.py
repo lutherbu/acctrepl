@@ -106,6 +106,41 @@ def test_prepare_without_data_still_stages_environment(tmp_path):
     assert item['related_packages'][0]['discovery_only'] is True
 
 
+def test_prepare_paper_bundle_keeps_same_named_members_separate(tmp_path):
+    import subprocess
+
+    base = tmp_path / 'imports'
+    directory = base / 'paper'
+    directory.mkdir(parents=True)
+    archives = [makezip(directory / f'{name}.zip', [('readme.txt', name)])
+                for name in ('datasheet', 'appendices')]
+    paths = [file.relative_to(base).as_posix() for file in archives]
+    checksums = [sha(file) for file in archives]
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps({
+        'destination_root': str(base),
+        'files': [{'destination_path': path, 'sha256': checksum}
+                  for path, checksum in zip(paths, checksums, strict=True)],
+        'packages': [{'package_id': 'paper-package', 'package_path': 'paper', 'directory_path': 'paper',
+                      'material_files': paths, 'source_package_ids': ['paper-package', 'appendix-id']}],
+    }))
+    catalog = tmp_path / 'catalog.json'
+    catalog.write_text('{}')
+    work = tmp_path / 'work'
+    command = [sys.executable, str(SCRIPTS / 'feasibility.py'), 'prepare', '--manifest', str(manifest),
+               '--package-id', 'paper-package', '--catalog', str(catalog), '--output', str(work)]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    item = json.loads((work / 'work_item.json').read_text())
+    assert {source['path'] for source in item['sources']} == {
+        '_archive_datasheet/readme.txt', '_archive_appendices/readme.txt',
+    }
+    assert item['output_header']['provenance']['package_files'] == [
+        {'path': path, 'sha256': checksum} for path, checksum in zip(paths, checksums, strict=True)
+    ]
+    assert [sha(file) for file in archives] == checksums
+
+
 def test_single_column_csv_metadata(tmp_path):
     (tmp_path/'ids.csv').write_text('firm_id\n001\n002\n')
     r=bounded_metadata(tmp_path,'ids.csv',tmp_path/'probe.json')
