@@ -7,8 +7,37 @@ from pathlib import Path
 import pytest
 
 from scripts import publication as pub, publish_record, publish_reproduction
+from scripts.frozen_extractions import canonical_hash, find_extraction
 from scripts import reproduction_runs as runs, update_paper_catalog as catalog
 from project_layout import runtime_executable
+
+
+def test_only_superseded_inputs_pinned_by_a_public_result_are_retained(tmp_path):
+    sample = tmp_path / 'draft.json'
+    pid = 'W1'
+    root = tmp_path / 'checkout'
+    (root / 'output/samples/records').mkdir(parents=True)
+    sample.write_bytes(pub.encode({'paper_id': pid, 'version': 1}))
+    publish_record.publish(root, 'samples', sample)
+    original = {'paper_id': pid, 'version': 2}
+    sample.write_bytes(pub.encode(original))
+    publish_record.publish(root, 'samples', sample)
+    assert not (root/'papers/extraction_snapshots').exists()
+    assessment = root/'output/feasibility_reproduction/records/W1.json'
+    assessment.parent.mkdir(parents=True)
+    assessment.write_bytes(pub.encode({'paper_id': pid, 'provenance': {'sample_record_sha256': canonical_hash(original)}}))
+    publish_record.publish(root, 'samples', sample)
+    assert not (root/'papers/extraction_snapshots').exists()
+    sample.write_bytes(pub.encode({'paper_id': pid, 'version': 3}))
+    publish_record.publish(root, 'samples', sample)
+    snapshot = find_extraction(root, 'samples', pid, canonical_hash(original), canonical=True)
+    assert snapshot.name == pub.byte_hash(pub.encode(original)) + '.json'
+    assert snapshot.read_bytes() == pub.encode(original)
+    snapshot.write_bytes(snapshot.read_bytes() + b' ')
+    assert find_extraction(root, 'samples', pid, canonical_hash(original), canonical=True) is None
+    other = pub.encode({'paper_id': 'W2', 'version': 2})
+    (snapshot.parent/(pub.byte_hash(other) + '.json')).write_bytes(other)
+    assert find_extraction(root, 'samples', pid, pub.byte_hash(other)) is None
 
 
 def write(path, value):

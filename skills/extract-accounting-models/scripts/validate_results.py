@@ -4,6 +4,8 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
+import unicodedata
 
 # Resolve frozen artifact locations without rewriting research records.
 _layout_root = Path(__file__).resolve().parents[3]
@@ -124,6 +126,27 @@ def numeric_cells(value, path=''):
             yield from numeric_cells(child, f'{path}/{i}')
 
 
+def accounting_negative_value(text):
+    """Read a whole, unsigned parenthesized magnitude using accounting notation."""
+    printed = unicodedata.normalize('NFKC', text).strip()
+    if not re.fullmatch(r'\(\s*[0-9.][^()]*\)', printed):
+        raise ValueError(f'Expected an unsigned parenthesized magnitude: {text!r}')
+    return -calculator.parse_number(text)
+
+
+def supported_accounting_sign(data, path, cell):
+    match = re.fullmatch(r'/descriptive_statistics/(\d+)/variables/(\d+)/statistics/(\d+)/cell', path)
+    if not match or cell['value'] >= 0:
+        return False
+    group_index, row_index, stat_index = map(int, match.groups())
+    row = data['descriptive_statistics'][group_index]['variables'][row_index]
+    prefix = 'Parentheses denote negative descriptive values. '
+    documented = any(note.startswith(prefix) and note[len(prefix):].strip() for note in row['review_notes'])
+    if not documented or not row['statistics'][stat_index]['evidence']:
+        return False
+    return accounting_negative_value(cell['text']) == cell['value']
+
+
 def validate(data, paper=None, sample_record=None, base=None, pdf_path=None, workspace=None):
     errors = schema_errors(data, 'output.v2.schema.json')
     if errors:
@@ -134,7 +157,7 @@ def validate(data, paper=None, sample_record=None, base=None, pdf_path=None, wor
         errors.append('Frozen specification fields changed during enrichment')
     for path, cell in numeric_cells(data):
         try:
-            if calculator.parse_number(cell['text']) != cell['value']:
+            if calculator.parse_number(cell['text']) != cell['value'] and not supported_accounting_sign(data, path, cell):
                 errors.append(f'{path}: numeric value differs from printed cell text')
         except ValueError as exc:
             errors.append(f'{path}: {exc}')

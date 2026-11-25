@@ -44,6 +44,8 @@ A reported distribution of coefficient estimates belongs in that parameter’s `
 
 ## Descriptive groups
 
+If a descriptive table uses accounting parentheses for negative quantities, retain the printed parentheses in `cell.text` and the signed number in `cell.value`. Use `statistic(..., accounting_negative=True)` for a parenthesized unsigned magnitude. In the descriptive variable’s `review_notes`, start a note with `Parentheses denote negative descriptive values. ` and explain how the paper establishes the sign. Cite the table legend or the displayed values that establish it in the cell’s evidence. Parentheses around regression test statistics retain their usual enclosure convention.
+
 Each group identifies the actual sample and table/panel, with `sample_relation` to linked baseline models: exact, broader, narrower, different or unclear. Use unclear when equality cannot be established. Variable-specific N belongs in that row's statistics; never fill it from the model or parent sample.
 
 Descriptive rows have `statistics_about=data_values`. Link each variable row to baseline model variables with relation `exact`, `raw_version`, `component` or `unclear`. A raw market-value row is not the summary of log market value. A `component` row is an input to the retained variable, not a downstream score, prediction error or ratio containing it. Variable IDs are model-local; match both the model and the actual variable, including time indices. Current-earnings summaries are not exact summaries of future earnings; preserve any timing/sample limitation explicitly rather than assuming shifted means or Ns. Do not link every outcome row to every model’s `dv`. Do not use `unclear` to attach an intercept distribution to an outcome; omit an invalid link. Duplicate exact targets across different rows in one group are rejected. Do not multiply component means to produce an interaction mean. Preserve group-specific units and source sign/scaling inconsistencies.
@@ -56,7 +58,7 @@ Add the frozen skill's `scripts` directory to Python's import path. `results_hel
 
 - `new_enrichment(base)`; `new_result_set(id,label,statistic_kind=None,alternative='unknown',df=None)`.
 - `new_parameter(id,label,variable_ids,target_kind='predictor',estimate=None,statistic=None,statistic_kind='t',standard_error=None,p_value=None,marker=None,evidence=None,estimate_kind='coefficient')`.
-- `new_descriptive_group(id,label,model_ids)`, `new_descriptive_variable(name,links,units,evidence)`, `statistic(name,value,evidence,percentile=None,reported_label=None)`, `variable_link(model_id,variable_id,relation='exact')`, `location(page,table,panel=None,column=None,page_end=None)`.
+- `new_descriptive_group(id,label,model_ids)`, `new_descriptive_variable(name,links,units,evidence)`, `statistic(name,value,evidence,percentile=None,reported_label=None,*,accounting_negative=False)`, `variable_link(model_id,variable_id,relation='exact')`, `location(page,table,panel=None,column=None,page_end=None)`.
 - `derive_statistics.context(kind,alternative='unknown',df=None,...)` constructs test metadata; `kind='wald_ratio'` enables the conventional SE-only rule while leaving its reference unknown. Fill evidence and explanatory notes. The constructor does not establish what the authors did.
 - `model_result.source_quote(paper,page,needle)` locates literal source wording. It preserves numbers, signs and punctuation.
 

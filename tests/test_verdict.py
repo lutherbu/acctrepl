@@ -104,9 +104,9 @@ class VerdictTests(unittest.TestCase):
     def select(self, cohort, subject):
         return self.page.locator(f'select[data-cohort="{cohort}"][data-id="{subject}"]')
 
-    def download(self):
+    def download(self, button='#export-verdicts'):
         with self.page.expect_download() as event:
-            self.page.locator('#export-verdicts').click()
+            self.page.locator(button).click()
         self.assertEqual(event.value.suggested_filename, 'progress_overrides.json')
         return json.loads(event.value.path().read_bytes())
 
@@ -122,7 +122,9 @@ class VerdictTests(unittest.TestCase):
         original = (self.root/'site/progress_overrides.json').read_bytes()
         cited.select_option('not_applicable')
         jar.select_option('blocked')
-        edited = self.download()
+        self.expect(self.page.locator('#export-verdicts')).to_be_disabled()
+        edited = self.download('#save-verdicts')
+        self.assertEqual(self.download(), edited)
         counts = cohort_progress(self.root, edited)
         self.assertEqual(counts['cited']['classes']['not_applicable']['unexecuted'], 1)
         self.assertEqual(counts['cited']['classes']['blocked']['unexecuted'], 1)
@@ -131,7 +133,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual((self.root/'site/progress_overrides.json').read_bytes(), original)
         jar.select_option('')
         self.expect(jar.locator('option:checked')).to_contain_text('Preparation required')
-        restored = self.download()
+        restored = self.download('#save-verdicts')
         self.assertEqual(cohort_progress(self.root, restored)['jar']['classes']
                          ['preparation_required']['unexecuted'], 1)
         self.page.locator('#import-verdicts').set_input_files({
@@ -150,11 +152,78 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.download(), legacy)
         second.select_option('ready')
         self.select('jar', PACKAGE).select_option('undetermined')
-        final = self.download()
+        final = self.download('#save-verdicts')
         self.assertEqual(final['jar']['ids_by_verdict'], {'ready': [SECOND], 'undetermined': [PACKAGE]})
         counts = cohort_progress(self.root, final)['jar']['classes']
         self.assertEqual(counts['ready']['unexecuted'], 1)
         self.assertEqual(counts['undetermined']['unexecuted'], 1)
+
+    def test_class_filter_matches_effective_verdict_for_each_visible_cohort(self):
+        classification = self.page.locator('#classification')
+        rows = self.page.locator('tr[data-paper-id]')
+        classification.select_option('blocked')
+        self.expect(rows).to_have_count(2)
+        self.assertEqual(rows.evaluate_all('rows => rows.map(r => r.dataset.paperId)'), [PAPER, 'W128'])
+        self.expect(self.select('cited', PAPER)).to_be_visible()
+        self.expect(self.select('jar', PACKAGE)).to_have_count(0)
+        self.page.locator('#cohort').select_option('jar')
+        self.expect(self.page.locator('#count')).to_have_text('0 catalog records')
+        classification.select_option('preparation_required')
+        self.expect(rows).to_have_count(1)
+        self.expect(self.select('jar', PACKAGE)).to_be_visible()
+        self.expect(self.select('cited', PAPER)).to_have_count(0)
+        classification.select_option('undetermined')
+        self.expect(rows.first).to_have_attribute('data-paper-id', SECOND)
+        self.page.locator('#clear').click()
+        self.expect(classification).to_have_value('')
+        self.expect(self.select('cited', PAPER)).to_be_visible()
+        self.expect(self.select('jar', PACKAGE)).to_be_visible()
+        classification.select_option('unclassified')
+        # The second JAR package has an assessed Undetermined verdict. Other
+        # papers in the fixture lack assessments and individual overrides.
+        self.expect(self.page.locator('#count')).to_have_text('26 catalog records')
+        self.expect(self.select('jar', SECOND)).to_have_count(0)
+
+    def test_drafts_survive_paging_and_filtering_until_explicit_save(self):
+        rows = self.page.locator('tr[data-paper-id]')
+        size = self.page.locator('#page-size')
+        save = self.page.locator('#save-verdicts')
+        export = self.page.locator('#export-verdicts')
+        classification = self.page.locator('#classification')
+        self.expect(size).to_have_value('25')
+        self.expect(rows).to_have_count(25)
+        self.expect(save).to_be_disabled()
+        size.select_option('10')
+        self.expect(rows).to_have_count(10)
+        self.select('cited', 'W102').select_option('ready')
+        self.expect(save).to_be_enabled()
+        self.expect(export).to_be_disabled()
+        self.page.locator('#next').click()
+        self.expect(self.page.locator('#page')).to_have_text('Page 2 of 3')
+        self.page.locator('#next').click()
+        self.expect(rows).to_have_count(9)
+        self.select('cited', 'W128').select_option('')
+        classification.select_option('ready')
+        self.expect(self.page.locator('#count')).to_have_text('0 catalog records')
+        classification.select_option('blocked')
+        self.expect(rows).to_have_count(2)
+        self.expect(self.select('cited', 'W128')).to_have_value('')
+        classification.select_option('')
+        size.select_option('50')
+        self.expect(rows).to_have_count(29)
+        self.expect(self.select('cited', 'W102')).to_have_value('ready')
+        self.expect(self.select('cited', 'W128')).to_have_value('')
+        classification.select_option('blocked')
+        self.expect(rows).to_have_count(2)
+        saved = self.download('#save-verdicts')
+        self.assertEqual(saved['cited']['ids_by_verdict'], {'access_blocked': [PAPER], 'ready': ['W102']})
+        self.expect(save).to_be_disabled()
+        self.expect(export).to_be_enabled()
+        self.expect(rows).to_have_count(1)
+        self.expect(rows.first).to_have_attribute('data-paper-id', PAPER)
+        self.assertEqual(self.download(), saved)
+        classification.select_option('ready')
+        self.expect(rows.first).to_have_attribute('data-paper-id', 'W102')
 
     def test_chart_renders_final_classes_from_a_new_progress_snapshot(self):
         progress = cohort_progress(self.root)
@@ -211,10 +280,14 @@ class VerdictTests(unittest.TestCase):
             'name': 'invalid.json', 'mimeType': 'application/json', 'buffer': json.dumps(duplicate).encode()})
         self.expect(self.page.locator('#status')).to_contain_text('Could not import verdicts')
         self.expect(editor).to_have_value('ready')
-        self.assertIn(PAPER, self.download()['cited']['ids_by_verdict']['ready'])
+        self.expect(self.page.locator('#export-verdicts')).to_be_disabled()
+        self.assertIn(PAPER, self.download('#save-verdicts')['cited']['ids_by_verdict']['ready'])
 
     def test_file_mode_reads_only_selected_checkout(self):
-        paths = ['docs/papers.jsonl', 'site/progress_overrides.json', SCHEMA.as_posix(), f'papers/pdf/{PAPER}.pdf']
+        paths = ['docs/papers.jsonl', 'site/progress_overrides.json', SCHEMA.as_posix(), f'papers/pdf/{PAPER}.pdf',
+                 f'output/feasibility_reproduction/records/{PAPER}.json',
+                 f'output/feasibility_execution/packages/{PACKAGE}/assessment.json',
+                 f'output/feasibility_execution/packages/{SECOND}/assessment.json']
         files = {p: (self.root/p).read_text() for p in paths}
         self.page.add_init_script("""
           const files = %s;
@@ -233,3 +306,8 @@ class VerdictTests(unittest.TestCase):
         self.expect(self.select('cited', PAPER).locator('option:checked')).to_have_text('Blocked (imported data verdict)')
         row = self.page.locator(f'tr[data-paper-id="{PAPER}"]')
         self.expect(row.get_by_role('link', name='Local PDF')).to_have_attribute('href', re.compile('^blob:'))
+        self.page.locator('#classification').select_option('preparation_required')
+        self.select('jar', PACKAGE).select_option('ready')
+        saved = self.download('#save-verdicts')
+        self.assertEqual(saved['jar']['ids_by_verdict'], {'ready': [PACKAGE]})
+        self.expect(self.page.locator('#count')).to_have_text('0 catalog records')

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import publication as pub, rebuild_indexes
 from scripts.feasibility_verdict import classify
+from scripts.frozen_extractions import preserve_replaced_extraction
 
 
 def read(path):
@@ -122,9 +123,11 @@ def publish(project, workflow, source, *, item=None, review=None):
         private = archive(root,workflow,pid,source).parent.parent
         with (private/'publish.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
+            replacement = pub.encode(clean) if clean != raw else source.read_bytes()
             if target.exists():
                 archive(root,workflow,pid,target)
-            atomic_write(target, pub.encode(clean) if clean!=raw else source.read_bytes())
+                preserve_replaced_extraction(root, workflow, pid, target.read_bytes(), replacement)
+            atomic_write(target, replacement)
             atomic_write(private/'receipt.json',pub.encode({'original_sha256':pub.sha(source),'public_sha256':pub.sha(target)}))
     else:
         raise ValueError('Unknown record workflow')

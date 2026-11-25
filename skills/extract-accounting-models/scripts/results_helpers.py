@@ -50,9 +50,13 @@ def new_descriptive_variable(name, links=None, units=None, evidence=None):
             'statistics': [], 'evidence': deepcopy(evidence or []), 'review_notes': []}
 
 
-def statistic(name, value, evidence=None, percentile=None, reported_label=None):
+def statistic(name, value, evidence=None, percentile=None, reported_label=None, *, accounting_negative=False):
+    cell = number_cell(value)
+    if accounting_negative:
+        from validate_results import accounting_negative_value
+        cell['value'] = accounting_negative_value(cell['text'])
     return {'name': name, 'percentile': percentile, 'reported_label': reported_label or name,
-            'cell': number_cell(value), 'evidence': deepcopy(evidence or [])}
+            'cell': cell, 'evidence': deepcopy(evidence or [])}
 
 
 def variable_link(model_id, variable_id, relation='exact'):

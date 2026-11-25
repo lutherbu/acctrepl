@@ -80,6 +80,24 @@ def prepare(args):
             dest=root/'_audit_supplements'/file.name;dest.parent.mkdir(exist_ok=True)
             if dest.exists():raise ValueError('Attachment collision')
             shutil.copy2(file,dest)
+    elif unit.get('source_package_ids'):
+        state = None
+        for entry in source_files:
+            file = safe(package_base, entry['path'])
+            destination = safe(root, file.relative_to(original))
+            if file.suffix.lower() == '.zip':
+                member_root = destination.with_name('_archive_' + destination.stem)
+                if member_root.exists():
+                    raise ValueError('Archive directory collision: ' + str(member_root.relative_to(root)))
+                state = extract(file, member_root, state)
+            else:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if destination.exists():
+                    raise ValueError('Attachment collision: ' + str(destination.relative_to(root)))
+                shutil.copy2(file, destination)
+        if state:
+            save(out/'extraction_provenance.json', state)
+            limitations.extend(state['issues'])
     else:
         shutil.copytree(original,root,dirs_exist_ok=True,symlinks=True)
     archive_report=inspect_rar_sources(root)

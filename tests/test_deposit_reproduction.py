@@ -124,6 +124,43 @@ class DepositReproductionTests(unittest.TestCase):
             self.assertEqual(report['route'], 'author_deposit')
             self.assertEqual(extension.read(frozen/'inventory.json'), [{'paper_id': 'unrelated'}])
             self.assertEqual(extension.read(frozen/'freeze.json'), {'historical': True})
+            # A different frozen assignment must read both exact historical inputs after a correction.
+            from scripts.frozen_extractions import preserve_replaced_extraction
+            inventory = extension.inventory(self.paper)
+            save(base/'years_6/inventory.json', inventory)
+            extension.prepare('paper', self.paper, 8)
+            original_report = (extension.PUBLIC/self.paper/'report.json').read_bytes()
+            originals = {'samples': sample, 'models': models}
+            snapshots = {}
+            for workflow, src in originals.items():
+                original = src.read_bytes()
+                changed = extension.read(src)
+                if workflow == 'samples':
+                    changed['samples'][0]['sample_label'] = 'Revised experiment'
+                else:
+                    changed['models'] = [{'model_id': 'revised'}]
+                new_bytes = pub.encode(changed)
+                snapshots[workflow] = preserve_replaced_extraction(self.root, workflow, self.paper, original, new_bytes)
+                src.write_bytes(new_bytes)
+            self.assertEqual(extension.inventory(self.paper)[0]['hashes']['sample'], pub.sha(sample))
+            with self.assertRaisesRegex(ValueError, 'changed at its assigned path'):
+                extension.prepare('paper', self.paper, 8)
+            old_job = extension.prepare('pilot', self.paper, 6)
+            old_task = extension.read(old_job/'task.json')
+            self.assertEqual(old_task['samples'][0]['sample_label'], 'Experiment')
+            self.assertEqual(self.root/old_task['sources']['sample'], snapshots['samples'])
+            self.assertEqual(self.root/old_task['sources']['models'], snapshots['models'])
+            self.assertEqual(extension.read(snapshots['models'])['models'], [])
+            self.assertEqual((extension.PUBLIC/self.paper/'report.json').read_bytes(), original_report)
+            save(base/'years_7/inventory.json', inventory)
+            original_snapshot = snapshots['samples'].read_bytes()
+            snapshots['samples'].write_bytes(sample.read_bytes())
+            with self.assertRaisesRegex(ValueError, 'Pinned source changed'):
+                extension.prepare('pilot', self.paper, 7)
+            snapshots['samples'].unlink()
+            with self.assertRaisesRegex(ValueError, 'Pinned source changed'):
+                extension.prepare('pilot', self.paper, 7)
+            snapshots['samples'].write_bytes(original_snapshot)
             self.raw.write_bytes(b'changed after preflight')
             with self.assertRaisesRegex(ValueError, 'differs from its frozen inputs'):
                 extension.validate(job)

@@ -8,6 +8,7 @@ import sys
 
 # Also support scripts invoked directly from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.frozen_extractions import find_extraction, workflow_for
 _rules = import_module('skills.check-replication-feasibility.scripts.verdicts')
 execution_verdict = _rules.execution_verdict
 reproduction_verdict = _rules.reproduction_verdict
@@ -39,7 +40,10 @@ def reviewed_bytes(document):
 
 
 def matches_frozen_input(path, expected, project, digest):
-    """Accept a pinned source or its byte-exact, evidence-preserving feasibility migration."""
+    """Check original extraction bytes, current sources or a verified feasibility migration."""
+    workflow = workflow_for(project, path)
+    if workflow:
+        return find_extraction(project, workflow, path.stem, expected) is not None
     if not path.is_file():
         return False
     if digest(path) == expected:

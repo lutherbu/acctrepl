@@ -1,16 +1,16 @@
 # Accounting-paper extraction and reproduction
 
-This repository pairs accounting papers with their extracted samples and reported regressions, assessments of data access, and results obtained from running code. The catalog covers 500 citation-ranked papers published in 2000–2020 and 159 author packages from the Journal of Accounting Research (JAR), volumes 51–58, issue years 2013–2020. Nine packages overlap the citation cohort. One JAR paper has two separately archived packages, giving 650 catalog records and 649 distinct DOIs. The CSV and JSONL link each record to its outputs using repository-relative paths. [Browse papers on GitHub Pages](https://lutherbu.github.io/acctrepl/#papers) · [CSV catalog](docs/papers.csv) · [JSONL catalog](docs/papers.jsonl)
+This repository pairs accounting papers with their extracted samples and reported regressions, assessments of data access, and results obtained from running code. The catalog covers 500 citation-ranked papers published in 2000–2020 and 158 author packages from the Journal of Accounting Research (JAR), volumes 51–58, issue years 2013–2020. Each JAR paper has one package containing its downloaded supplements. Nine papers overlap the citation cohort, giving 649 catalog records. The CSV and JSONL link each record to its outputs using repository-relative paths. [Browse papers on GitHub Pages](https://lutherbu.github.io/acctrepl/#papers) · [CSV catalog](docs/papers.csv) · [JSONL catalog](docs/papers.jsonl)
 
 ## Per-paper publications
 
 | Workflow | Contents | Papers or packages |
 | --- | --- | ---: |
-| [Samples](output/samples/records/) | Baseline sample sizes, units, periods, data sources and supporting text | 507 |
-| [Models](output/models/records/) | Specifications, variable definitions, reported estimates, inference and descriptive statistics | 174 |
+| [Samples](output/samples/records/) | Baseline sample sizes, units, periods, data sources and supporting text | 649 |
+| [Models](output/models/records/) | Specifications, variable definitions, reported estimates, inference and descriptive statistics | 324 |
 | [Reproduction feasibility](output/feasibility_reproduction/records/) | Assessment of independently reconstructing each baseline fit with the resources available when it was assessed | 167 |
 | [Reproductions](output/reproductions/packages/) | Reviewed builds or documented blockers for 47 historical reconstructions and two follow-ups using author deposits | 49 |
-| [Execution feasibility](output/feasibility_execution/packages/) | An assessment, proposed patch and review for each author package | 159 |
+| [Execution feasibility](output/feasibility_execution/packages/) | An assessment, proposed patch and review for each author package | 158 |
 | [Executions](output/executions/packages/) | A reviewed author analysis, code, available results and a recipe for its minimal inputs | 3 |
 | [Extended-sample replications](output/replications/packages/) | Paper-level reports, replay code and results for the default five-year extension | 51 |
 
@@ -37,13 +37,13 @@ The paper catalog appears below Deliverables on the homepage and reads `docs/pap
 
 The homepage reads `site/progress.json`. The headline counts each paper once when at least one required analysis finishes successfully for the original sample period. The snapshot also records how many papers were attempted. Agreement with published estimates is evaluated separately.
 
-The two bars show feasibility by workflow and display the snapshot's UTC update time. The citation bar covers from-scratch reconstructions among 500 citation-ranked papers. The JAR bar counts a package once if its author code ran a required analysis or if newly written code ran one using that package's deposited data. It covers 159 packages. Colors identify the five feasibility classes, and stripes identify entries without a successful run under the corresponding workflow.
+The two bars show feasibility by workflow and display the snapshot's UTC update time. The citation bar covers from-scratch reconstructions among 500 citation-ranked papers. The JAR bar counts a package once if its author code ran a required analysis or if newly written code ran one using that package's deposited data. The JAR cohort covers 158 packages. Colors identify the five feasibility classes, and stripes identify entries without a successful run under the corresponding workflow.
 
 The homepage applies the project author's [manual verdicts](site/progress_overrides.json) to the assessed scopes. In the citation cohort, individual paper verdicts include manual exclusions under Blocked. For JAR, the existing cohort rule sets undetermined data availability to public acquisition before combining it with code readiness. Explicit individual final classifications take precedence. The JSON snapshot reports how many entries in each class received a manual verdict. Execution counts always come from the run records.
 
 After updating the catalog, assessments, runs, or manual verdicts, run `python3 scripts/site_progress.py` in a terminal. When manual verdicts exist, the script asks twice before writing: first to apply the verdicts, then to write the counts. Enter `yes` separately at each prompt. Use `python3 scripts/site_progress.py --check` for an unattended, read-only freshness check.
 
-Use the [feasibility verdict editor](utils/verdict.html) to search the paper catalog and change a classification. Shared papers have separate controls for independent reconstruction and their JAR package. Select the inherited verdict to remove an individual override. **Export verdicts** downloads the complete `progress_overrides.json`, including cohort rules and edits outside the current view. Place it in `site/` and run the refresh command above, or use **Import verdicts** to continue editing a saved file.
+Use the [feasibility verdict editor](utils/verdict.html) to filter papers by cohort and current classification. A paper in both cohorts has a separate verdict for each workflow. Choose how many rows appear per page. Pending edits stay available as you change pages or filters. Select the inherited verdict to remove an individual override. **Save changes** applies all pending edits and downloads the complete `progress_overrides.json`, including cohort rules and verdicts outside the current view. Filters reflect the saved classifications. Place the file in `site/` and run the refresh command above. Use **Import verdicts** to open a saved file or **Export verdicts** to download another copy.
 
 When serving the checkout on localhost, the editor links to available files under `papers/pdf/` beside each DOI. On GitHub Pages, use **Choose PDF folder** to open those same files from your computer. PDFs stay in the browser. If you open the HTML file directly in a browser with directory access, select **Open local checkout** and choose the repository root.
 
@@ -51,7 +51,7 @@ The export helper writes one JSONL each for samples, models, both feasibility wo
 
 ## Paper inputs and licensed resources
 
-Place authorized PDFs under `papers/pdf/`, parsed readings under `papers/parsed/`, and author archives under `papers/packages/`. The JAR importer, `scripts/import_jar_packages.py`, selects volumes 51 through 58 inclusive by default. These directories and the working data directories are Git-ignored. Published tables, descriptive statistics, code and the bibliographic paper catalog are versioned. Install the relevant Python dependencies from [docs/requirements.txt](docs/requirements.txt).
+Both cohorts use `papers/pdf/<paper_id>.pdf` for the main article and `papers/parsed/<paper_id>.json` for its page-linked text. The catalog records each file's path and checksum. Use the catalog's paper ID for a JAR package that overlaps the citation cohort. Some local article copies are accepted manuscripts. The JAR importer, `scripts/import_jar_packages.py`, copies author-deposited materials into `papers/packages/` and selects volumes 51 through 58 inclusive by default. It groups supplements with the same DOI in the same paper folder under one package ID and preserves the original files. Article files and author deposits are supplied locally and are Git-ignored. Published tables, descriptive statistics, code and the bibliographic paper catalog are versioned. Install the relevant Python dependencies from [docs/requirements.txt](docs/requirements.txt).
 
 ```sh
 python3 scripts/pdf_to_json.py --help
@@ -59,6 +59,8 @@ python3 scripts/model_sources.py W2015142764 --verify-inputs
 ```
 
 Each model record binds the exact reading and PDF used for extraction. These can differ from the bibliographic catalog copy. The model-source helper regenerates the model’s original specification structure under `.local/model_bases/`. With `--crops` it regenerates and verifies the cited page regions from the pinned PDF. Historical evidence retained only as a checksum uses a `urn:sha256:` identifier. Published checksums bind the files in this checkout. Fields marked historical or executed preserve earlier byte identities where path changes altered a file.
+
+When a corrected extraction replaces an input to a published result, the original is retained under `papers/extraction_snapshots/<workflow>/<paper_id>/<sha256>.json`. Historical replications resolve their recorded input hashes there. A new per-paper assignment uses the current catalog records.
 
 ### Build a local resource catalog
 

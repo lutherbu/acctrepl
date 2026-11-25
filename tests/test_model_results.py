@@ -215,6 +215,36 @@ class ResultValidationTests(unittest.TestCase):
         self.data['descriptive_statistics'][0]['variables'][0]['statistics'][0]['cell']['value'] = 11
         self.assertTrue(any('printed cell' in e for e in self.errors()))
 
+    def test_documented_accounting_sign_applies_only_to_descriptive_cells(self):
+        literal = 'Parentheses indicate losses. X mean (0.11).'
+        self.paper['pages'][0]['text'] += ' ' + literal
+        source = [quote(1, literal)]
+        row = self.data['descriptive_statistics'][0]['variables'][0]
+        stat = helpers.statistic('mean', '(0.11)', source, accounting_negative=True)
+        self.assertEqual({'text': '(0.11)', 'value': -0.11}, stat['cell'])
+        row['statistics'][0] = stat
+        self.assertTrue(any('printed cell' in e for e in self.errors()))
+        row['review_notes'] = ['Parentheses denote negative descriptive values. The table legend identifies losses.']
+        self.assertEqual([], self.errors())
+        stat['evidence'] = []
+        self.assertTrue(any('printed cell' in e for e in self.errors()))
+        stat['evidence'] = source
+        for printed, value in [('(0.11)', -0.12), ('0.11', -0.11), ('(+0.11)', -0.11)]:
+            with self.subTest(printed=printed, value=value):
+                stat['cell'] = {'text': printed, 'value': value}
+                self.assertTrue(self.errors())
+        for printed, value in [('(-0.11)', -0.11), ('(0.11)', 0.11)]:
+            stat['cell'] = {'text': printed, 'value': value}
+            self.assertEqual([], self.errors())
+        with self.assertRaises(ValueError):
+            helpers.statistic('mean', '0.11', source, accounting_negative=True)
+        parameter = self.data['models'][0]['results']['result_sets'][0]['parameters'][0]
+        statistic = parameter['reported']['statistic']
+        statistic['cell']['text'] = '(2.0)'
+        self.assertEqual([], self.errors())
+        statistic['cell']['value'] = -2.0
+        self.assertTrue(any('printed cell' in e for e in self.errors()))
+
     def test_unknown_roles_have_reason_and_no_default_control(self):
         self.raw['models'][0]['research_roles'][0].update(is_research_interest=None, evidence=[], reason='The source does not identify its role.')
         self.data = calc.merge_enrichment(self.base, self.raw, 'base.json', '0'*64)
@@ -263,6 +293,41 @@ class ResultValidationTests(unittest.TestCase):
 
 
 class RegionEvidenceTests(unittest.TestCase):
+    def test_rematerialize_overlapping_image_regions_at_different_scales(self):
+        import hashlib
+        import io
+        import random
+        import pymupdf
+        from PIL import Image
+        from convert_schema import to_v3
+        from render_result_evidence import render
+        from scripts.model_sources import materialize
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'skills').symlink_to(ROOT / 'skills', target_is_directory=True)
+            pdf = root / 'fixture.pdf'
+            gray = Image.frombytes('L', (600, 900), random.Random(7).randbytes(600 * 900))
+            image = io.BytesIO()
+            gray.save(image, format='PNG')
+            with pymupdf.open() as doc:
+                page = doc.new_page(width=120, height=180)
+                page.insert_image(page.rect, stream=image.getvalue())
+                doc.save(pdf)
+            base, _, enriched, reading = fixture()
+            reading_path = root / 'paper.json'
+            reading_path.write_text(json.dumps(reading))
+            crops = [render(pdf, 1, root / '.local' / name, bbox, scale, root)
+                     for name, bbox, scale in [('whole.png', None, 4), ('detail.png', [12, 1, 90, 90], 3)]]
+            enriched['models'][0]['results']['evidence'] = crops
+            record = to_v3(enriched)
+            base_bytes = (json.dumps(base, indent=2, ensure_ascii=False) + '\n').encode()
+            record['base_specification'] = {'path': '.local/base.json', 'sha256': hashlib.sha256(base_bytes).hexdigest()}
+            record['source_inputs'] = {key: {'path': path.name, 'sha256': calc.sha(path)}
+                                       for key, path in [('pdf', pdf), ('reading', reading_path)]}
+            materialize(record, root=root, crops=True)
+            materialize(record, root=root, crops=True, check=True)
+
     def test_region_must_reproduce_from_the_original_pdf(self):
         import pymupdf
         from render_result_evidence import render

@@ -89,6 +89,32 @@ def copy_verified(source: Path, target: Path, verify_only: bool = False) -> tupl
     return expected, copied
 
 
+def group_package_units(units: list[dict]) -> list[dict]:
+    """Collect the supplements in a paper directory under one stable package ID."""
+    groups = defaultdict(list)
+    for unit in units:
+        groups[unit["directory_path"], (unit["doi"] or "").strip().casefold()].append(unit)
+
+    packages = []
+    for (directory, _), members in groups.items():
+        if len(members) == 1:
+            packages.append(members[0])
+            continue
+        members.sort(key=lambda unit: unit["package_path"])
+        primary = members[0]
+        files = {path for unit in members for path in unit["material_files"]}
+        files.update(unit["package_path"] for unit in members if unit["package_path"] != directory)
+        notes = dict.fromkeys(note for unit in members for note in unit["identity_notes"]
+                              if note != "Multiple original archive variants share this paper folder; each retains its own package ID.")
+        path = Path(directory)
+        original = Path(path.parts[0].removeprefix("JAR-"), *path.parts[1:])
+        packages.append({**primary, "package_path": directory, "original_relative_path": original.as_posix(),
+                         "archive": False, "material_files": sorted(files),
+                         "source_package_ids": [unit["package_id"] for unit in members],
+                         "identity_notes": [*notes, "Original supplements in this paper folder form one package."]})
+    return packages
+
+
 def package_index(source: Path, audit_manifest: Path) -> list[dict]:
     raw = json.loads(audit_manifest.read_text(encoding="utf-8"))
     units = [u for u in raw["units"] if u.get("collection") == "jar"
@@ -118,8 +144,6 @@ def package_index(source: Path, audit_manifest: Path) -> list[dict]:
             notes.append("The same source DOI is associated with multiple paper folders; no folders were merged.")
             if len(titles[doi]) > 1:
                 notes.append("Source titles conflict for this DOI; original publication metadata is retained for review.")
-        if len(list((source / directory).glob("*.zip"))) > 1:
-            notes.append("Multiple original archive variants share this paper folder; each retains its own package ID.")
         result.append({
             "package_id": unit["id"], "original_relative_path": original.as_posix(),
             "package_path": destination_relative(original).as_posix(),
@@ -130,7 +154,7 @@ def package_index(source: Path, audit_manifest: Path) -> list[dict]:
         })
     if len({p["package_id"] for p in result}) != len(result):
         raise ValueError("Duplicate source package IDs")
-    return result
+    return group_package_units(result)
 
 
 def selected_files(source: Path) -> list[Path]:

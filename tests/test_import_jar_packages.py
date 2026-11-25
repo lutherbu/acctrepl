@@ -100,7 +100,7 @@ def test_duplicate_doi_folders_are_retained(tmp_path):
     assert result['verification']['unique_dois'] == 1
 
 
-def test_volume_cutoff_preserves_variants_and_excludes_later_materials(tmp_path):
+def test_volume_cutoff_groups_same_paper_archives_and_excludes_later_materials(tmp_path):
     source, destination, audit = fixture(tmp_path)
     raw = json.loads(audit.read_bytes())
     for volume in (50, 58, 59):
@@ -114,15 +114,18 @@ def test_volume_cutoff_preserves_variants_and_excludes_later_materials(tmp_path)
                                  'archive': True, 'paper': str(directory), 'doi': '10/variants', 'title': 'Study'})
     audit.write_text(json.dumps(raw))
     report = module.import_packages(source, destination, audit)
-    assert {u['package_id'] for u in report['packages']} == {'jar-existing-id', 'jar-58-original', 'jar-58-correction'}
+    assert {u['package_id'] for u in report['packages']} == {'jar-existing-id', 'jar-58-correction'}
     assert {p.name for p in destination.glob('JAR-Volume *')} == {'JAR-Volume 51', 'JAR-Volume 58'}
     assert {f['destination_path'] for f in report['files']} == {
         f.relative_to(destination).as_posix() for root in destination.glob('JAR-Volume *') for f in root.rglob('*') if f.is_file()
     }
     assert report['verification']['files'] == 4
     assert report['verification']['paper_directories'] == report['verification']['unique_dois'] == 2
-    variants = [u for u in report['packages'] if u['doi'] == '10/variants']
-    assert all(len(u['identity_notes']) == 1 and 'archive variants' in u['identity_notes'][0] for u in variants)
+    bundle = next(u for u in report['packages'] if u['doi'] == '10/variants')
+    assert bundle['package_path'] == bundle['directory_path'] == 'JAR-Volume 58/Issue 1/variants'
+    assert bundle['source_package_ids'] == ['jar-58-correction', 'jar-58-original']
+    assert bundle['material_files'] == [f"{bundle['directory_path']}/{name}.zip" for name in ('correction', 'original')]
+    assert report['verification']['package_units'] == 2
 
 
 def test_audit_path_must_belong_to_its_paper_directory(tmp_path):
