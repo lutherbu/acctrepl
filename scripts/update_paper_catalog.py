@@ -28,8 +28,8 @@ CORE_FIELDS = (
 )
 ADDED_FIELDS = ('cohorts', 'jar_packages')
 RESULT_FIELDS = ('sample_path', 'model_path', 'feasibility_reproduction_path',
-                 'feasibility_execution_path', 'reproduction_path', 'execution_path', 'replication_path')
-PAPER_RESULT_FIELDS = {'sample_path', 'model_path', 'feasibility_reproduction_path', 'reproduction_path', 'replication_path'}
+                 'feasibility_execution_path', 'preparation_path', 'reproduction_path', 'execution_path', 'replication_path')
+PAPER_RESULT_FIELDS = {'sample_path', 'model_path', 'feasibility_reproduction_path', 'preparation_path', 'reproduction_path', 'replication_path'}
 FIELDS = CORE_FIELDS + ADDED_FIELDS + RESULT_FIELDS
 SAFE_ID = re.compile(r'[A-Za-z0-9_-]+\Z')
 
@@ -101,7 +101,7 @@ def link_results(records, inventory, project):
 
 
 def result_inventory(project):
-    fields = dict(samples='sample_path', models='model_path', feasibility_reproduction='feasibility_reproduction_path',
+    fields = dict(samples='sample_path', models='model_path', preparations='preparation_path', feasibility_reproduction='feasibility_reproduction_path',
                   feasibility_execution='feasibility_execution_path', reproductions='reproduction_path',
                   executions='execution_path', replications='replication_path')
     documents = scan(project)

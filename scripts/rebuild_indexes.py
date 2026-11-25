@@ -16,6 +16,7 @@ WORKFLOWS = {
     'samples': ('records', None, 'paper_id'),
     'models': ('records', None, 'paper_id'),
     'feasibility_reproduction': ('records', None, 'paper_id'),
+    'preparations': ('records', None, 'paper_id'),
     'feasibility_execution': ('packages', 'assessment.json', 'package_id'),
     'executions': ('packages', 'report.json', 'package_id'),
     'reproductions': ('packages', 'accepted.json', 'paper_id'),

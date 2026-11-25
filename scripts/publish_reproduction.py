@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import re
 
-from scripts import publication as pub
+from scripts import prepared_reproduction, publication as pub
 
 
 def _read(path):
@@ -30,6 +30,11 @@ def install(project, attempt):
     outcome = _read(attempt/'outcome.json')
     if (outcome['paper_id'],outcome['attempt']) != (pid,work['attempt']):
         raise ValueError('Outcome and work item differ')
+    prepared = work.get('route') == prepared_reproduction.ROUTE
+    if prepared:
+        prepared_reproduction.verify_snapshot(root, attempt, work, with_data=True, outcome=outcome)
+        if pub.sha(pub.inside(root, work['preparation_path'])) != work['preparation_sha256']:
+            raise ValueError('Preparation changed before accepting reproduction')
     base = Path('output/reproductions/packages')/pid/attempt.name
     destination = root/base
     if attempt == destination:
@@ -54,11 +59,18 @@ def install(project, attempt):
             if source.suffix == '.ipynb':
                 doc = _read(source)
                 for cell in doc['cells']:
+                    if prepared:
+                        cell.pop('attachments', None)
                     if cell.get('cell_type')=='code':
                         src = cell['source']
                         clean = codepaths.document(src)
                         pub.verify_code(src,clean,name)
                         cell['source'] = clean
+                        if prepared:
+                            cell['outputs'] = []
+                            cell['execution_count'] = None
+                if prepared:
+                    doc.get('metadata', {}).pop('widgets', None)
                 target.parent.mkdir(parents=True,exist_ok=True)
                 target.write_bytes(pub.encode(paths.document(doc)) if doc != _read(source) or paths.document(doc)!=doc
                                    else source.read_bytes())
@@ -70,6 +82,8 @@ def install(project, attempt):
         for name,digest in files.items():
             copy(name,digest)
         copy('work_item.json')
+        if prepared and pub.sha(copy('preparation.json', work['preparation_sha256'])) != work['preparation_sha256']:
+            raise ValueError('The frozen preparation must already be portable')
         copy('stata.template.ipynb',work['template_sha256'])
         for f in sorted((attempt/'skill_snapshot').rglob('*')):
             if f.is_file() and '__pycache__' not in f.parts:
@@ -107,9 +121,16 @@ def install(project, attempt):
             for name,digest in cell.get('outputs',{}).items():
                 copy(name,digest)
         def local_log(stage):
+            if prepared and stage:
+                stage.pop('stdout', None)
             if not stage or not stage.get('log'):
                 return
             log = (root/stage['log']).resolve()
+            if prepared:
+                if not log.is_relative_to(root) or log.suffix != '.log':
+                    raise ValueError('Invalid path to the private native log')
+                stage['log'] = 'urn:sha256:' + pub.sha(pub.safe_regular(log))
+                return
             if log.is_relative_to(attempt):
                 name = log.relative_to(attempt).as_posix()
                 copy(name)

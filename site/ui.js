@@ -3,6 +3,7 @@ export const workflows = [
   {id: "samples", field: "sample_path", name: "Paper samples", short: "Samples", skill: "extract-accounting-samples"},
   {id: "models", field: "model_path", name: "Models & reported results", short: "Models", skill: "extract-accounting-models"},
   {id: "feasibility_reproduction", field: "feasibility_reproduction_path", name: "Reconstruction feasibility", short: "Reconstruction feasibility", skill: "check-replication-feasibility"},
+  {id: "preparations", field: "preparation_path", name: "Data preparation", short: "Data preparation", skill: "prepare-reproduction-data"},
   {id: "reproductions", field: "reproduction_path", name: "Reproductions & comparisons", short: "Reproduction", skill: "reproduce-accounting-models"},
   {id: "feasibility_execution", field: "feasibility_execution_path", name: "Author-workflow feasibility", short: "Author-workflow feasibility", skill: "check-execution-feasibility"},
   {id: "executions", field: "execution_path", name: "Author-analysis execution", short: "Author execution", skill: "execute-author-analysis"},

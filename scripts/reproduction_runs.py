@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,7 +24,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 import project_layout as layout
-from scripts import publish_reproduction
+from scripts import prepared_reproduction, publish_reproduction
 from scripts.feasibility_verdict import matches_frozen_input
 Path = layout.path_class(PROJECT)
 PROJECT = Path(str(PROJECT))
@@ -72,9 +73,10 @@ def tree_hash(root):
 
 
 @contextlib.contextmanager
-def lock(path):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with Path(path).open("a") as f:
+def lock(path, *, read_only=False):
+    if not read_only:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with Path(path).open("rb" if read_only else "a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         yield
 
@@ -95,13 +97,55 @@ def records(path):
     return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
 
 
-def prepare(paper_id=None):
+def prepare(paper_id=None, preparation_path=None):
     with lock(RUNS / "campaign.lock"):
-        return _prepare(paper_id)
+        return _prepare(paper_id, preparation_path)
 
 
-def _prepare(paper_id):
+def _prepare_with_sources(paper_id, existing, preparation_path):
+    from scripts.update_paper_catalog import read_jsonl
+    locator = prepared_reproduction.record_path(paper_id)
+    if preparation_path is not None and (PROJECT / preparation_path).resolve() != PROJECT / locator:
+        raise ValueError(f'Use the preparation record for this paper: {locator}')
+    report, fingerprint = prepared_reproduction.current(PROJECT, paper_id)
+    rows = read_jsonl(layout.active_path('papers_jsonl', PROJECT))
+    row, = [r for r in rows if r['paper_id'] == paper_id]
+    package = report.get('package_id')
+    if report['cohort'] == 'jar':
+        if package not in {p['package_id'] for p in row['jar_packages']}:
+            raise ValueError('The prepared JAR package does not belong to this catalog paper')
+        assessment = row['feasibility_execution_path']
+    else:
+        assessment = row['feasibility_reproduction_path']
+    catalog = layout.active_path('catalog', PROJECT)
+    inputs = {locator: fingerprint}
+    for name in (assessment, row['model_path'], row['sample_path'], catalog.relative_to(PROJECT).as_posix()):
+        if not name:
+            raise ValueError(f'Missing preparation input for {paper_id}')
+        inputs[name] = sha(layout.artifact_path(name, PROJECT))
+    info = {k: row[k] for k in ('paper_id', 'title', 'journal', 'doi', 'publication_year')}
+    info.update(expected_scopes=len(report['fits']), baseline_models=len({f['model_id'] for f in report['fits']}),
+                preparation_path=locator, feasibility_path=assessment, package_id=package)
+    if existing:
+        if (existing.get('inputs') != inputs or len(existing['papers']) != 1
+                or any(existing['papers'][0].get(k) != v for k, v in info.items())):
+            raise ValueError('Frozen prepared reproduction inputs changed; review the existing campaign')
+    else:
+        campaign = {'schema_version': '1.0', 'created_at': now(), 'status': 'active',
+                    'model': 'gpt-6-luna', 'reasoning_effort': 'max', 'limit_per_paper': 6,
+                    'limit_total': 6, 'selection_field': prepared_reproduction.ROUTE,
+                    'inputs': inputs, 'papers': [dict(info, assignments=[], accepted_attempt=None)]}
+        write(CAMPAIGN, campaign)
+    return {'campaign': str(CAMPAIGN), 'existing': existing is not None, 'papers': 1}
+
+
+def _prepare(paper_id, preparation_path=None):
     existing = read(CAMPAIGN) if CAMPAIGN.is_file() else None
+    if preparation_path and not paper_id:
+        raise ValueError('An explicit preparation record requires a paper ID')
+    if paper_id and (preparation_path or (PROJECT / prepared_reproduction.record_path(paper_id)).exists()
+                     or (existing and existing.get('selection_field') == prepared_reproduction.ROUTE)):
+        return _prepare_with_sources(paper_id, existing, preparation_path)
     if existing and paper_id is not None and any(p["paper_id"] == paper_id for p in existing["papers"]):
         return {"campaign": str(CAMPAIGN), "existing": True, "papers": len(existing["papers"])}
     assessment_path = layout.ensure_export("feasibility_reproduction", PROJECT)
@@ -161,19 +205,24 @@ def assign(paper_id, role):
             path = PROJECT / relative
             if not path.is_file() or sha(path) != expected:
                 raise ValueError("Frozen campaign input changed: " + relative)
-        if (n == 1) != (role == "build"):
-            raise ValueError("First assignment must build; subsequent assignments review or repair")
+        report = None
+        previous = p["assignments"][-1] if n > 1 else None
+        if p.get('preparation_path'):
+            report, fingerprint = prepared_reproduction.current(PROJECT, paper_id, c['inputs'][p['preparation_path']])
+            if previous and previous['status'] not in ('complete', 'abandoned'):
+                raise ValueError('Finish the prior prepared assignment before opening another')
+            previous = next((a for a in reversed(p['assignments']) if a['status'] == 'complete'), None)
+        elif (PROJECT / prepared_reproduction.record_path(paper_id)).exists():
+            raise ValueError('This paper now has a preparation record; prepare a verified assignment first')
+        if (previous is None) != (role == "build"):
+            raise ValueError("First completed assignment must build; subsequent assignments review or repair")
         catalog = layout.active_path('catalog', PROJECT)
         if not catalog.is_file():
             raise ValueError(f"Build your local resource catalog before assigning a paper: {catalog}. See the README section on building a resource catalog.")
-        attempt_root = RUNS / 'papers' if layout.manifest(PROJECT) else PAPERS
+        attempt_root = RUNS / 'papers' if report or layout.manifest(PROJECT) else PAPERS
         attempt = attempt_root / paper_id / f"attempt_{n:02d}"
-        attempt.mkdir(parents=True, exist_ok=False)
-        snapshot = attempt / "skill_snapshot"
-        shutil.copytree(SKILL, snapshot, ignore=shutil.ignore_patterns("__pycache__"))
-        template = SKILL / "references/stata.template.ipynb"
-        shutil.copy2(template, attempt / "stata.template.ipynb")
-        assessment = layout.active_path('feasibility_records', PROJECT) / (paper_id + '.json')
+        assessment = (PROJECT / p['feasibility_path'] if report else
+                      layout.active_path('feasibility_records', PROJECT) / (paper_id + '.json'))
         definition = layout.active_path('model_records', PROJECT) / (paper_id + '.json')
         sample = PROJECT / 'output/samples/records' / (paper_id + '.json')
         model = read(definition)
@@ -187,8 +236,23 @@ def assign(paper_id, role):
         sources.append(catalog)
         old = dict(title=p['title'], journal=p['journal'], doi=model.get('doi'), models=model['models'],
                    sample_extraction=read(sample), reading_json=refs['reading']['path'], pdf_path=refs['pdf']['path'],
-                   expected_scopes=[{key:scope[key] for key in ('model_id','result_set_id')} for scope in read(assessment)['assessments']])
-        predecessor = Path(p["assignments"][-1]["path"]) if n > 1 else None
+                   expected_scopes=report['fits'] if report else [
+                       {key:scope[key] for key in ('model_id','result_set_id')} for scope in read(assessment)['assessments']])
+        if report and attempt.exists():
+            # n is the next unregistered assignment under the campaign lock. Preserve an
+            # interrupted allocation before retrying, including any partial snapshot.
+            if attempt.resolve() != attempt or not attempt.is_dir():
+                raise ValueError('Unexpected unregistered attempt location')
+            archive = RUNS / 'incomplete_assignments'
+            archive.mkdir(exist_ok=True)
+            target = Path(tempfile.mkdtemp(prefix=f'{paper_id}-{attempt.name}-', dir=archive))
+            os.replace(attempt, target/'attempt')
+        attempt.mkdir(parents=True, exist_ok=False)
+        snapshot = attempt / "skill_snapshot"
+        shutil.copytree(SKILL, snapshot, ignore=shutil.ignore_patterns("__pycache__"))
+        template = SKILL / "references/stata.template.ipynb"
+        shutil.copy2(template, attempt / "stata.template.ipynb")
+        predecessor = Path(previous["path"]) if previous is not None else None
         work = {"schema_version": "1.0", "paper_id": paper_id, "attempt": n, "role": role,
                 "title": old["title"], "journal": old["journal"], "doi": old["doi"],
                 "models": old["models"], "sample_extraction": old["sample_extraction"],
@@ -203,6 +267,16 @@ def assign(paper_id, role):
                 "authorized": {"full_reconstruction": True, "best_effort": True,
                     "source_data_read_only": True, "agent_delegation": False,
                     "package_installation": False}}
+        if report:
+            shutil.copyfile(PROJECT / p['preparation_path'], attempt / 'preparation.json')
+            if sha(attempt / 'preparation.json') != fingerprint:
+                raise ValueError('Preparation changed while freezing the assignment')
+            work.update(route=prepared_reproduction.ROUTE, package_id=p['package_id'],
+                        preparation_path=p['preparation_path'], preparation_sha256=fingerprint)
+            work['prepared_file_variables'] = {
+                item['id']: f'ACCTREPL_INPUT_{i}' for i, item in enumerate(report['inputs'], 1)
+                if item['locator'] and 'resource_id' not in item['locator']}
+            (RUNS / 'heavy.lock').touch(exist_ok=True)
         write(attempt / "work_item.json", work)
         if predecessor:
             for name in ["build.sas", "stata.ipynb", "design.md", "submission.json"]:
@@ -217,6 +291,9 @@ def assign(paper_id, role):
                        "fidelity": "best_effort", "assumptions": [],
                        "blocked_reason": "Not implemented yet"} for s in old["expected_scopes"]],
                    "limitations": []}
+            if report:
+                for fit in sub['fits']:
+                    fit['input_ids'] = []
         sub["attempt"] = n
         write(attempt / "submission.json", sub)
         entry = {"attempt": n, "role": role, "path": str(attempt), "reserved_at": now(),
@@ -236,10 +313,34 @@ def register(attempt, agent):
         a = p["assignments"][work["attempt"] - 1]
         if a["agent"] and a["agent"] != agent:
             raise ValueError("Assignment already has another agent")
+        if work.get('preparation_path') and a['status'] not in ('assigned', 'running'):
+            raise ValueError('Only an active prepared assignment can register a worker')
+        if work.get('preparation_path') and (not agent.strip()
+                or any(previous.get('agent') == agent for previous in p['assignments'] if previous is not a)):
+            raise ValueError('Each prepared reproduction assignment needs a fresh agent')
         a["agent"] = agent
         a["status"] = "running"
         write(CAMPAIGN, c)
     return a
+
+
+def abandon(attempt, reason):
+    """Retain an interrupted prepared assignment and release its paper for a fresh worker."""
+    attempt = layout.writable_path(attempt, PROJECT)
+    work = read(attempt / 'work_item.json')
+    if not reason.strip() or not work.get('preparation_path'):
+        raise ValueError('An interrupted prepared attempt and a reason are required')
+    with lock(RUNS / 'heavy.lock'), lock(RUNS / 'campaign.lock'):
+        campaign = read(CAMPAIGN)
+        paper = next(p for p in campaign['papers'] if p['paper_id'] == work['paper_id'])
+        entry = paper['assignments'][-1]
+        if (Path(entry['path']) != attempt or entry['work_item_sha256'] != sha(attempt / 'work_item.json')
+                or entry['status'] not in ('assigned', 'running', 'abandoned')):
+            raise ValueError('Only the latest interrupted active assignment can be abandoned')
+        if entry['status'] != 'abandoned':
+            entry.update(status='abandoned', reason=reason, finished_at=now())
+            write(CAMPAIGN, campaign)
+    return entry
 
 
 def source(cell):
@@ -364,15 +465,28 @@ def validate(attempt, verify_sources=True):
         matching = [a for p in campaign["papers"] for a in p["assignments"] if a["path"] == str(attempt)]
         if matching and sha(attempt / "work_item.json") != matching[0]["work_item_sha256"]:
             errors.append("Assigned work item changed")
+        if matching and matching[0]['status'] == 'abandoned':
+            errors.append('This assignment was abandoned')
     if sub.get("paper_id") != work["paper_id"] or sub.get("attempt") != work["attempt"]:
         errors.append("Submission identity mismatch")
     if tree_hash(attempt / "skill_snapshot") != work["skill_sha256"]:
         errors.append("Assigned skill snapshot changed")
     if sha(attempt / "stata.template.ipynb") != work["template_sha256"]:
         errors.append("Assigned template changed")
+    if work.get('preparation_path'):
+        try:
+            report = prepared_reproduction.verify_snapshot(PROJECT, attempt, work, with_data=verify_sources)
+            if verify_sources and sha(PROJECT / work['preparation_path']) != work['preparation_sha256']:
+                raise ValueError('The current preparation differs from the assigned record')
+            prepared_reproduction.validate_fit_inputs(sub['fits'], report)
+        except (OSError, ValueError, KeyError) as exc:
+            errors.append(str(exc))
     if verify_sources:
         for p, expected in work["source_hashes"].items():
-            if not matches_frozen_input(PROJECT / p, expected, PROJECT, sha):
+            path = PROJECT / p
+            valid = (path.is_file() and sha(path) == expected if work.get('preparation_path')
+                     else matches_frozen_input(path, expected, PROJECT, sha))
+            if not valid:
                 errors.append("Input changed: " + p)
     expected = {(s["model_id"], s["result_set_id"]) for s in work["expected_scopes"]}
     fits = sub.get("fits", [])
@@ -488,7 +602,11 @@ def outputs_fingerprint(attempt, names):
 def construction_signature(attempt, sub):
     work = read(Path(attempt) / "work_item.json")
     resources = {}
-    if work.get("feasibility_path"):
+    if work.get('preparation_path'):
+        resources['preparation_sha256'] = work['preparation_sha256']
+        _, versions = prepared_reproduction.file_resources(PROJECT, read(Path(attempt)/'preparation.json'))
+        resources['prepared_local_files'] = versions
+    elif work.get("feasibility_path"):
         assessment = read(work["feasibility_path"])
         for requirement in assessment["requirements"]:
             for route in requirement["routes"]:
@@ -525,10 +643,21 @@ def reuse_data(attempt, predecessor):
     sub, prior = read(attempt / "submission.json"), read(predecessor / "submission.json")
     if sha(attempt / "build.sas") != sha(predecessor / "build.sas") or sub["samples"] != prior["samples"]:
         raise ValueError("Construction or sample declarations changed; rebuild instead")
+    if (attempt / 'preparation.json').exists() or (predecessor / 'preparation.json').exists():
+        checked = validate(attempt)
+        if not checked['valid']:
+            raise ValueError('Cannot reuse data: ' + '; '.join(checked['errors']))
+        assigned = read(attempt / 'work_item.json')
+        previous = read(predecessor / 'work_item.json')
+        if (assigned.get('paper_id'), assigned.get('preparation_sha256')) != (
+                previous.get('paper_id'), previous.get('preparation_sha256')):
+            raise ValueError('Prepared sources changed; rebuild instead')
     state = read(predecessor / "runtime/latest.json")
     sas = state.get("sas")
     if not sas or not sas.get("ok"):
         raise ValueError("Predecessor has no successful SAS stage")
+    if (attempt / 'preparation.json').exists() and sas.get('signature') != construction_signature(attempt, sub):
+        raise ValueError('Prepared construction inputs changed; rebuild instead')
     for name, expected in sas["outputs"].items():
         source_path = inside(predecessor, name)
         if sha(source_path) != expected:
@@ -544,15 +673,21 @@ def reuse_data(attempt, predecessor):
 def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None):
     layout.writable_path(attempt,PROJECT)
     attempt = Path(attempt).resolve()
-    checked = validate(attempt)
-    if not checked["valid"]:
-        raise ValueError("Validation failed: " + "; ".join(checked["errors"]))
+    prepared = read(attempt/'work_item.json').get('route') == prepared_reproduction.ROUTE
+    if not prepared:
+        checked = validate(attempt)
+        if not checked["valid"]:
+            raise ValueError("Validation failed: " + "; ".join(checked["errors"]))
     sub = read(attempt / "submission.json")
     for directory in ["tables", "figures", "runtime", ".work"]:
         (attempt / directory).mkdir(exist_ok=True)
     state_path = attempt / "runtime/latest.json"
     print(json.dumps({"event": "waiting_for_heavy_job_lock", "attempt": str(attempt)}), flush=True)
-    with lock(RUNS / "heavy.lock"):
+    with lock(RUNS / "heavy.lock", read_only=prepared):
+        if prepared:
+            refreshed = validate(attempt)
+            if not refreshed['valid']:
+                raise ValueError('Validation failed before launch: ' + '; '.join(refreshed['errors']))
         state = read(state_path) if state_path.exists() else {"cells": {}}
         serial = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         rt = attempt / "runtime" / serial
@@ -577,6 +712,11 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                        "-sasuser", str(rt / "sasuser"), "-rsasuser", "-memsize", "16G",
                        "-sortsize", "2G", "-sysin", str(rt / "build.sas"),
                        "-log", str(logfile), "-print", str(rt / "build.lst")]
+                if (attempt / 'preparation.json').is_file():
+                    cmd.extend(['-set', 'ACCTREPL_PROJECT_ROOT', str(PROJECT)])
+                    variables, _ = prepared_reproduction.file_resources(PROJECT, read(attempt/'preparation.json'))
+                    for name, path in variables.items():
+                        cmd.extend(['-set', name, path])
                 t = time.monotonic()
                 result = subprocess.run(cmd, cwd=attempt, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT, text=True, timeout=timeout)
@@ -714,6 +854,10 @@ def finish(attempt, accept=False):
               "limitations": sub["limitations"], "skill_sha256": work["skill_sha256"],
               "files": {name: sha(attempt / name) for name in ["build.sas", "sas.ipynb", "stata.ipynb",
                          "design.md", "submission.json", "review.md"] if (attempt / name).exists()}}
+    if work.get('preparation_path'):
+        report = read(attempt / 'preparation.json')
+        result.update(route=prepared_reproduction.ROUTE, package_id=work['package_id'],
+                      used_deposited_observations=prepared_reproduction.used_deposit(outcomes, report['inputs']))
     if accept and work["attempt"] < 2:
         raise ValueError("Acceptance requires an independent review assignment")
     if accept and not (attempt / "review.md").exists():
@@ -731,6 +875,10 @@ def finish(attempt, accept=False):
         a = p["assignments"][work["attempt"]-1]
         if Path(a['path']).resolve()!=attempt or a['work_item_sha256']!=sha(attempt/'work_item.json'):
             raise ValueError('Attempt differs from its frozen campaign assignment')
+        if work.get('preparation_path') and (a['status'] == 'abandoned' or not a.get('agent') or (accept and (
+                work['role'] == 'build' or not any(entry['role'] == 'build' and entry['status'] == 'complete'
+                and entry.get('agent') and entry['agent'] != a['agent'] for entry in p['assignments'])))):
+            raise ValueError('Register the assigned agent and an independent reviewer before acceptance')
         if accept and (p.get("accepted_attempt") or 0) > work["attempt"]:
             raise ValueError("A newer attempt is already accepted for this paper")
         write(prior_outcome, result)
@@ -843,9 +991,15 @@ def summarize():
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     s = ap.add_subparsers(dest="command", required=True)
-    s.add_parser("prepare").add_argument("--paper"); s.add_parser("summarize")
+    prepare_args = s.add_parser("prepare")
+    prepare_args.add_argument("--paper")
+    prepare_args.add_argument("--preparation-path", help="Require the canonical preparation record for this paper")
+    s.add_parser("summarize")
     a = s.add_parser("assign"); a.add_argument("--paper", required=True); a.add_argument("--role", required=True, choices=["build", "review", "repair"])
     a = s.add_parser("register"); a.add_argument("--attempt", required=True); a.add_argument("--agent", required=True)
+    a = s.add_parser("abandon", help="Retain an interrupted prepared assignment for later audit")
+    a.add_argument("--attempt", required=True)
+    a.add_argument("--reason", required=True)
     for name in ["sync", "validate", "run", "finish", "reuse"]:
         a = s.add_parser(name); a.add_argument("--attempt", required=True)
         if name == "run":
@@ -867,9 +1021,10 @@ def main():
         if args.command == 'prepare' or (per_paper / 'campaign.json').is_file():
             RUNS, CAMPAIGN = per_paper, per_paper / 'campaign.json'
     try:
-        if args.command == "prepare": result = prepare(args.paper)
+        if args.command == "prepare": result = prepare(args.paper, args.preparation_path)
         elif args.command == "assign": result = assign(args.paper, args.role)
         elif args.command == "register": result = register(args.attempt, args.agent)
+        elif args.command == "abandon": result = abandon(args.attempt, args.reason)
         elif args.command == "sync": result = sync(args.attempt)
         elif args.command == "validate": result = validate(args.attempt)
         elif args.command == "run": result = run(args.attempt, args.stage, args.cell, args.timeout)

@@ -9,6 +9,7 @@ This repository pairs accounting papers with their extracted samples and reporte
 | [Samples](output/samples/records/) | Baseline sample sizes, units, periods, data sources and supporting text | 649 |
 | [Models](output/models/records/) | Specifications, variable definitions, reported estimates, inference and descriptive statistics | 324 |
 | [Reproduction feasibility](output/feasibility_reproduction/records/) | Assessment of independently reconstructing each baseline fit with the resources available when it was assessed | 167 |
+| [Data preparation](output/preparations/records/) | Per-paper evidence, verified input locations, public acquisition recipes and outstanding access requirements | [Catalog](docs/papers.jsonl) |
 | [Reproductions](output/reproductions/packages/) | Reviewed builds or documented blockers for 47 historical reconstructions and two follow-ups using author deposits | 49 |
 | [Execution feasibility](output/feasibility_execution/packages/) | An assessment, proposed patch and review for each author package | 158 |
 | [Executions](output/executions/packages/) | A reviewed author analysis, code, available results and a recipe for its minimal inputs | 3 |
@@ -85,6 +86,7 @@ Published runs record the checksum of the catalog they used. Keep a copy if you 
 | [Extract accounting samples](skills/extract-accounting-samples/SKILL.md) | A parsed paper. The skill directory holds the editable list of standardized databases |
 | [Extract accounting models](skills/extract-accounting-models/SKILL.md) | The paper PDF, matching reading and its sample record |
 | [Check reproduction feasibility](skills/check-replication-feasibility/SKILL.md) | A sample record, model record and resource catalog |
+| [Prepare reproduction data](skills/prepare-reproduction-data/SKILL.md) | An original-period assessment, sample and baseline models. Author materials and the paper supply missing definitions, data or identifiers |
 | [Reproduce accounting models](skills/reproduce-accounting-models/SKILL.md) | The baseline model, sample, assessment, local resource catalog, authorized source data and [Stata notebook template](skills/reproduce-accounting-models/references/stata.template.ipynb) |
 | [Check execution feasibility](skills/check-execution-feasibility/SKILL.md) | The author archive, its bibliographic identity and a local resource catalog |
 | [Execute author analysis](skills/execute-author-analysis/SKILL.md) | A reviewed analysis scope and its author package |
@@ -103,6 +105,16 @@ python3 scripts/prepare_author_replay.py jar-5b21d99d25c5
 Use `--archive PATH` for a ZIP stored elsewhere and `--verify-archive` to check every selected member even when working data already exist. Each recipe lists software dependencies and the working directory for each stage. Install authorized local R and Stata packages in `output/executions/resources/` and reconstruction ado files in `output/reproductions/resources/ado/`. Configure installed executables with `ACCTREPL_STATA`, `ACCTREPL_R`, `ACCTREPL_MATLAB` or `ACCTREPL_SAS` when they are outside PATH.
 
 The replay preparer prints a frozen plan path beneath a fresh `.local/` attempt. After reviewing that plan and authorizing the run, invoke the native runner with `run --attempt ATTEMPT --plan PLAN`. It retains limits, file checksums, native logs and exit status. Stata and R use Linux bubblewrap. MATLAB host mode requires the current operator’s explicit approval file passed with `--matlab-authorization`. It uses that operator’s normal activation, filesystem and network access. [Native runner](skills/execute-author-analysis/scripts/runner.py)
+
+### Prepare original-period data
+
+Each reviewed handoff lives in `output/preparations/records/<paper_id>.json`. Its fit IDs match the baseline model record. Requirements link those fits to verified files, local resources or a documented access problem. The handoff distinguishes licensed observations, deposited identifiers and public downloads, and records the source URL and acquisition method. The catalog links it through `preparation_path`. [Handoff schema](skills/prepare-reproduction-data/references/output.schema.json)
+
+Keep each installation’s resource prefixes in the Git-ignored `output/preparations/map.json`, a JSON object mapping names such as `WRDS_SAS` to absolute local directories. Accepted public files live under `output/preparations/data/<paper_id>/`. The data files, prefix map, acquisition plans and transfer ledgers stay on that installation. Supply the U.S. data proxy through `ACCTREPL_US_DATA_PROXY` in the process environment. For SEC EDGAR, set `ACCTREPL_SEC_USER_AGENT` privately to your organization or project name and contact email. The downloader uses that value for HTTPS requests to SEC domains.
+
+The acquisition helper meters each paper cumulatively, including pilots and retries. Its defaults are 100 decimal GB and 12 hours. To set different initial limits before the first transfer, run `python3 skills/prepare-reproduction-data/scripts/acquire.py configure --paper PAPER_ID --max-download-size 100GB --max-download-hours 12`. A large or unbounded acquisition waits for explicit approval. A verified handoff can be supplied to the original-period reproduction runner with `python3 scripts/reproduction_runs.py prepare --paper PAPER_ID`.
+
+The campaign controller freezes the manual selection with `python3 scripts/preparation_campaign.py init`. Use `status` to inspect the queue and `run --watch` to resume it. Pass `--preparation-slots 2 --reproduction-slots 2` to run two papers per stage in parallel. Each paper receives independent scientific review. At midnight Singapore time the publication timer saves a private preview and sends a local desktop notification when available. Run `python3 scripts/preparation_publish.py pending` to read its file changes, recommendations, reasons and resulting cohort counts. Use `preview` for a new snapshot. After one operator confirmation, `python3 scripts/preparation_publish.py approve DIGEST` publishes that specific preview. The standalone progress editor retains its own confirmation flow.
 
 ## Publishing one paper
 
