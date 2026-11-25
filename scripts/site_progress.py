@@ -135,7 +135,7 @@ def _count(cohort, category, ran, manual):
     cohort['total'] += 1
 
 
-def cohort_progress(root, overrides=None):
+def _cohort_results(root, overrides=None):
     """Summarize retained original-period attempts by paper and the two historical cohorts."""
     root = Path(root)
     if overrides is None:
@@ -146,6 +146,8 @@ def cohort_progress(root, overrides=None):
     mappings = contract['x_status_mappings']
     cited_ids = set()
     papers, packages = {}, {}
+    package_papers = {}
+    selected_papers = []
     with (root / 'docs/papers.jsonl').open(encoding='utf-8') as catalog:
         for line in catalog:
             if not line.strip():
@@ -163,6 +165,7 @@ def cohort_progress(root, overrides=None):
                 package_id = item['package_id']
                 if packages.setdefault(package_id, identity) != identity:
                     raise ValueError(f'Conflicting catalog identities for {package_id}')
+                package_papers[package_id] = paper_id
 
     cited = _empty_cohort(LABELS)
     by_id, rules = _overrides(overrides.get('cited', {}), cited_ids, statuses)
@@ -172,7 +175,8 @@ def cohort_progress(root, overrides=None):
     for paper_id, path in _publications(root, 'reproductions').items():
         run = json.loads(path.read_bytes())
         identity = papers[paper_id]
-        uses_deposit = run.get('route') == 'author_deposit'
+        uses_deposit = run.get('route') == 'author_deposit' or (
+            run.get('route') == 'prepared_reconstruction' and run.get('used_deposited_observations') is True)
         if uses_deposit and packages.get(run.get('package_id')) != identity:
             raise ValueError(f'Author deposit does not match the catalog paper for {paper_id}')
         attempted.add(identity)
@@ -192,6 +196,8 @@ def cohort_progress(root, overrides=None):
         else:
             category = reproduction_verdict(selected)
         _count(cited, category, paper_id in from_scratch_ran, override is not None)
+        if category == 'preparation_required':
+            selected_papers.append(dict(paper_id=paper_id, package_id=None, cohort='cited', verdict=category))
 
     jar = _empty_cohort(LABELS)
     by_id, rules = _overrides(overrides.get('jar', {}), packages, statuses)
@@ -219,9 +225,21 @@ def cohort_progress(root, overrides=None):
             executed.add(identity)
         _count(jar, category, ran or package_id in executed_deposits,
                individual is not None or data_override is not None)
+        if category == 'preparation_required':
+            selected_papers.append(dict(paper_id=package_papers[package_id], package_id=package_id,
+                                        cohort='jar', verdict=category))
 
     return {'project': {'attempted_papers': len(attempted), 'executed_papers': len(executed)},
-            'cited': cited, 'jar': jar}
+            'cited': cited, 'jar': jar}, selected_papers
+
+
+def cohort_progress(root, overrides=None):
+    return _cohort_results(root, overrides)[0]
+
+
+def preparation_selection(root, overrides=None):
+    """Use the same paper identities, scopes and manual verdicts as the two cohort bars."""
+    return _cohort_results(root, overrides)[1]
 
 
 def _current_timestamp(path, progress):

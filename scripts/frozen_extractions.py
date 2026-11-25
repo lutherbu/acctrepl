@@ -61,7 +61,14 @@ def _has_published_pin(root, workflow, paper_id, relative, checksum, original, r
     if accepted.is_file():
         receipt = json.loads(accepted.read_bytes())
         work = pub.inside(root, f'output/reproductions/packages/{paper_id}/attempt_{receipt["attempt"]:02d}/work_item.json')
-        if receipt['paper_id'] == paper_id and json.loads(work.read_bytes()).get('source_hashes', {}).get(relative) == checksum:
+        item = json.loads(work.read_bytes())
+        if item['paper_id'] == paper_id and item.get('source_hashes', {}).get(relative) == checksum:
+            return True
+    preparation = pub.inside(root, f'output/preparations/records/{paper_id}.json')
+    if preparation.is_file():
+        doc = json.loads(preparation.read_bytes())
+        ref = doc['provenance'][{'samples': 'sample', 'models': 'model'}[workflow]]
+        if doc['paper_id'] == paper_id and ref['path'] == relative and ref['sha256'] == checksum:
             return True
     feasibility = pub.inside(root, f'output/feasibility_reproduction/records/{paper_id}.json')
     if feasibility.is_file():

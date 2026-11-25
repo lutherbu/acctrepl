@@ -4,7 +4,7 @@
 
 `work_item.json` contains frozen paper/model/sample/feasibility/temporal records, exact source paths, the source catalog, expected fit IDs, and the template snapshot. Do not edit it. Read only needed pages/records rather than printing an entire extraction. Original source evidence controls scientific choices. Document every material conflict with inherited extraction.
 
-Use the current operator’s approved sources. Access only the catalog-listed files needed for this paper.
+Use the operator’s approved sources. A prepared assignment also authorizes its checksum-bound public acquisitions and specified deposit members. Its report identifies logical catalog sources where there is no file to hash. Keep input files read-only and write the SAS construction to the assigned working directory.
 
 ## SAS construction
 
@@ -87,6 +87,7 @@ The assigned `submission.json` scaffold contains:
 
 - `paper_id`, `attempt`, `required_commands`, `samples`, `fits`, `limitations`.
 - `source_datasets`: qualified catalog names actually read. Include a source-corrected table even if the earlier feasibility record named a different frequency/product; explain that correction in `design.md`.
+- For a prepared assignment, put the preparation input IDs actually used in each executable fit's `input_ids`. Follow every supporting-model dependency when declaring these IDs. Use `source_datasets` for cataloged SAS tables. Describe how downloaded files or deposited identifiers enter the SAS construction under their preparation IDs.
 - Each sample: `sample_id`, `sas_file`, `dta_file`, `key`, `description`. Paths are relative, inside this attempt; a Stata entry file is named `reg.dta`.
 - Each fit: frozen `model_id`/`result_set_id`, `cell_id`, `table_basename`, `fidelity` (`source_supported` or `best_effort`), `assumptions`, and `blocked_reason`.
 - A blocked fit has null cell/table references and an explicit reason. Do not mark a fit blocked merely because the prior feasibility result was undetermined. Readable local candidates should be attempted using the authorized best-effort policy.

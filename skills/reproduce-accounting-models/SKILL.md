@@ -1,11 +1,13 @@
 ---
 name: reproduce-accounting-models
-description: Write and run baseline accounting analyses from local source data or a verified author deposit when the author code is unavailable or leaves an assigned baseline uncovered.
+description: Write and run original-period baseline accounting analyses using local resources, verified preparation results, or a reviewed author deposit.
 ---
 
 # Reproduce accounting models
 
 Read the assigned `work_item.json`. Use **Author deposit** when `route` is `author_deposit`. Otherwise follow **Prepare one paper** and the remaining independent reconstruction instructions. Work in the assigned private directory.
+
+For `prepared_reconstruction`, read the assignment's frozen `preparation.json`. Match its fit and requirement IDs to the baseline models, including supporting fits. Its reviewed inputs give the sources, file locators, fields, identifiers, dates, and permitted uses. Read the pinned parsed paper and consult the PDF for ambiguous tables. Use deposited code as a reference for keys or construction when assigned and write the reconstruction code yourself. Record the IDs of inputs actually used in each executable fit's `input_ids`. Include deposited identifiers used to construct the sample. Cite any code-only reference in the design notes.
 
 ## Author deposit
 
@@ -23,13 +25,15 @@ Read this skill’s frozen [implementation rules](references/implementation.md) 
 
 From the project root run `python3 scripts/reproduction_runs.py prepare --paper PAPER_ID`, then `python3 scripts/reproduction_runs.py assign --paper PAPER_ID --role build`. Read the assigned work item. Use `%sysget(ACCTREPL_SAS_ROOT)` in double-quoted read-only SAS library paths. Locate the Stata template and ado resources through the work item.
 
+The runner automatically checks an existing preparation record. The coordinator can require it explicitly with `--preparation-path output/preparations/records/PAPER_ID.json` on `prepare`. Register the assigned agent via `register --attempt ATTEMPT --agent AGENT_ID`. A fresh agent reviews the original-period execution before acceptance. When the preparation or its files fail validation, return the exact dependency to the coordinator for review.
+
 ## Establish the design
 
 Cover every `expected_scopes` pair and its supporting/joint models. Preserve frozen model/result-set IDs. A jointly estimated system can cover several IDs with one estimation command. Do not add robustness exercises or replace a retained full model with a stepwise column.
 
 Read the compact specifications, sample record, feasibility assessment, and temporal audit. Verify formulas, samples, footnotes, table notes, and dependent construction windows against the original PDF/reading. Inspect PDF pages when extraction is clipped or contradictory. Source-supported corrections override incorrect extracted descriptions; record the correction without changing the inputs.
 
-Use the original sample period and current local data vintages. The selected paper has readable local candidates, not confirmed historical coverage or semantic mapping. Check the actual fields, dates, identifiers, and merge behavior. Source libraries are read-only. Do not obtain author code or author-prepared datasets. Consult software documentation and documented data definitions when needed.
+Use the original sample period and current authorized data vintages. Check the fields, historical coverage, identifiers, and merge behavior. Read source libraries in read-only mode. For a prepared run, `work_item.prepared_file_variables` maps each approved file ID to a SAS environment variable containing the full local filename. Use `%sysget` to read that variable. The runner also supplies `ACCTREPL_PROJECT_ROOT` for repository-relative locators. Use the verified table and operator connection settings for database inputs. Keep research downloads in the preparation workflow. For a reconstruction without a preparation or deposit assignment, use the local catalog and published methods. Consult software documentation and data definitions when needed.
 
 Before execution, write concise `design.md`: source-page references, selected field mappings, population/screen order, estimators, inference, and unresolved assumptions. Best-effort choices are authorized: choose a defensible specification when the source is silent, label it explicitly, and preserve the economic construct. Do not fill unavailable observed data with invented values. Never choose specifications, samples, or transformations to improve agreement with published estimates.
 

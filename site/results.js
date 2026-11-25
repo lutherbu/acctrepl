@@ -124,11 +124,23 @@ function authorFeasibility(data, {dataLabels, verdicts}) {
 }
 
 function reproductions(data) {
-  return el("div", "", facts([["Route", data.route === "author_deposit" ? "New code with author-deposited inputs" : "Independent sample reconstruction"], ["Accepted attempt", data.attempt], ["Status", words(data.status)],
+  const deposit = data.route === "author_deposit" || data.used_deposited_observations === true;
+  const label = deposit ? "New code with author-deposited inputs" : "Independent sample reconstruction";
+  return el("div", "", facts([["Route", label], ["Accepted attempt", data.attempt], ["Status", words(data.status)],
     ["Executed scopes", `${count(data.executed_scopes)} of ${count(data.total_scopes)}`]]),
     table(["Model", "Result set", "Execution", "Fidelity", "Recorded limitation"],
       data.fits.map(f => [f.model_id, f.result_set_id, words(f.execution_status), words(f.fidelity), f.blocked_reason || f.execution_detail])),
     notes("Limitations", data.limitations));
+}
+
+function preparations(data) {
+  const panel = el("div", "", facts([["Preparation", words(data.status)], ["Review", words(data.review.status)],
+    ["Recommended verdict", data.recommended_verdict ? words(data.recommended_verdict) : null]]));
+  if (data.requirements.length) panel.append(table(["Required input", "Coverage", "Verification"],
+    data.requirements.map(r => [r.description, r.coverage, words(r.status)])));
+  if (data.issues.length) panel.append(el("h3", "", "Findings"), el("ul", "",
+    ...data.issues.map(i => el("li", "", i.description))));
+  return panel;
 }
 
 function executions(data) {
@@ -160,6 +172,6 @@ function replications(data) {
 }
 
 export const summaries = {
-  samples, models, feasibility_reproduction: reconstructionFeasibility, reproductions,
+  samples, models, feasibility_reproduction: reconstructionFeasibility, preparations, reproductions,
   feasibility_execution: authorFeasibility, executions, replications,
 };

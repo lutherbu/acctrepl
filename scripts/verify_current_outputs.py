@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import rebuild_indexes as ix
 from scripts import update_paper_catalog as catalog
-from scripts import publication as pub
+from scripts import prepared_reproduction, publication as pub
 from scripts.feasibility_verdict import reviewed_bytes, classify, matches_frozen_input
 from scripts.frozen_extractions import find_extraction
 from project_layout import PATHS
@@ -76,6 +76,11 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
                     reviewed_bytes(d)
                 elif classify(read(f)) != d:
                     raise ValueError(f'Missing or inconsistent published feasibility verdict: {f}')
+            if wf == 'preparations':
+                from scripts.preparation_record import validate_record
+                validate_record(root, d, with_data=with_data)
+                if d['review']['status'] != 'accepted':
+                    raise ValueError(f'Preparation has no accepted review: {f}')
             if wf == 'feasibility_reproduction':
                 sample_hash = d.get('provenance', {}).get('sample_record_sha256')
                 if sample_hash and not find_extraction(root, 'samples', item['id'], sample_hash, canonical=True):
@@ -100,6 +105,8 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
                         counts['deposit_' + fit['execution_status']] += 1
                     continue
                 work = read(parent/'work_item.json')
+                if d.get('route') == prepared_reproduction.ROUTE or work.get('route') == prepared_reproduction.ROUTE:
+                    prepared_reproduction.verify_snapshot(root, parent, work, with_data=with_data, outcome=d)
                 for name, expected in work['source_hashes'].items():
                     if name == resource_catalog:
                         if not isinstance(expected, str) or not re.fullmatch(r'[0-9a-f]{64}', expected):
@@ -128,7 +135,9 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
                     for name, expected in (state.get('sas') or {}).get('outputs',{}).items():
                         check(pub.inside(parent,name),expected)
                         counts['verified_local_reproduction_files'] += 1
-                cells = {c['id']:''.join(c['source']) for c in read(parent/'stata.ipynb')['cells'] if c['cell_type']=='code'}
+                notebook = parent/'stata.ipynb'
+                cells = {c['id']:''.join(c['source']) for c in read(notebook)['cells']
+                         if c['cell_type']=='code'} if notebook.is_file() else {}
                 samples = read(parent/'submission.json')['samples']
                 executed = any(fit['execution_status']=='executed' for fit in d['fits'])
                 data_hashes = {s['dta_file']:state['sas']['outputs'][s['dta_file']] for s in samples} if executed else {}
