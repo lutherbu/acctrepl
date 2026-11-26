@@ -50,9 +50,12 @@ class PreparationRecordTests(unittest.TestCase):
         self.assertNotEqual(current, assigned)
         report = {'paper_id':self.pid,'provenance':{'skill_sha256':assigned}}
         records.verify_assigned_skill(self.root,report)
+        with self.assertRaisesRegex(records.DraftSkillMismatch, assigned):
+            records.verify_assigned_skill(self.root,dict(report,provenance={'skill_sha256':records.pub.sha(old)}))
         old.write_text('changed after assignment')
-        with self.assertRaisesRegex(ValueError,'has changed'):
+        with self.assertRaisesRegex(ValueError,'has changed') as caught:
             records.verify_assigned_skill(self.root,report)
+        self.assertNotIsInstance(caught.exception, records.DraftSkillMismatch)
 
     def test_private_paths_and_credential_urls_are_excluded(self):
         for text in ['Based on .local/campaign/pilot', 'Review at candidate_search/archive',
@@ -60,6 +63,41 @@ class PreparationRecordTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 records.check_public_text({'evidence': [text]})
         records.check_public_text({'evidence': ['Table 3, and https://www.bls.gov/lau/']})
+
+    def test_pending_worker_can_correct_a_publication_error_before_review(self):
+        schema = self.root / records.SKILL / 'references/output.schema.json'
+        schema.parent.mkdir(parents=True)
+        schema.write_text('{}')
+        draft = {'paper_id': self.pid, 'review': {'status': 'pending'},
+                 'evidence': ['gvkey,year\n10002,1993']}
+        with self.assertRaisesRegex(records.DraftCorrectionNeeded, 'identifier table'):
+            records.validate_record(self.root, draft)
+
+    def test_fit_scope_correction_requires_the_assessed_fit_and_a_page_of_the_pinned_paper(self):
+        relative = 'papers/parsed/W101.json'
+        file = self.root/relative
+        file.parent.mkdir(parents=True)
+        file.write_text(json.dumps({'pages':[{'page':7, 'text':'Table 2'}]}))
+        baseline = {'model_id':'earnings', 'result_set_id':'full','requirement_ids':['accounts','opinion']}
+        other = dict(baseline, model_id='going_concern')
+        assessment = {'assessments':[baseline,other]}
+        record = {'provenance':{'reading':{'path':relative},'feasibility':{'path':'assessment.json'}},
+                  'fits':[dict(baseline,requirement_ids=['accounts']),other], 'issues':[]}
+        check = lambda: records.check_assessed_requirements(self.root,record,assessment,with_data=True)
+        with self.assertRaisesRegex(records.DraftCorrectionNeeded, 'opinion'):
+            check()
+        note = {'code':'design_note','requirement_ids':['opinion'],'description':'Table 2 uses the opinion in the going-concern fit only.'}
+        reference = 'assessment.json#/assessments/0'
+        for refs in (['assessment.json#/assessments/1',relative+'#page=7'], [reference],
+                     [reference, 'another-paper.json#page=7'], [reference, relative+'#page=8']):
+            with self.subTest(refs=refs), self.assertRaises(records.DraftCorrectionNeeded):
+                record['issues'] = [dict(note,evidence=refs)]
+                check()
+        record['issues'] = [dict(note,evidence=[reference,relative+'#page=7'])]
+        check()
+        record['fits'][1] = dict(other,requirement_ids=['accounts'])
+        with self.assertRaisesRegex(records.DraftCorrectionNeeded, 'going_concern'):
+            check()
 
     def test_review_binds_phase_source_and_complete_plan(self):
         base = self.root / '.local/preparation_campaign'

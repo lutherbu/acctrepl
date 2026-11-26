@@ -85,13 +85,32 @@ def _strings(value):
             yield key
             yield from _strings(entry)
     elif isinstance(value, list):
+        for header, row in zip(value, value[1:]):
+            _check_json_rows(header, row)
         for entry in value:
             yield from _strings(entry)
     elif isinstance(value, str):
         yield value
 
 
-def _check_text(text):
+def _check_json_rows(header, row):
+    if isinstance(header, list) and isinstance(row, list):
+        if len(header) == len(row) and any(
+                isinstance(cell, str) and IDENTIFIER.fullmatch(_cell(cell)) for cell in header):
+            raise ValueError('Public JSON embeds an observation identifier table')
+    elif isinstance(header, str) and isinstance(row, str):
+        # Some exports store CSV/TSV lines in an array of strings.
+        for delimiter in (',', '\t', '|'):
+            if delimiter not in header or delimiter not in row:
+                continue
+            labels = [_cell(cell) for cell in header.split(delimiter)]
+            if (len(labels) == len(row.split(delimiter)) and
+                    any(IDENTIFIER.fullmatch(label) for label in labels) and
+                    all(not label or re.fullmatch(r'[\w ./()%-]+', label) for label in labels)):
+                raise ValueError('Public JSON embeds an observation identifier table')
+
+
+def _check_text(text, *, check_tables=True):
     if CREDENTIAL.search(text) or any(ord(c) < 32 and c not in '\t\n\r' for c in text):
         raise ValueError('Public file contains credential-like content or binary data')
     for match in URL.finditer(text):
@@ -111,7 +130,7 @@ def _check_text(text):
                 raise ValueError('Public URL points to a private address')
     if re.search(r'\bdata:\s*[^,\s]{0,100};base64,', text, re.I):
         raise ValueError('Public file embeds a data payload')
-    if '\n' in text:
+    if check_tables and '\n' in text:
         lines = text.splitlines()
         for index, line in enumerate(lines[:-1]):
             if (re.search(r'[,\t|]', line) and re.search(r'[,\t|]', lines[index + 1]) and
@@ -165,10 +184,12 @@ def validate_public_file(name: str, raw: bytes, *, paper_id: str) -> None:
     kind = _kind(name, paper_id)
     suffix = PurePosixPath(name).suffix
     text = raw.decode('utf-8-sig')
-    _check_text(text)
+    # JSON punctuation and indentation are not CSV separators or record boundaries.
+    structured = suffix in ('.json', '.ipynb')
+    _check_text(text, check_tables=not structured)
     if pub.PublicPaths(paper_id).data(name, raw) != raw:
         raise ValueError(f'Public file contains a host filesystem path: {name}')
-    if suffix in ('.json', '.ipynb'):
+    if structured:
         doc = json.loads(text, object_pairs_hook=_unique_members)
         if not isinstance(doc, dict):
             raise ValueError('Public JSON must be an object')
@@ -182,6 +203,7 @@ def validate_public_file(name: str, raw: bytes, *, paper_id: str) -> None:
                     not isinstance(c, dict) or c.get('outputs') or c.get('attachments') for c in cells)):
                 raise ValueError('Publish clean notebooks without embedded output or attachments')
             text = '\n'.join(''.join(c.get('source', '')) for c in cells)
+            _check_text(text)
     _check_tables(text, suffix)
     if suffix in ('.do', '.ipynb', '.sas') and re.search(
             r'(?im)^\s*(?:input\s+(?:str\d*\s+)?\w+[^\n;]*)\n\s*(?:[0-9"]|[-+]\d)|'
