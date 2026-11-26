@@ -204,6 +204,43 @@ class PreparationCampaignTests(unittest.TestCase):
             state = c.paper_state(self.root, pid)[1]
             self.assertEqual((state['preparation'], state['active_job']), ('queued', f'prep-{pid}'))
 
+    def test_explicit_resume_gets_the_next_slot_before_the_end_of_the_queue(self):
+        for pilot in self.rows:
+            c.set_state(self.root, pilot['paper_id'], preparation='blocked', reproduction='inapplicable')
+        papers = [dict(self.row, paper_id=p) for p in ('W100', 'W200', 'W300')]
+        rows = self.rows + papers
+        calls = []
+
+        def prepare(root, row, lease):
+            pid = row['paper_id']
+            calls.append(pid)
+            if calls == ['W100']:
+                raise ValueError('A previous worker requested a correction')
+            if pid == 'W200':
+                self.assertEqual(c.paper_state(root, 'W100')[1]['preparation'], 'paused')
+                c.resume(root, rows, 'W100')
+            c.set_state(root, pid, preparation='blocked', reproduction='inapplicable')
+
+        with patch.object(c, 'prepare_one', side_effect=prepare):
+            c.run_pipeline(self.root, rows, set(), 'prep', False)
+        self.assertEqual(calls, ['W100', 'W200', 'W100', 'W300'])
+
+    def test_restart_reclaims_interrupted_paper_before_queued_paper(self):
+        for pilot in self.rows:
+            c.set_state(self.root, pilot['paper_id'], preparation='blocked', reproduction='inapplicable')
+        papers = [dict(self.row, paper_id=p) for p in ('W100', 'W200')]
+        c.set_state(self.root, 'W200', preparation='running', active_job='prep-existing')
+        calls = []
+        def prepare(root, row, lease):
+            pid = row['paper_id']
+            calls.append(pid)
+            if pid == 'W200':
+                self.assertEqual(c.paper_state(root, pid)[1]['active_job'], 'prep-existing')
+            c.set_state(root, pid, preparation='blocked', reproduction='inapplicable')
+        with patch.object(c, 'prepare_one', side_effect=prepare):
+            c.run_pipeline(self.root, self.rows + papers, set(), 'prep', False)
+        self.assertEqual(calls,['W200','W100'])
+
     def test_native_operational_pause_is_paper_local_and_can_resume(self):
         for row in self.rows:
             c.set_state(self.root,row['paper_id'],preparation='prepared',reproduction='queued')
@@ -362,6 +399,32 @@ class PreparationCampaignTests(unittest.TestCase):
                 patch.object(c,'review_draft',return_value=proof), patch.object(c,'accepted_draft',return_value='blocked'):
             self.assertEqual(c.prepare_one(self.root,self.row,1),'blocked')
         self.assertEqual(c.read(job/'worker.json')['worker'],'builder')
+
+    def test_incorrect_provenance_returns_to_preparer_before_independent_acceptance(self):
+        job = self.store/'jobs'/self.pid/'prep-test'
+        c.set_state(self.root, self.pid, preparation='running', active_job=job.name)
+        draft = job/'work/draft.json'
+        c.write(draft, {'paper_id':self.pid, 'value':'original'})
+        first = c.sha(draft)
+        c.write(job/'revision.json', {'evidence':['local-probe']})
+        c.write(job/'worker.json', {'kind':'draft','sha256':first,'worker':'initial'})
+        proof = job/'review-second.json'
+        c.write(proof, {'accepted':True})
+        def correct(root, turn, role, prompt, lease, **kwargs):
+            self.assertEqual(role,'preparer')
+            notes = c.read(job/'revision.json')
+            self.assertEqual(notes['validation_error'], 'Use the template digest')
+            self.assertEqual(notes['evidence'], ['local-probe'])
+            self.assertEqual(c.sha(job/f'rejected-{first}.json'), first)
+            c.write(draft, {'paper_id':self.pid, 'value':'corrected'})
+            return 'correcting-worker',''
+        with patch.object(c, 'review_draft', side_effect=[c.DraftCorrectionNeeded('Use the template digest'),proof]) as verify, \
+                patch.object(c, 'launch', side_effect=correct), \
+                patch.object(c, 'accepted_draft', return_value='unresolved') as accept:
+            self.assertEqual(c.prepare_one(self.root, self.row, 1), 'unresolved')
+        self.assertEqual(verify.call_count, 2)
+        self.assertEqual(accept.call_args.args[-1], 'correcting-worker')
+        self.assertEqual(c.read(job/'worker.json')['sha256'], c.sha(draft))
 
     def test_archived_acquisition_request_resumes_without_repeating_the_fetch(self):
         job = self.store/'jobs'/self.pid/'prep-test'

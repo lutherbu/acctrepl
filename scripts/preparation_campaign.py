@@ -22,7 +22,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import site_progress
-from scripts.preparation_record import acquisition
+from scripts.preparation_record import DraftCorrectionNeeded, acquisition, directory_digest, skill_manifest
 from scripts.publication import inside, safe_regular
 
 PILOTS = ('W2028514109', 'jar-27b2759740c8')
@@ -75,10 +75,8 @@ def directory(root):
     return inside(root, '.local/preparation_campaign')
 
 
-def skill_files(root):
-    src = inside(root, SKILL)
-    return {p.relative_to(root).as_posix(): sha(p) for p in sorted(src.rglob('*'))
-            if p.is_file() and '__pycache__' not in p.parts and p.suffix in {'.md', '.json', '.py'}}
+def skill_files(root, frozen=None):
+    return {f'{SKILL}/{name}': digest for name, digest in skill_manifest(frozen or inside(root, SKILL)).items()}
 
 
 def initialize(root):
@@ -160,7 +158,10 @@ def tool(root, script, *args):
     result = subprocess.run([sys.executable, str(root / 'scripts' / script), *map(str, args)],
                             cwd=root, capture_output=True, text=True)
     if result.returncode:
-        raise ValueError((result.stderr or result.stdout).strip()[-2300:])
+        message = (result.stderr or result.stdout).strip()[-2300:]
+        if script == 'preparation_record.py' and result.returncode == 3:
+            raise DraftCorrectionNeeded(message)
+        raise ValueError(message)
     return result.stdout
 
 
@@ -330,6 +331,8 @@ def review_draft(root, row, draft, worker, folder, lease):
         f"Read {skill}, the cited records, parsed paper, deposit and acquisition receipts. "
         f"Check the findings and additional evidence listed in {folder/'revision.json'} when present. "
         "Verify scientific necessity, all fit scopes, period/key coverage, the classifications and privacy. "
+        "For any source omitted from a previously assessed fit, check the design note against the cited "
+        "page and fitted equation or table. Record whether the omission is supported. "
         "Check that the scientific conclusions follow from substantive evidence and operational failures carry no "
         "verdict recommendation. An unresolved report can pass review when it describes the remaining "
         "evidence gaps accurately. Review existing data read-only. Return only JSON with accepted (boolean) and "
@@ -454,7 +457,8 @@ def new_preparation_job(root, row):
     home.mkdir(parents=True, exist_ok=True)
     job = Path(tempfile.mkdtemp(prefix='prep-', dir=home))
     shutil.copytree(root / SKILL, job / 'skill', ignore=shutil.ignore_patterns('__pycache__'))
-    write(job / 'assignment.json', {'paper':row, 'skill_hashes':skill_files(root), 'time':now()})
+    write(job / 'assignment.json', {'paper':row, 'skill_hashes':skill_files(root, job/'skill'),
+                                    'skill_sha256':directory_digest(job/'skill'), 'time':now()})
     return job
 
 
@@ -466,14 +470,15 @@ def prepare_one(root, row, lease):
         job = inside(directory(root) / 'jobs' / pid, state['active_job'])
     else:
         job = new_preparation_job(root, row)
-    set_state(root, pid, preparation='running', active_job=job.name, reservation=None)
+    set_state(root, pid, preparation='running', preparation_error=None, active_job=job.name, reservation=None)
     work = job / 'work'
     work.mkdir(exist_ok=True)
     draft = work / 'draft.json'
     request = work / 'acquisition-request.json'
     checkpoint = job / 'worker.json'
     turn_file = job / 'pending-turn.json'
-    feedback = f"Read prior feedback at {job}/revision.json and any broker reply at {job}/latest-transfer.json if present."
+    revision_file = job / 'revision.json'
+    feedback = f"Read any broker reply at {job}/latest-transfer.json."
 
     def snapshot():
         if request.is_file():
@@ -514,6 +519,8 @@ def prepare_one(root, row, lease):
                 f"your writable workspace is {work}. Repository root is {root}. Run supplied helpers by their "
                 f"absolute script path using Python {sys.executable}. "
                 f"Preserve valid prior work, including {draft} if present. Write the finished draft there. "
+                f"Apply any findings in {revision_file}. Use the provenance from the canonical paper template "
+                "and run preparation_record.py validate DRAFT --for-review before submitting the draft. "
                 "Study eligible local holdings and dated provider evidence in the assessment before planning "
                 "transfers. For the named local holdings, run the authorized read-only helper directly: "
                 f"{root}/skills/check-replication-feasibility/scripts/feasibility.py probe --catalog "
@@ -556,14 +563,24 @@ def prepare_one(root, row, lease):
             turn_file.unlink()
         if sha(draft) != result['sha256']:
             raise ValueError('Preparation draft changed after worker submission')
-        proof = review_draft(root, row, draft, result['worker'], job, lease)
-        if read(proof)['accepted']:
-            return accepted_draft(root, row, draft, proof, result['worker'])
-        feedback = f'Revise the draft in light of independent findings at {proof}.'
-        write(job / 'revision.json', {'review':str(proof),'draft_sha256':sha(draft)})
+        revision = read(revision_file) if revision_file.is_file() else {}
+        stop_message = 'Independent review requires further preparation; see private findings'
+        try:
+            proof = review_draft(root, row, draft, result['worker'], job, lease)
+        except DraftCorrectionNeeded as exc:
+            revision['validation_error'] = str(exc)
+            feedback = str(exc)
+            stop_message = 'Draft validation still needs correction; see private revision.json'
+        else:
+            if read(proof)['accepted']:
+                return accepted_draft(root, row, draft, proof, result['worker'])
+            revision.pop('validation_error', None)
+            revision['review'] = str(proof)
+            feedback = f'Revise the draft in light of independent findings at {proof}.'
+        write(revision_file, {**revision, 'draft_sha256':result['sha256']})
+        shutil.copyfile(draft, job / ('rejected-' + result['sha256'] + '.json'))
         checkpoint.unlink()
-        shutil.copyfile(draft, job / ('rejected-' + sha(draft) + '.json'))
-    raise ValueError('Independent review requires further preparation; see private findings')
+    raise ValueError(stop_message)
 
 
 def adopt(root, row, owner, draft, worker, proof=None):
@@ -735,6 +752,13 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
     selected = [r for r in papers if not only or r['paper_id'] in only]
     slots = {'preparation': preparation_slots, 'reproduction': reproduction_slots}
     stages = {'all': tuple(slots), 'prep': ('preparation',), 'reproduction': ('reproduction',)}[phase]
+
+    def interrupted_paper(row):
+        state = paper_state(root, row['paper_id'])[1]
+        return any(state[stage] == 'running' for stage in stages)
+
+    # Reattach to interrupted paper assignments before taking another paper from the queue.
+    selected.sort(key=interrupted_paper, reverse=True)
     workers = {'preparation': prepare_one, 'reproduction': reproduction_one}
     pause = store / 'paused.json'
     failures = []
@@ -767,21 +791,24 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
                         if pid in busy:
                             continue
                         state = paper_state(root, pid)[1]
-                        if (remaining.get('preparation', 0) and ('preparation', pid) not in dispatched
+                        prep_key = ('preparation', pid, state.get('preparation_resumes', 0))
+                        repro_key = ('reproduction', pid, state.get('reproduction_resumes', 0))
+                        if (remaining.get('preparation', 0) and prep_key not in dispatched
                                 and preparation_ready(root, state, retry, only)):
                             earlier = PILOTS[:PILOTS.index(pid)] if pid in PILOTS else PILOTS
                             if not set(earlier) <= completed_pilots:
                                 pilot_hold = True
                                 continue
-                            stage = 'preparation'
-                        elif (remaining.get('reproduction', 0) and ('reproduction', pid) not in dispatched
+                            key = prep_key
+                        elif (remaining.get('reproduction', 0) and repro_key not in dispatched
                               and state['preparation'] == 'prepared'
                               and (state['reproduction'] in ('queued', 'running')
                                    or retry and state['reproduction'] == 'paused')):
-                            stage = 'reproduction'
+                            key = repro_key
                         else:
                             continue
-                        dispatched.add((stage, pid))
+                        stage = key[0]
+                        dispatched.add(key)
                         busy.add(pid)
                         future = pool.submit(workers[stage], root, row, leases[stage])
                         running[future] = stage, pid
@@ -833,9 +860,11 @@ def resume(root, papers, pid=None):
             if prep in ('paused','awaiting_approval') or (
                     prep == 'unresolved' and not read(artifact(root,which))['recommended_verdict']):
                 state.update(preparation='queued',active_job=state.get('active_job') if prep=='paused' else None)
+                state['preparation_resumes'] = state.get('preparation_resumes', 0) + 1
                 state.pop('preparation_service_hold', None)
             if state['reproduction']=='paused':
                 state['reproduction'] = 'queued'
+                state['reproduction_resumes'] = state.get('reproduction_resumes', 0) + 1
                 state.pop('reproduction_service_hold', None)
             state['updated_at'] = now()
             write(path,state)

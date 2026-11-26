@@ -13,6 +13,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 from scripts import publication as pub
 from scripts.frozen_extractions import find_extraction
+from scripts.preparation_release_files import validate_public_file
 from scripts.rebuild_indexes import encoded
 from scripts.update_paper_catalog import read_jsonl, _atomic_write
 
@@ -51,10 +52,13 @@ def expected_pairs(models):
             for fit in (m.get('result_sets') or [None])]
 
 
+def skill_manifest(folder):
+    return {p.relative_to(folder).as_posix(): pub.sha(p) for p in sorted(folder.rglob('*'))
+            if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
+
+
 def directory_digest(folder):
-    files = {p.relative_to(folder).as_posix(): pub.sha(p) for p in sorted(folder.rglob('*'))
-             if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
-    return pub.byte_hash(encoded(files))
+    return pub.byte_hash(encoded(skill_manifest(folder)))
 
 
 def skill_digest(root, pid=None):
@@ -172,6 +176,48 @@ def unique(items, what):
     return result
 
 
+class DraftCorrectionNeeded(ValueError):
+    """The worker can correct its draft while the pinned source records stay intact."""
+
+
+def check_assessed_requirements(root, record, assessment, *, with_data):
+    original = {(a['model_id'], a['result_set_id']): (i, a['requirement_ids'])
+                for i, a in enumerate(assessment['assessments'])}
+    source = record['provenance']
+    reading_path = source['reading']['path']
+    page_ref = re.compile(re.escape(reading_path) + r'#page=([1-9][0-9]{0,4})')
+    paper_pages = None
+    for fit in record['fits']:
+        key = fit['model_id'], fit['result_set_id']
+        index, assessed = original[key]
+        omitted = set(assessed) - set(fit['requirement_ids'])
+        if not omitted:
+            continue
+        reference = f"{source['feasibility']['path']}#/assessments/{index}"
+        documented = set()
+        for note in record['issues']:
+            if note['code'] != 'design_note' or reference not in note['evidence'] or not note['description'].strip():
+                continue
+            cited = {int(m[1]) for ref in note['evidence'] if (m := page_ref.fullmatch(ref))}
+            if not cited:
+                continue
+            if with_data:
+                if paper_pages is None:
+                    reading = read(pub.inside(root, reading_path))
+                    paper_pages = {page['page'] for page in reading['pages']}
+                if not cited <= paper_pages:
+                    raise DraftCorrectionNeeded(f'Scope correction for {key} cites an absent paper page')
+            specified = set(note['requirement_ids'])
+            if specified <= omitted:
+                documented.update(specified)
+        missing = omitted - documented
+        if missing:
+            raise DraftCorrectionNeeded(
+                f'Fit {key} omits assessed requirements {sorted(missing)}. Include each applicable ID. '
+                f'For an input outside this fit, explain the scope in a design_note naming its omitted IDs '
+                f'and cite both {reference} and {reading_path}#page=NUMBER in evidence.')
+
+
 def validate_record(root, record, *, with_data=False):
     root = Path(root).resolve()
     check = validator((root / SKILL / 'references/output.schema.json').read_bytes())
@@ -179,8 +225,14 @@ def validate_record(root, record, *, with_data=False):
     if errors:
         e = errors[0]
         raise ValueError(f'{e.json_path}: {e.message}')
-    check_public_text(record)
     pid = record['paper_id']
+    try:
+        check_public_text(record)
+        validate_public_file((RECORDS / (pid + '.json')).as_posix(), encoded(record), paper_id=pid)
+    except ValueError as exc:
+        if record['review']['status'] == 'pending':
+            raise DraftCorrectionNeeded(str(exc)) from exc
+        raise
     row = catalog_row(root, pid)
     jar = record['cohort'] == 'jar'
     package = next((p for p in row['jar_packages'] if p['package_id'] == record['package_id']), None)
@@ -217,11 +269,7 @@ def validate_record(root, record, *, with_data=False):
             raise ValueError(f"Missing requirement mapping for {fit['model_id']}")
     if not jar:
         assessment = read(pub.inside(root, assessment_path))
-        required = {(a['model_id'], a['result_set_id']): set(a['requirement_ids'])
-                    for a in assessment['assessments']}
-        if any(not required[(f['model_id'], f['result_set_id'])].issubset(f['requirement_ids'])
-               for f in record['fits']):
-            raise ValueError('A baseline fit omitted a mandatory assessed requirement')
+        check_assessed_requirements(root, record, assessment, with_data=with_data)
     linked = {rid for f in record['fits'] for rid in f['requirement_ids']}
     for req in reqs.values():
         if set(req['input_ids']) - inputs.keys():
@@ -318,12 +366,19 @@ def verify_acquisition(root, record):
             raise ValueError(f"Public input lacks its matching acquisition receipt: {item['id']}")
 
 
+class DraftSkillMismatch(DraftCorrectionNeeded):
+    """The assigned skill is intact but the worker supplied the wrong provenance digest."""
+
+
 def verify_assigned_skill(root, record):
     pid = record['paper_id']
     state = pub.inside(root, f'.local/preparation_campaign/jobs/{pid}/state.json')
     if state.is_file() and read(state).get('active_job'):
-        if record['provenance']['skill_sha256'] != skill_digest(root, pid):
-            raise ValueError("Draft uses a different skill version from the paper's frozen assignment")
+        expected = skill_digest(root, pid)
+        if record['provenance']['skill_sha256'] != expected:
+            raise DraftSkillMismatch(
+                f"Use {expected} for provenance.skill_sha256. The paper's template computes it "
+                "from all files in the assigned skill directory.")
 
 
 def validate_for_review(root, record):
@@ -382,9 +437,13 @@ def main():
                 rec = validate_for_review(PROJECT, record)
             else:
                 rec = validate_record(PROJECT, record, with_data=args.with_data)
+                if rec['review']['status'] == 'pending':
+                    verify_assigned_skill(PROJECT, rec)
             print(rec['paper_id'], rec['status'], pub.sha(args.file))
         else:
             print(accept(PROJECT, args.draft, args.review, args.worker))
+    except DraftCorrectionNeeded as exc:
+        parser.exit(3, f'{exc}\n')
     except (ValueError, OSError, KeyError, TypeError) as exc:
         parser.exit(1, f'{exc}\n')
 

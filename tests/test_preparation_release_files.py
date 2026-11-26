@@ -31,6 +31,17 @@ class PublicationFileChecks(unittest.TestCase):
                    b'="",="(1)"\n="",="b/p"\n="Variable, first",="-0.25***"\n')
         self.check(BASE + '/tables/test_effects.csv', b'Effect,df_numerator,F,p\nTreatment,1,10,.005\n')
 
+    def test_formatted_metadata_and_identifier_tables(self):
+        metadata = {'paper_id': PID, 'identifiers': ['CIK', 'Form 10-K accession number'],
+                    'evidence': ['Requested CIK, GVKEY, and filing date.',
+                                 'Coverage checked for 24 quarters, 1996 through 2001.']}
+        for indent in (None, 2, 4):
+            self.check(PREPARATION, json.dumps(metadata, indent=indent).encode())
+            for rows in ('gvkey,year\n10002,1993', ['gvkey,year', '10002,1993'],
+                         [['gvkey', 'year'], ['10002', 1993]]):
+                with self.subTest(indent=indent, rows=rows), self.assertRaisesRegex(ValueError, 'identifier table'):
+                    self.check(PREPARATION, json.dumps({'paper_id': PID, 'detail': rows}, indent=indent).encode())
+
     def test_only_exact_public_paths(self):
         for name in ('output/preparations/map.json', PREPARATION.replace(PID, 'W11'),
                      PREFIX + '/../../stashed/data.json', BASE + '/work/source.json',
@@ -50,6 +61,7 @@ class PublicationFileChecks(unittest.TestCase):
             {'url': 'https://user:pass@example.org/api'},
             {'url': 'http://127.0.0.1:5432/source'},
             {'message': 'Authorization: Bearer abcdef1234567890'},
+            {'password': 'example-password'},
             {'note': 'copied from /storage/sas/restricted'}, {'note': 'password=sensitive'},
             {'path': r'C:\private\operator\data'},
             {'payload': 'data:application/zip;base64,abcd'},
