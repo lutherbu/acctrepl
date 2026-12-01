@@ -20,11 +20,12 @@ from zoneinfo import ZoneInfo
 
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
-from scripts import publication, rebuild_indexes, rebuild_site_inventory, site_progress, update_paper_catalog
+from scripts import preparation_paths, publication, rebuild_indexes, rebuild_site_inventory, site_progress, update_paper_catalog
 from scripts.update_paper_catalog import _atomic_write as write
 
 QUEUE = '.local/preparation_campaign/queue.json'
 PRIVATE = '.local/preparation_campaign/publication'
+RETAIN_VERDICTS = PRIVATE + '/retain_verdicts.json'
 SCHEMA = 'skills/prepare-reproduction-data/references/output.schema.json'
 MANUAL = 'site/progress_overrides.json'
 PROGRESS = 'site/progress.json'
@@ -45,6 +46,9 @@ def digest(raw):
 
 
 def location(root, relative):
+    prefix = '.local/preparation_campaign/'
+    if relative.startswith(prefix):
+        return publication.inside(preparation_paths.campaign(root), relative[len(prefix):])
     return publication.inside(root, relative)
 
 
@@ -205,6 +209,15 @@ def collect(root, tree, parent, *, included=None):
     local = json.loads(local_bytes)
     manual = deepcopy(starting)
     sources = {QUEUE: qhash, MANUAL: digest(local_bytes)}
+    retained = set()
+    if location(root, RETAIN_VERDICTS).is_file():
+        raw_ids = read(root, RETAIN_VERDICTS)
+        ids = json.loads(raw_ids)
+        if (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)
+                or len(set(ids)) != len(ids) or set(ids) - {p['paper_id'] for p in papers}):
+            raise ValueError('Expected distinct frozen paper IDs for retained manual verdicts')
+        retained = set(ids)
+        sources[RETAIN_VERDICTS] = digest(raw_ids)
     selected, removals, changes, holds = {}, set(), [], []
     for paper in papers:
         pid, cohort = paper['paper_id'], paper['cohort']
@@ -240,7 +253,9 @@ def collect(root, tree, parent, *, included=None):
         recommendation = doc['recommended_verdict']
         if recommendation in ('blocked', 'undetermined') and individual(starting, cohort, identity) != recommendation:
             original = decision(frozen_manual, cohort, identity)
-            if original != decision(starting, cohort, identity) or original != decision(local, cohort, identity):
+            if pid in retained:
+                holds.append({'paper_id': pid, 'reason': 'The operator retained the current manual verdict'})
+            elif original != decision(starting, cohort, identity) or original != decision(local, cohort, identity):
                 holds.append({'paper_id': pid, 'reason': 'A newer manual decision takes precedence'})
             else:
                 set_verdict(manual, cohort, identity, recommendation)
@@ -470,6 +485,24 @@ def approve(root, token, sync=True):
             if parent != manifest['parent'] or bootstrap != manifest['bootstrap_files']:
                 raise ValueError('Infrastructure base changed')
             sources, selected, removals, _, _, _ = collect(root, tree, parent, included=manifest['sources'])
+            # A later review of an already-published hold belongs to the next release.
+            # Require the exact parent bytes and exclude any paper used in this release.
+            affected = {row['paper_id'] for row in manifest['verdict_changes']}
+            for path, current in list(sources.items()):
+                pinned = manifest['sources'].get(path)
+                if current == pinned or path in manifest['files'] or not path.startswith('output/preparations/records/'):
+                    continue
+                pid = Path(path).stem
+                if (not pinned or pid in affected or f'{PRIVATE}/reviews/{pid}.json' in manifest['sources']
+                        or not location(tree, path).is_file()):
+                    continue
+                prior_bytes = read(tree, path)
+                prior_record = json.loads(prior_bytes)
+                if (digest(prior_bytes) == pinned and prior_record.get('paper_id') == pid
+                        and prior_record.get('status') in ('awaiting_approval','unresolved')
+                        and prior_record.get('recommended_verdict') is None
+                        and prior_record.get('review', {}).get('status') == 'accepted'):
+                    sources[path] = pinned
             if sources != manifest['sources']:
                 raise ValueError('Reviewed sources, campaign, or manual decisions changed. Generate a new preview.')
             if not manifest['files'].keys() <= (selected.keys() | removals | DERIVED):
@@ -534,18 +567,18 @@ def main():
     try:
         root = args.root.resolve()
         if args.command in ('preview', 'pending'):
+            private = location(root, PRIVATE)
             if args.command == 'preview':
                 token, p = preview(root, args.include_commit)
             else:
-                private = location(root, PRIVATE)
                 token = json.loads(read(private, 'latest.json'))['preview']
                 p = load_manifest(private, token)
             print(json.dumps({'preview': token, 'date': p['release_day'], 'origin_main': p['origin_main'],
                               'bootstrap_files': p['bootstrap_files'], 'files': sorted(p['files']),
-                              'preparations': p['preparations'], 'diff': f"{PRIVATE}/diffs/{p['diff_sha256']}.patch",
+                              'preparations': p['preparations'], 'diff': str(location(private, f"diffs/{p['diff_sha256']}.patch")),
                               'verdict_changes': p['verdict_changes'], 'preserved_manual_decisions': p['preserved_manual_decisions'],
                               'resulting_counts': p.get('counts'),
-                              'receipt': f'{PRIVATE}/previews/{token}.json'}, indent=2))
+                              'receipt': str(location(private, f'previews/{token}.json'))}, indent=2))
             if args.command == 'preview' and args.notify and (p['files'] or p['bootstrap_files']):
                 notify = shutil.which('notify-send')
                 if notify and os.environ.get('DBUS_SESSION_BUS_ADDRESS'):

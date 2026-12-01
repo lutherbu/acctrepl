@@ -2,7 +2,7 @@
 """Probe, acquire and verify one paper's public inputs under a persistent budget."""
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import fcntl
 import hashlib
 import http.client
@@ -25,9 +25,17 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from large_queue import download_slot, queue_status
+
 ROOT = Path(__file__).resolve().parents[3]
-BYTE_LIMIT = 100_000_000_000
-SECOND_LIMIT = 12 * 3600
+sys.path.insert(0, str(ROOT))
+from scripts import preparation_paths as paths
+
+SERIAL_BYTES = 100_000_000_000
+BYTE_LIMIT = 500_000_000_000
+SECOND_LIMIT = 0  # No default elapsed-time ceiling. Socket timeouts still apply.
+LEGACY_LIMITS = (100_000_000_000, 43_200)
 CHUNK = 4 * 1024**2
 SOCKET_TIMEOUT = 30
 DEFAULT_RATE = 256 * 1024
@@ -103,16 +111,19 @@ def read_plan(path):
         if type(pace) not in (int, float) or not math.isfinite(pace) or pace < 0:
             fail('invalid', 'pace_seconds must be finite and nonnegative')
         by_phase = {'pilot': set(), 'bulk': set()}
+        directories = {'pilot': set(), 'bulk': set()}
         for req in src['requests']:
             phase, name = req['phase'], req['path']
             if phase not in by_phase or not isinstance(
                     name, str) or not name or name.startswith('/') or '\\' in name or any(
                         x in ('', '.', '..') for x in name.split('/')):
                 fail('invalid', 'Invalid phase or relative asset path')
-            if any(name == old or name.startswith(old + '/') or old.startswith(name + '/')
-                   for old in by_phase[phase]):
+            parents = [name[:i] for i, char in enumerate(name) if char == '/']
+            if name in by_phase[phase] or name in directories[phase] or any(
+                    parent in by_phase[phase] for parent in parents):
                 fail('invalid', 'Asset paths overlap within a source and phase')
             by_phase[phase].add(name)
+            directories[phase].update(parents)
             target = urlsplit(public_url(req['url']))
             if target.hostname.lower().rstrip('.').endswith(('.gov', '.mil')) and src['region'] != 'us':
                 fail('proxy_required',
@@ -132,6 +143,10 @@ def read_plan(path):
             if method not in ('GET', 'POST') or (method == 'POST') != ('body' in req):
                 fail('invalid', 'Use GET, or POST with a JSON body for a public read-only query')
             interval = req.get('byte_range')
+            encoding = req.get('http_content_encoding', 'identity')
+            if encoding not in ('identity', 'gzip') or (
+                    encoding == 'gzip' and (method != 'GET' or interval is not None)):
+                fail('invalid', 'Request identity, or gzip for a complete GET')
             if interval is not None and (phase != 'pilot' or method != 'GET'
                                          or not isinstance(interval, list) or len(interval) != 2 or any(
                                              type(x) is not int
@@ -139,23 +154,33 @@ def read_plan(path):
                 fail('invalid', 'A byte_range is an inclusive pair for a pilot GET')
             if 'sha256' in req and not re.fullmatch('[0-9a-f]{64}', req['sha256']):
                 fail('invalid', 'Invalid expected SHA-256')
+            if 'reuse_from' in req:
+                previous = req['reuse_from']
+                if (phase != 'bulk' or 'sha256' not in req or not isinstance(previous, dict)
+                        or set(previous) != {'paper_id','source_id'}
+                        or not isinstance(previous['source_id'], str) or not SOURCE.fullmatch(previous['source_id'])):
+                    fail('invalid', 'Local reuse requires a bulk checksum and an accepted paper and source ID')
+                paper_id(previous['paper_id'])
         if not all(by_phase.values()):
             fail('invalid', 'Each source needs a pilot and a bulk request')
     return plan
 
 
 def request_key(req):
-    return digest({
+    identity = {
         'url': req['url'],
         'method': req.get('method', 'GET'),
         'body': req.get('body'),
         'byte_range': req.get('byte_range')
-    })
+    }
+    if req.get('http_content_encoding') == 'gzip':
+        identity['http_content_encoding'] = 'gzip'
+    return digest(identity)
 
 
 @contextmanager
 def session(root, pid):
-    folder = inside(root, '.local', 'preparations', 'acquisition', paper_id(pid))
+    folder = inside(paths.transfers(root), 'acquisition', paper_id(pid))
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     with inside(folder, 'lock').open('a+') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -172,6 +197,9 @@ def session(root, pid):
                     bytes INTEGER NOT NULL, plan TEXT NOT NULL, src TEXT NOT NULL, review_note TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS pilot_review (plan TEXT, src TEXT, note TEXT, PRIMARY KEY(plan,src));
                 CREATE TABLE IF NOT EXISTS approvals (plan TEXT PRIMARY KEY, bytes INTEGER, seconds INTEGER, reference TEXT);
+                CREATE TABLE IF NOT EXISTS paper_scope (id INTEGER PRIMARY KEY, bytes INTEGER NOT NULL, seconds INTEGER, reference TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS range_sizes (plan TEXT, src TEXT, phase TEXT, name TEXT,
+                    total_bytes INTEGER NOT NULL, PRIMARY KEY(plan,src,phase,name));
                 CREATE TABLE IF NOT EXISTS events (time INTEGER, plan TEXT, src TEXT, phase TEXT, event TEXT, detail TEXT);
             """)
             yield folder, db
@@ -192,6 +220,12 @@ def initial_limits(db):
 
 def freeze_initial(db, byte_cap=None, second_cap=None):
     existing = db.execute('SELECT bytes,seconds FROM initial_cap WHERE id=1').fetchone()
+    if (existing == LEGACY_LIMITS and byte_cap is None
+            and not db.execute("SELECT 1 FROM events WHERE event='configured' LIMIT 1").fetchone()):
+        with db:
+            db.execute('UPDATE initial_cap SET bytes=?,seconds=? WHERE id=1', (BYTE_LIMIT, SECOND_LIMIT))
+        event(db, '', '', '', 'policy_updated', 'Applied size-only defaults to the previous standard budget')
+        return
     if existing and byte_cap is not None and (byte_cap, second_cap) != existing:
         fail('frozen_limits',
              'Initial per-paper limits are fixed; use explicit plan-specific operator approval')
@@ -200,11 +234,16 @@ def freeze_initial(db, byte_cap=None, second_cap=None):
             db.execute('INSERT INTO initial_cap VALUES (1,?,?)',
                        (byte_cap if byte_cap is not None else BYTE_LIMIT,
                         second_cap if second_cap is not None else SECOND_LIMIT))
+    if byte_cap is not None:
+        event(db, '', '', '', 'configured', 'Explicit initial per-paper limits')
 
 
 def limits(db, key):
     row = db.execute('SELECT bytes,seconds FROM approvals WHERE plan=?', (key, )).fetchone()
-    return row or initial_limits(db)
+    if row:
+        return row
+    size, seconds = initial_limits(db)
+    return min(size, BYTE_LIMIT), seconds
 
 
 def usage(db):
@@ -223,9 +262,9 @@ def timeout(*_):
 def metered(db, key, amount, seconds, operation):
     used, elapsed = usage(db)
     byte_limit, time_limit = limits(db, key)
-    if used + amount > byte_limit or elapsed >= time_limit:
+    if used + amount > byte_limit or (time_limit and elapsed >= time_limit):
         fail('approval_required', 'The combined per-paper acquisition budget is exhausted')
-    reserve = min(seconds, time_limit - elapsed)
+    reserve = min(seconds, time_limit - elapsed) if time_limit else seconds
     # Crash-safe upper bounds. An interrupted process can overcount at most one read
     # reservation. A later process never starts an unmetered retry.
     bill(db, amount, reserve)
@@ -253,8 +292,10 @@ def asset(db, key, folder, src, phase, req):
     name = req['path']
     row = db.execute('SELECT hash,bytes FROM assets WHERE plan=? AND src=? AND phase=? AND name=?',
                      (key, src, phase, name)).fetchone()
+    if not row:
+        return None
     path = inside(folder, 'staging', key, src, phase, name)
-    return (path, *row) if row and path.is_file() and path.stat().st_size == row[1] else None
+    return (path, *row) if path.is_file() and path.stat().st_size == row[1] else None
 
 
 def reusable(db, key, folder, sid, req):
@@ -267,7 +308,35 @@ def reusable(db, key, folder, sid, req):
     return (path, *row[1:]) if path.is_file() and path.stat().st_size == row[2] else None
 
 
-def estimate(plan, db, folder):
+def receipt_names(pid, tail):
+    return tuple((base / pid / tail).as_posix() for base in (paths.HANDOFF_DATA, paths.LEGACY_DATA))
+
+
+def accepted_copy(root, folder, req):
+    previous = req.get('reuse_from')
+    if not previous:
+        return None
+    donor, source = previous['paper_id'], previous['source_id']
+    names = receipt_names(donor, Path(source, req['path']))
+    path = paths.locate(root, donor, names[0])
+    ledger = inside(folder.parent, donor, 'usage.sqlite3')
+    if not path.is_file() or not ledger.is_file():
+        return None
+    db = sqlite3.connect(ledger.as_uri() + '?mode=ro', uri=True)
+    try:
+        row = db.execute(
+            """SELECT f.hash, f.bytes FROM accepted_files f JOIN assets a
+               ON a.plan=f.plan AND a.src=f.src AND a.hash=f.hash AND a.bytes=f.bytes
+               WHERE f.path IN (?,?) AND f.src=? AND f.hash=? AND a.phase='bulk' AND a.name=? AND a.request_key=?""",
+            (*names, source, req['sha256'], req['path'], request_key(req))).fetchone()
+    finally:
+        db.close()
+    if row and path.stat().st_size == row[1] and file_sha(path) == row[0]:
+        return (path, *row)
+    return None
+
+
+def estimate(root, plan, db, folder):
     key = digest(plan)
     used, elapsed = usage(db)
     new_bytes = new_seconds = requests = 0
@@ -284,6 +353,8 @@ def estimate(plan, db, folder):
                 continue
             request_id = request_key(r)
             if r['phase'] == 'bulk' and reusable(db, key, folder, src['id'], r):
+                continue
+            if accepted_copy(root, folder, r):
                 continue
             if r['phase'] == 'bulk' and request_id in pilots:
                 # Count a full-file pilot once, but only rely on a documented bulk
@@ -309,23 +380,38 @@ def estimate(plan, db, folder):
                                r.get('estimated_seconds') or 0) + src.get('pace_seconds', 1)
     max_bytes, max_seconds = limits(db, key)
     approval = db.execute('SELECT 1 FROM approvals WHERE plan=?', (key, )).fetchone()
+    scope = (db.execute('SELECT bytes,seconds FROM paper_scope WHERE id=1').fetchone()
+             if db.execute("SELECT 1 FROM sqlite_master WHERE name='paper_scope' AND type='table'").fetchone()
+             else None)
+    plan_bytes = None if unknown_size else used + new_bytes
+    plan_seconds = None if unknown_time else math.ceil(elapsed + new_seconds)
+    routing_bytes = max(used + new_bytes, scope[0] if scope else 0)
+    routing_seconds = max(elapsed + new_seconds, (scope[1] or 0) if scope else 0)
+    requires_approval = bool((unknown_size and not approval) or routing_bytes > max_bytes
+                             or (max_seconds and ((unknown_time and not approval) or routing_seconds > max_seconds)))
+    if unknown_size:
+        routing_bytes = max(routing_bytes, max_bytes)
     return {
         'paper_id': plan['paper_id'],
         'plan_sha256': key,
         'requests_remaining': requests,
         'used_bytes': used,
         'used_seconds': round(elapsed, 3),
-        'estimated_total_bytes': None if unknown_size else used + new_bytes,
-        'estimated_total_seconds': None if unknown_time else math.ceil(elapsed + new_seconds),
+        'estimated_total_bytes': None if unknown_size else routing_bytes,
+        'estimated_total_seconds': None if unknown_time else math.ceil(routing_seconds),
+        'plan_total_bytes': plan_bytes,
+        'plan_total_seconds': plan_seconds,
+        'paper_scope_bytes': scope[0] if scope else None,
         'max_bytes': max_bytes,
         'max_seconds': max_seconds,
-        'approval_required': ((unknown_size or unknown_time) and not approval)
-        or used + new_bytes > max_bytes or elapsed + new_seconds > max_seconds
+        'approval_required': requires_approval,
+        'download_route': ('approval_required' if requires_approval else
+                           'large_queue' if routing_bytes >= SERIAL_BYTES else 'direct')
     }
 
 
-def save_projection(db, plan, folder):
-    data = estimate(plan, db, folder)
+def save_projection(root, db, plan, folder):
+    data = estimate(root, plan, db, folder)
     with db:
         db.execute('INSERT OR REPLACE INTO latest VALUES (1,?,?)', (digest(plan), json.dumps(data)))
     return data
@@ -371,8 +457,7 @@ def download_budget(db=None, projection=None, local_only=False):
 
 def read_download_budget(root, pid, *, local_only=False):
     """Read ledger provenance for validation without creating or changing private job files."""
-    path = inside(
-        Path(root).resolve(), '.local', 'preparations', 'acquisition', paper_id(pid), 'usage.sqlite3')
+    path = inside(paths.transfers(root), 'acquisition', paper_id(pid), 'usage.sqlite3')
     if not path.exists(): return download_budget(local_only=local_only)
     db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
     try:
@@ -387,13 +472,13 @@ def accepted_file(root, pid, relative_path, sha256, bytes):
     The caller's physical-input validator separately verifies file bytes when needed.
     Read-only; returns False for a paper with no acquisition ledger.
     """
-    project = Path(root).resolve()
-    prefix = f'output/preparations/data/{paper_id(pid)}/'
-    name = str(relative_path)
-    if (not name.startswith(prefix) or '..' in Path(name).parts or str(Path(name)) != name
-            or not re.fullmatch('[a-f0-9]{64}', str(sha256)) or not positive(bytes)):
+    try:
+        tail = paths.file_tail(pid, str(relative_path))
+    except ValueError:
         return False
-    ledger = inside(project, '.local', 'preparations', 'acquisition', pid, 'usage.sqlite3')
+    if not re.fullmatch('[a-f0-9]{64}', str(sha256)) or not positive(bytes):
+        return False
+    ledger = inside(paths.transfers(root), 'acquisition', pid, 'usage.sqlite3')
     if not ledger.is_file(): return False
     db = sqlite3.connect(ledger.as_uri() + '?mode=ro', uri=True)
     try:
@@ -401,8 +486,8 @@ def accepted_file(root, pid, relative_path, sha256, bytes):
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='accepted_files'").fetchone():
             return False
         return bool(
-            db.execute('SELECT 1 FROM accepted_files WHERE path=? AND hash=? AND bytes=?',
-                       (name, sha256, bytes)).fetchone())
+            db.execute('SELECT 1 FROM accepted_files WHERE path IN (?,?) AND hash=? AND bytes=?',
+                       (*receipt_names(pid, tail), sha256, bytes)).fetchone())
     finally:
         db.close()
 
@@ -533,7 +618,7 @@ def tls_proxy_request(proxy, target, method, headers, body, credentials):
         raise
 
 
-def open_remote(src, req):
+def open_remote(src, req, check_pause=None):
     # Set the proxy on each request, including redirects. This avoids the implicit
     # NO_PROXY bypass of ProxyHandler and never falls back to a direct US request.
     proxy = None
@@ -549,7 +634,7 @@ def open_remote(src, req):
     sec_agent = os.environ.get('ACCTREPL_SEC_USER_AGENT', '').strip()
     method = req.get('method', 'GET')
     body = json.dumps(req['body'], allow_nan=False).encode() if 'body' in req else None
-    headers = {'User-Agent': agent, 'Accept-Encoding': 'identity'}
+    headers = {'User-Agent': agent, 'Accept-Encoding': req.get('http_content_encoding', 'identity')}
     if body is not None:
         headers['Content-Type'] = 'application/json'
     if 'byte_range' in req:
@@ -558,6 +643,8 @@ def open_remote(src, req):
     url = req['url']
     opener = build_opener(ProxyHandler({}), NoRedirect())
     for _ in range(6):
+        if check_pause:
+            check_pause()
         target = public_destination(url)
         host = target.hostname.lower().rstrip('.')
         if not proxy and host.endswith(('.gov', '.mil')):
@@ -614,11 +701,11 @@ def open_remote(src, req):
     fail('http_error', 'Too many redirects')
 
 
-def transfer(plan, src, req, db, folder):
-    key, sid, phase, name = digest(plan), src['id'], req['phase'], req['path']
+def transfer(root, key, src, req, db, folder, *, serialized):
+    sid, phase, name = src['id'], req['phase'], req['path']
     existing = asset(db, key, folder, sid, phase, req)
     if existing and file_sha(existing[0]) == existing[1]:
-        return {
+        receipt = {
             'source_id': sid,
             'phase': phase,
             'path': str(existing[0]),
@@ -626,27 +713,59 @@ def transfer(plan, src, req, db, folder):
             'bytes': existing[2],
             'cached': True
         }
+        length = db.execute('SELECT total_bytes FROM range_sizes WHERE plan=? AND src=? AND phase=? AND name=?',
+                            (key, sid, phase, name)).fetchone()
+        if length:
+            receipt['range_total_bytes'] = length[0]
+        return receipt
     dest = inside(folder, 'staging', key, sid, phase, name)
     dest.parent.mkdir(parents=True, exist_ok=True)
     reuse = reusable(db, key, folder, sid, req) if phase == 'bulk' else None
+    donor = accepted_copy(root, folder, req) if not reuse else None
+    reuse = reuse or donor
     duration = 0
+    range_total = None
     if reuse and file_sha(reuse[0]) == reuse[1]:
         path, h, size = reuse
         if req.get('sha256') is not None and h != req['sha256']:
             fail('unusable', 'Reused full-file pilot differs from the expected bulk checksum')
-        if dest.exists(): dest.unlink()
-        os.link(path, dest)
+        if donor:
+            with tempfile.NamedTemporaryFile(dir=dest.parent, prefix='.partial-', delete=False) as copied:
+                temporary = Path(copied.name)
+                try:
+                    with path.open('rb') as original:
+                        shutil.copyfileobj(original, copied, length=CHUNK)
+                    copied.flush()
+                    os.fsync(copied.fileno())
+                    if file_sha(temporary) != h:
+                        fail('unusable', 'Accepted local copy changed while being read')
+                    os.replace(temporary, dest)
+                finally:
+                    temporary.unlink(missing_ok=True)
+        else:
+            if dest.exists(): dest.unlink()
+            os.link(path, dest)
     else:
         start = time.monotonic()
         b, t = limits(db, key)
+        direct_ceiling = not serialized and b >= SERIAL_BYTES
+        if direct_ceiling:
+            b = SERIAL_BYTES - 1
         u, spent = usage(db)
-        if (req.get('estimated_bytes') or 0) + u > b or spent + src.get(
-                'pace_seconds', 1) + (req.get('estimated_seconds') or 1) > t:
+        if (req.get('estimated_bytes') or 0) + u > b or (t and spent + src.get(
+                'pace_seconds', 1) + (req.get('estimated_seconds') or 1) > t):
             fail('approval_required', 'This request estimate exceeds the remaining per-paper budget')
         pace = src.get('pace_seconds', 1)
         if pace:
             metered(db, key, 0, pace + 1, lambda: time.sleep(pace))
-        with metered(db, key, 0, SOCKET_TIMEOUT + 1, lambda: open_remote(src, req)) as response:
+        def check_pause():
+            check_operator_pause(root, folder.name)
+
+        check_pause()
+        with metered(db, key, 0, SOCKET_TIMEOUT + 1, lambda: open_remote(src, req, check_pause)) as response:
+            if req.get('http_content_encoding') == 'gzip' and response.headers.get(
+                    'Content-Encoding', '').strip().lower() != 'gzip':
+                fail('unusable', 'Provider did not serve the requested gzip representation')
             length = response.headers.get('Content-Length')
             expected = int(length) if length is not None and length.isdecimal() else None
             if length is not None and expected is None:
@@ -657,6 +776,10 @@ def transfer(plan, src, req, db, folder):
                                  response.headers.get('Content-Range', ''))
                 if response.status != 206 or not m or (int(m[1]), int(m[2])) != (left, right):
                     fail('unusable', 'Provider did not honor the requested bounded range')
+                if m[3] != '*':
+                    range_total = int(m[3])
+                    if range_total <= right or range_total > 2**63-1:
+                        fail('unusable', 'Invalid complete representation size in Content-Range')
                 if expected is not None and expected != right - left + 1:
                     fail('unusable', 'Range response length disagrees with its boundaries')
                 expected = right - left + 1
@@ -665,6 +788,8 @@ def transfer(plan, src, req, db, folder):
             if phase == 'pilot' and expected is not None and expected > req['estimated_bytes']:
                 fail('estimate_exceeded',
                      'Pilot response exceeds its approved per-request byte estimate')
+            if direct_ceiling and expected is not None and expected + u > b:
+                fail('estimate_exceeded', 'The observed response reaches the shared-queue threshold. Re-estimate and submit the larger scope.')
             if expected is not None and expected + u > b:
                 fail('approval_required', 'Declared response length exceeds remaining per-paper bytes')
             size = 0
@@ -673,12 +798,17 @@ def transfer(plan, src, req, db, folder):
                 temp = Path(out.name)
                 try:
                     while expected is None or size < expected:
+                        check_pause()
                         available = b - usage(db)[0]
                         n = min(CHUNK, expected - size if expected is not None else CHUNK, available)
                         if phase == 'pilot':
                             n = min(n, req['estimated_bytes'] - size + 1)
-                        if n <= 0: fail('approval_required', 'Stream reached the per-paper byte limit')
+                        if n <= 0:
+                            if direct_ceiling:
+                                fail('estimate_exceeded', 'The stream reached the shared-queue threshold. Re-estimate before retrying.')
+                            fail('approval_required', 'Stream reached the per-paper byte limit')
                         data = metered(db, key, n, SOCKET_TIMEOUT + 1, lambda: response.read1(n))
+                        check_pause()
                         if not data: break
                         if phase == 'pilot' and size + len(data) > req['estimated_bytes']:
                             fail('estimate_exceeded',
@@ -700,7 +830,10 @@ def transfer(plan, src, req, db, folder):
     with db:
         db.execute('INSERT OR REPLACE INTO assets VALUES (?,?,?,?,?,?,?,?)',
                    (key, sid, phase, name, request_key(req), h, size, duration))
-    return {
+        db.execute('DELETE FROM range_sizes WHERE plan=? AND src=? AND phase=? AND name=?', (key,sid,phase,name))
+        if range_total is not None:
+            db.execute('INSERT INTO range_sizes VALUES (?,?,?,?,?)', (key,sid,phase,name,range_total))
+    receipt = {
         'source_id': sid,
         'phase': phase,
         'path': str(dest),
@@ -708,6 +841,9 @@ def transfer(plan, src, req, db, folder):
         'bytes': size,
         'cached': bool(reuse)
     }
+    if range_total is not None:
+        receipt['range_total_bytes'] = range_total
+    return receipt
 
 
 def pilot_reviewed(plan, db, folder, src):
@@ -722,71 +858,203 @@ def pilot_reviewed(plan, db, folder, src):
     return True
 
 
+def source_manifest(root, pid, sid):
+    """Treat staged handoff and scratch as one accepted source after a partial move."""
+    names = set()
+    exists = False
+    directories = (inside(root, paths.HANDOFF_DATA, pid, sid),
+                   inside(paths.scratch(root), 'accepted', pid, sid),
+                   inside(root, paths.LEGACY_DATA, pid, sid))
+    for directory in directories:
+        if not directory.exists():
+            continue
+        if not directory.is_dir():
+            fail('conflict', 'An accepted source path is not a directory')
+        exists = True
+        for path in directory.rglob('*'):
+            if path.is_symlink():
+                fail('conflict', 'Symlink in accepted source directory')
+            if path.is_file():
+                names.add(path.relative_to(directory).as_posix())
+    return exists, names
+
+
 def accept(root, plan, src, db, folder, note):
     key = digest(plan)
-    for s in plan['sources']:
-        if not pilot_reviewed(plan, db, folder, s) or any(not asset(db, key, folder, s['id'], 'bulk', r)
-                                                          for r in s['requests']
-                                                          if r['phase'] == 'bulk'):
-            fail('incomplete', 'Finish and review all sources before accepting data')
-    parent = inside(root, 'output', 'preparations', 'data', plan['paper_id'])
-    parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = inside(parent, src['id'])
+    pid, sid = plan['paper_id'], src['id']
+    requests = [r for r in src['requests'] if r['phase'] == 'bulk']
+    exists, inventory = source_manifest(root, pid, sid)
+    if exists and inventory != {r['path'] for r in requests}:
+        fail('conflict', 'Previously accepted source has a different set of files')
+
+    # The immutable receipt survives pruning pilots/staging and moving the baseline subset.
+    prior = {}
+    for name, h, size, prior_key in db.execute(
+            'SELECT path,hash,bytes,plan FROM accepted_files WHERE src=?', (sid,)):
+        tail = paths.file_tail(pid, name)
+        if tail in prior and prior[tail][:2] != (h, size):
+            fail('conflict', 'Accepted input has conflicting private receipts')
+        prior[tail] = (h, size, prior_key)
+    # Different reviewed plans can accept the same source without replacing its first receipt.
+    previously_reviewed = db.execute(
+        "SELECT 1 FROM events WHERE plan=? AND src=? AND phase='bulk' AND event='accepted' LIMIT 1",
+        (key, sid)).fetchone() is not None
+    previous = all(Path(sid, req['path']) in prior for req in requests) and (
+        previously_reviewed or all(prior[Path(sid, req['path'])][2] == key for req in requests))
+    if not previous:
+        for s in plan['sources']:
+            if not pilot_reviewed(plan, db, folder, s) or any(
+                    not asset(db, key, folder, s['id'], 'bulk', r)
+                    for r in s['requests'] if r['phase'] == 'bulk'):
+                fail('incomplete', 'Finish and review all sources before accepting data')
+
+    paper_dir = inside(paths.scratch(root), 'accepted', pid)
+    target = inside(paper_dir, sid)
     files = []
-    with tempfile.TemporaryDirectory(dir=parent, prefix='.acquisition-') as td:
-        stage = Path(td) / 'source'
-        stage.mkdir()
-        for r in src['requests']:
-            if r['phase'] != 'bulk': continue
-            path, h, size = asset(db, key, folder, src['id'], 'bulk', r)
-            if file_sha(path) != h: fail('unusable', 'Staged full input failed checksum validation')
-            f = inside(target, r['path'])
-            dst = inside(stage, r['path'])
-            if target.exists():
-                if not f.is_file() or file_sha(f) != h:
+    if not exists:
+        if previous:
+            fail('conflict', 'The previously accepted data are missing')
+        paper_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temporary = nullcontext(None) if exists else tempfile.TemporaryDirectory(dir=paper_dir, prefix='.acquisition-')
+    with temporary as td:
+        stage = Path(td) / 'source' if td else None
+        if stage:
+            stage.mkdir()
+        for req in requests:
+            tail = Path(sid, req['path'])
+            name = receipt_names(pid, tail)[0]
+            local = paths.locate(root, pid, name)
+            if previous:
+                h, size, _ = prior[tail]
+            else:
+                path, h, size = asset(db, key, folder, sid, 'bulk', req)
+                if file_sha(path) != h:
+                    fail('unusable', 'Staged full input failed checksum validation')
+            if tail in prior and prior[tail][:2] != (h, size):
+                fail('conflict', 'Accepted input disagrees with the original private receipt')
+            if exists:
+                if not local.is_file() or local.stat().st_size != size or file_sha(local) != h:
                     fail('conflict', 'A previously accepted source has different bytes')
             else:
+                dst = inside(stage, req['path'])
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 with path.open('rb') as source, dst.open('xb') as copied:
                     try:
                         fcntl.ioctl(copied.fileno(), 0x40049409, source.fileno())  # Linux FICLONE
                     except OSError:
                         shutil.copyfileobj(source, copied, length=CHUNK)
-                if file_sha(dst) != h: fail('unusable', 'Accepted copy failed checksum verification')
-            files.append({
-                'source_id': src['id'],
-                'path': str(f.relative_to(root)),
-                'bytes': size,
-                'sha256': h
-            })
-        if target.exists():
-            if {f.relative_to(root).as_posix()
-                    for f in target.rglob('*') if f.is_file()} != {f['path']
-                                                                   for f in files}:
-                fail('conflict', 'Previously accepted source has a different set of files')
-        else:
+                if file_sha(dst) != h:
+                    fail('unusable', 'Accepted copy failed checksum verification')
+            files.append({'source_id': sid, 'path': name, 'local_path': str(local),
+                          'bytes': size, 'sha256': h})
+        if stage:
             stage.rename(target)
-    # Keep the receipt independent of staging and source-plan changes. A crash
-    # between promotion and this transaction is recoverable by revalidating the
-    # identical promoted directory. An existing receipt cannot be rewritten.
+    if not previous:
+        with db:
+            for req, item in zip(requests, files):
+                if Path(sid, req['path']) not in prior:
+                    db.execute('INSERT INTO accepted_files VALUES (?,?,?,?,?,?)',
+                               (item['path'], item['sha256'], item['bytes'], key, sid, note))
+        event(db, key, sid, 'bulk', 'accepted', note)
+    return {'paper_id': pid, 'plan_sha256': key, 'files': files}
+
+
+def prune_staging(root, folder, db, pid):
+    stage = inside(folder, 'staging')
+    accepted = {paths.file_tail(pid, path): (checksum, size) for path, checksum, size in
+                db.execute('SELECT path, hash, bytes FROM accepted_files')}
+    retained = 0
+    # A completed bulk transfer can be the only copy after an interrupted batch.
+    # Remove its staging copy only after verifying its durable replacement.
+    for directory, children, filenames in os.walk(stage, topdown=False, followlinks=False):
+        current = Path(directory)
+        parts = current.relative_to(stage).parts
+        phase = parts[2] if len(parts) >= 3 else None
+        for name in children:
+            link = current / name
+            if link.is_symlink():
+                link.unlink()
+        for name in filenames:
+            file = current / name
+            if file.is_symlink() or phase == 'pilot':
+                file.unlink()
+            elif phase == 'bulk':
+                tail = Path(parts[1], *parts[3:], name)
+                receipt = accepted.get(tail)
+                if receipt:
+                    durable = paths.locate(root, pid, receipt_names(pid, tail)[0])
+                    checksum, size = receipt
+                    if (durable.is_file() and durable.stat().st_size == size and file.stat().st_size == size
+                            and file_sha(durable) == checksum and file_sha(file) == checksum):
+                        file.unlink()
+                        continue
+                retained += 1
+        if not any(current.iterdir()):
+            current.rmdir()
     with db:
-        for item in files:
-            row = db.execute('SELECT hash,bytes FROM accepted_files WHERE path=?',
-                             (item['path'], )).fetchone()
-            if row and row != (item['sha256'], item['bytes']):
-                fail('conflict', 'Accepted input disagrees with the original private receipt')
-            db.execute('INSERT OR IGNORE INTO accepted_files VALUES (?,?,?,?,?,?)',
-                       (item['path'], item['sha256'], item['bytes'], key, src['id'], note))
-    event(db, key, src['id'], 'bulk', 'accepted', note)
-    return {'paper_id': plan['paper_id'], 'plan_sha256': key, 'files': files}
+        db.execute('DELETE FROM pilot_review')
+    event(db, '', '', '', 'pruned',
+          f'Removed pilot staging and verified duplicate copies; retained {retained} bulk files')
+    return {'paper_id': pid, 'staging_removed': not stage.exists(),
+            'retained_bulk_files': retained, 'used_bytes': usage(db)[0]}
+
+
+def scheduled_large_papers(root):
+    """List priced campaign work in registration order, including work still under review."""
+    scheduled = []
+    jobs = inside(paths.campaign(root), 'jobs')
+    for path in jobs.glob('*/state.json'):
+        pid = paper_id(path.parent.name)
+        state = json.loads(inside(jobs, pid, 'state.json').read_bytes())
+        if state.get('operator_preparation_pause') or state.get('preparation') not in ('queued', 'running'):
+            continue
+        ledger = inside(paths.transfers(root), 'acquisition', pid, 'usage.sqlite3')
+        if not ledger.is_file():
+            continue
+        with closing(sqlite3.connect(ledger.as_uri() + '?mode=ro', uri=True)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paper_scope'").fetchone():
+                continue
+            scope = db.execute('SELECT bytes, seconds FROM paper_scope WHERE id=1 AND bytes>=?', (SERIAL_BYTES,)).fetchone()
+            if scope:
+                registered = db.execute("SELECT MIN(time) FROM events WHERE event='scope_estimate'").fetchone()[0]
+                scheduled.append({'paper_id': pid, 'preparation': state['preparation'], 'projected_bytes': scope[0],
+                                  'estimated_seconds': scope[1], 'registered_at': registered})
+    return sorted(scheduled, key=lambda item: (item['registered_at'] or 0, item['paper_id']))
 
 
 def command(args):
     root = args.root.resolve()
+    if args.action == 'locations':
+        report = inside(root, 'output', 'preparations', 'records')
+        info = {'scratch': str(paths.scratch(root)), 'transfers': str(paths.transfers(root)),
+                'campaign': str(paths.campaign(root)), 'map': str(paths.prefix_map(root)),
+                'report': str(report)}
+        if args.paper:
+            info['report'] = str(inside(report, paper_id(args.paper) + '.json'))
+        if args.path:
+            if not args.paper:
+                fail('invalid', 'Supply --paper to resolve a preparation input locator')
+            info['local_path'] = str(paths.locate(root, args.paper, args.path))
+        return info
+    if args.action == 'queue':
+        return {'scheduled_papers': scheduled_large_papers(root),
+                'downloads': queue_status(inside(paths.transfers(root), 'large_downloads'))}
+    if args.action == 'scope':
+        if not positive(args.total_bytes) or (args.estimated_seconds is not None and not positive(args.estimated_seconds)) or not args.reference.strip():
+            fail('invalid', 'Document a positive whole-paper byte estimate, its basis, and optional duration')
+        with session(root, args.paper) as (_, db):
+            freeze_initial(db)
+            if args.total_bytes < usage(db)[0]:
+                fail('invalid', 'The whole-paper estimate must include prior usage')
+            with db:
+                db.execute('INSERT OR REPLACE INTO paper_scope VALUES (1,?,?,?)',
+                           (args.total_bytes, args.estimated_seconds, args.reference))
+            event(db, '', '', '', 'scope_estimate', f'{args.total_bytes} cumulative bytes; {args.reference}')
+            return {'paper_id': args.paper, 'cumulative_bytes': args.total_bytes, 'estimated_seconds': args.estimated_seconds}
     if args.action == 'configure':
-        if not positive(args.max_download_size) or not math.isfinite(
-                args.max_download_hours) or args.max_download_hours <= 0:
-            fail('invalid', 'Initial per-paper size and time limits must be positive')
+        if (not positive(args.max_download_size) or args.max_download_size > BYTE_LIMIT
+                or not math.isfinite(args.max_download_hours) or args.max_download_hours < 0):
+            fail('invalid', 'Set a positive initial size up to 500 GB and nonnegative optional hours')
         with session(root, args.paper) as (_, db):
             freeze_initial(db, args.max_download_size, math.ceil(args.max_download_hours * 3600))
             return download_budget(db)
@@ -796,65 +1064,77 @@ def command(args):
         plan = read_plan(args.plan)
         if plan['paper_id'] != paper_id(args.paper): fail('invalid', 'Budget paper differs from plan')
         with session(root, args.paper) as (folder, db):
-            return download_budget(db, estimate(plan, db, folder), args.local_only)
+            return download_budget(db, estimate(root, plan, db, folder), args.local_only)
     if args.action == 'prune':
         with session(root, args.paper) as (folder, db):
-            stage = inside(folder, 'staging')
-            if stage.exists(): shutil.rmtree(stage)
-            with db:
-                db.execute('DELETE FROM pilot_review')
-            event(db, '', '', '', 'pruned',
-                  'Removed private staging; preserved the cumulative meter and accepted data')
-            return {'paper_id': args.paper, 'staging_removed': True, 'used_bytes': usage(db)[0]}
+            return prune_staging(root, folder, db, args.paper)
     plan = read_plan(args.plan)
     key = digest(plan)
     with session(root, plan['paper_id']) as (folder, db):
         freeze_initial(db)
-        if args.action == 'estimate': return save_projection(db, plan, folder)
+        if args.action == 'estimate': return save_projection(root, db, plan, folder)
         try:
             return plan_command(args, root, plan, key, folder, db)
         finally:
-            save_projection(db, plan, folder)
+            save_projection(root, db, plan, folder)
+
+
+def check_operator_pause(root, pid):
+    if inside(paths.transfers(root), 'download-pause.json').exists():
+        fail('operator_paused', 'All preparation downloads are paused by the operator')
+    state = inside(paths.campaign(root), 'jobs', pid, 'state.json')
+    if state.is_file() and json.loads(state.read_bytes()).get('operator_preparation_pause'):
+        fail('operator_paused', 'Preparation paused by the operator for this paper')
 
 
 def plan_command(args, root, plan, key, folder, db):
     if args.action == 'approve':
         b, t = args.max_bytes, args.max_seconds
-        if not positive(b) or not positive(t) or not args.reference.strip():
-            fail('invalid', 'Provide positive explicit limits and a user authorization reference')
+        if not positive(b) or type(t) is not int or t < 0 or not args.reference.strip():
+            fail('invalid', 'Provide a positive authorized byte limit, optional seconds, and an authorization reference')
         with db:
             db.execute('INSERT OR REPLACE INTO approvals VALUES (?,?,?,?)', (key, b, t, args.reference))
         event(db, key, '', '', 'approved', f'{b} bytes / {t} seconds; ' + args.reference)
-        return estimate(plan, db, folder)
+        return estimate(root, plan, db, folder)
     sources = [s for s in plan['sources'] if getattr(args, 'source', None) in (None, s['id'])]
     if not sources: fail('invalid', 'Unknown source ID')
     if args.action == 'fetch':
+        check_operator_pause(root, plan['paper_id'])
         if args.phase == 'bulk':
             if not all(pilot_reviewed(plan, db, folder, s) for s in plan['sources']):
                 fail('incomplete',
                      'Every required source needs a reviewed pilot before bulk acquisition')
+        projection = estimate(root, plan, db, folder)
+        requests = [(src, req) for src in sources for req in src['requests'] if req['phase'] == args.phase]
+        if args.phase == 'pilot':
+            bulk_keys = {request_key(r) for src in sources for r in src['requests'] if r['phase'] == 'bulk'}
+            full_pilot = any('byte_range' not in r and request_key(r) in bulk_keys for _, r in requests)
+        else:
+            full_pilot = False
+        if projection['approval_required'] and (args.phase == 'bulk' or full_pilot):
+            label = 'Full-file pilot' if full_pilot else 'Bulk transfer'
+            fail('approval_required', f"{label} needs approval. Projected cumulative consumption is "
+                 f"{projection['estimated_total_bytes']} bytes / {projection['estimated_total_seconds']} seconds")
+        bound = projection['estimated_total_bytes']
+        if args.phase == 'pilot' and not full_pilot and (projection['approval_required'] or bound is None):
+            # A limited metadata or range probe can establish a missing full-data bound.
+            bound = projection['used_bytes'] + sum(r['estimated_bytes'] for src, r in requests
+                                                    if not asset(db, key, folder, src['id'], 'pilot', r))
+        if bound is None:
+            bound = projection['max_bytes']  # explicitly approved bounded ceiling for an unpriced plan
+        if bound > projection['max_bytes']:
+            fail('approval_required', 'The selected transfer exceeds the remaining approved byte bound')
+        serialized = bound >= SERIAL_BYTES
+        lane = (download_slot(inside(paths.transfers(root), 'large_downloads'), plan['paper_id'],
+                              key, args.phase, getattr(args, 'source', None), bound,
+                              lambda: check_operator_pause(root, plan['paper_id']))
+                if serialized else nullcontext())
         outputs = []
-        for src in sources:
-            if args.phase == 'bulk':
-                e = estimate(plan, db, folder)
-                if e['approval_required']:
-                    fail(
-                        'approval_required',
-                        f"Projected cumulative consumption is {e['estimated_total_bytes']} bytes / {e['estimated_total_seconds']} seconds"
-                    )
-            for req in src['requests']:
-                if req['phase'] != args.phase: continue
+        with lane:
+            for src, req in requests:
+                check_operator_pause(root, plan['paper_id'])
                 try:
-                    if args.phase == 'pilot' and 'byte_range' not in req and any(
-                            request_key(r) == request_key(req)
-                            for r in src['requests'] if r['phase'] == 'bulk'):
-                        projection = estimate(plan, db, folder)
-                        if projection['approval_required']:
-                            fail(
-                                'approval_required',
-                                'Full-file pilot also serves as bulk input and exceeds the combined estimated budget'
-                            )
-                    outputs.append(transfer(plan, src, req, db, folder))
+                    outputs.append(transfer(root, key, src, req, db, folder, serialized=serialized))
                 except (http.client.HTTPException, OSError) as exc:
                     event(db, key, src['id'], args.phase, 'interrupted', type(exc).__name__)
                     fail(
@@ -890,30 +1170,53 @@ Example source plan (save as plan.json):
 
 Run estimate, fetch --phase pilot, inspect payload, pilot-ok --source ID --note TEXT,
 fetch --phase bulk, validate full coverage, then accept --source ID --note TEXT.
-Use configure --paper ID --max-download-size 100GB --max-download-hours 12 to
-freeze initial bounds before the first plan action. Use budget --paper ID to
+Accepted files return a portable path for the report and a private local_path for
+inspection. Use locations --paper ID --path PATH to resolve it after handoff.
+ACCTREPL_PREPARATION_SCRATCH selects an external workspace. The presence of
+transfers/download-pause.json in that workspace pauses provider requests.
+The default per-paper upper bound is 500 decimal GB with no elapsed-time limit.
+Estimates below 100 GB run directly. From 100 GB up, authorized transfers share
+one FIFO across all papers. Above 500 GB requires explicit operator approval.
+Record a priced whole-paper scope before a series of smaller plans with
+scope --paper ID --total-bytes N --reference EVIDENCE. This does not grant approval.
+Use queue to list running or waiting large transfers. Use configure --paper ID
+to set tighter initial limits before the first plan action. Use budget --paper ID to
 export the preparation record download_budget, or add --local-only for a verified
 local/deposit-only paper. Use null estimated_bytes for unknown bulk size; estimated
 sizes for bulk need an evidence-backed size_basis on that request or source.
 Commands for transfers take --plan PLAN. Use identical full GET
 requests for small files to reuse pilot bytes. List the exact pages/partitions for
-bulk. Public POST query requests may add method POST and a JSON body. Declare
-provider pacing with pace_seconds on each source. Export ACCTREPL_US_DATA_PROXY
+bulk. A bulk request can supply sha256 and reuse_from with paper_id and source_id
+for an accepted file at the same relative path. Matching request identity and bytes
+are verified before local reuse. Public POST queries may add method POST and a JSON body. Set
+http_content_encoding to "gzip" on a complete GET to request, meter and store the
+compressed response. The provider must return Content-Encoding gzip. Inspect
+the decompressed payload and verify its integrity before accepting the source.
+Set provider pacing with pace_seconds on each source. Export ACCTREPL_US_DATA_PROXY
 for us and ACCTREPL_DATA_USER_AGENT for contact-aware providers. Set
 ACCTREPL_SEC_USER_AGENT privately to your organization and contact email for
 HTTPS requests to sec.gov. Budget approvals require a prior explicit user decision.
 """)
     cli.add_argument('--root', type=Path, default=ROOT)
     sub = cli.add_subparsers(dest='action', required=True)
+    loc = sub.add_parser('locations', help='show private scratch, report and map locations or resolve a portable input path')
+    loc.add_argument('--paper', help='paper identifier for the report or input')
+    loc.add_argument('--path', help='portable public download locator from the preparation report')
+    sub.add_parser('queue', help='show scheduled large papers and the live transfer queue')
+    scope = sub.add_parser('scope', help='record a cumulative, evidenced whole-paper estimate across batches')
+    scope.add_argument('--paper', required=True)
+    scope.add_argument('--total-bytes', type=parse_size, required=True)
+    scope.add_argument('--estimated-seconds', type=int)
+    scope.add_argument('--reference', required=True)
     for name in ('estimate', 'fetch', 'pilot-ok', 'accept', 'approve', 'prune', 'configure', 'budget'):
         p = sub.add_parser(name)
         if name in ('prune', 'budget', 'configure'):
             p.add_argument('--paper', required=True)
             if name == 'configure':
                 p.add_argument('--max-download-size', type=parse_size, default=BYTE_LIMIT,
-                               help='combined response bytes (default: 100GB decimal)')
-                p.add_argument('--max-download-hours', type=float, default=12,
-                               help='combined transfer hours (default: 12)')
+                               help='combined response bytes (default: 500GB decimal)')
+                p.add_argument('--max-download-hours', type=float, default=0,
+                               help='optional combined transfer hours (default: 0, unlimited)')
             elif name == 'budget':
                 p.add_argument('--plan', type=Path)
                 p.add_argument('--local-only', action='store_true')
@@ -927,7 +1230,7 @@ HTTPS requests to sec.gov. Budget approvals require a prior explicit user decisi
             p.add_argument('--note', required=True)
         elif name == 'approve':
             p.add_argument('--max-bytes', type=int, required=True)
-            p.add_argument('--max-seconds', type=int, required=True)
+            p.add_argument('--max-seconds', type=int, default=0, help='optional time ceiling (default: 0, unlimited)')
             p.add_argument('--reference', required=True)
     args = cli.parse_args(argv)
     try:

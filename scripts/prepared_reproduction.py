@@ -1,6 +1,12 @@
 """Bind prepared reproduction assignments and accepted outputs to a reviewed source record."""
+import ctypes
+import errno
+import fcntl
+import os
 from pathlib import Path
+import shutil
 
+from scripts import preparation_paths as paths
 from scripts import publication as pub
 
 
@@ -28,7 +34,7 @@ def current(root, paper_id, expected=None):
 
 
 def validate_fit_inputs(fits, report):
-    allowed = {item['id'] for item in report['inputs']}
+    allowed = {item['id'] for _, item in assigned_inputs(report)}
     data = {item['id'] for item in report['inputs'] if item['role'] in ('observations', 'identifiers')}
     required = {}
     for item in report['requirements']:
@@ -54,15 +60,163 @@ def used_deposit(fits, inputs):
     return any(deposit.intersection(fit['input_ids']) for fit in fits if fit['execution_status'] == 'executed')
 
 
+def assigned_inputs(record):
+    """Retain original input ordinals for requirements of assigned regression fits."""
+    required = {rid for fit in record['fits'] for rid in fit['requirement_ids']}
+    inputs = {iid for req in record['requirements'] if req['id'] in required for iid in req['input_ids']}
+    for i, item in enumerate(record['inputs'], 1):
+        if item['id'] in inputs:
+            yield i, item
+
+
+def check_file(path, item, verified):
+    stat = pub.safe_regular(path).stat()
+    identity = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    if stat.st_size != item['bytes']:
+        raise ValueError(f"Missing or changed input: {item['id']}")
+    if identity not in verified:
+        verified[identity] = pub.sha(path)
+    if verified[identity] != item['sha256']:
+        raise ValueError(f"Missing or changed input: {item['id']}")
+
+
+def stage_file(source, staged, item, verified):
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(source, staged, follow_symlinks=False)
+    except OSError as exc:
+        if exc.errno not in (errno.EXDEV, errno.EPERM, errno.EOPNOTSUPP, errno.EMLINK):
+            raise
+        with source.open('rb') as src, staged.open('xb') as dst:
+            shutil.copyfileobj(src, dst, length=1024 * 1024)
+            dst.flush()
+            os.fsync(dst.fileno())
+    check_file(staged, item, verified)
+
+
+def rename_new(source, destination):
+    """Install within one filesystem without replacing a conflicting file."""
+    rename = getattr(ctypes.CDLL(None, use_errno=True), 'renameat2', None)
+    if rename is not None:
+        if rename(-100, os.fsencode(source), -100, os.fsencode(destination), 1) == 0:  # RENAME_NOREPLACE
+            return
+        code = ctypes.get_errno()
+        if code not in (errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP):
+            raise OSError(code, os.strerror(code), str(destination))
+    # The acquisition lease serializes older filesystems without RENAME_NOREPLACE.
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(destination)
+    source.rename(destination)
+
+
+def handoff(root, record, fingerprint):
+    """Promote downloaded files and extracted deposit members needed by the assigned fits."""
+    from scripts.preparation_record import staged_paper_id
+    pid = record['paper_id']
+    files = {}
+    for _, item in assigned_inputs(record):
+        if not staged_paper_id(item):
+            continue
+        locations = paths.file_locations(root, pid, item['locator']['path'])
+        previous = files.setdefault(locations, item)
+        if (previous['sha256'], previous['bytes']) != (item['sha256'], item['bytes']):
+            raise ValueError('Conflicting preparation records for the same input path')
+    if not files:
+        return
+    lock = pub.inside(paths.transfers(root), f'acquisition/{pid}/lock')
+    stage = pub.inside(root, (paths.HANDOFF_DATA/'.handoff'/pid).as_posix())
+    package = pub.inside(root, (paths.HANDOFF_DATA/pid).as_posix())
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open('a') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        report_path = pub.inside(root, record_path(pid))
+        if pub.sha(report_path) != fingerprint:
+            raise ValueError('Preparation changed before handoff')
+        finals = {locations[0] for locations in files}
+        verified = {}
+        missing = []
+        for locations, item in files.items():
+            final, cached, legacy = locations
+            if not any(p.exists() for p in locations):
+                raise ValueError(f"Missing or changed input: {item['id']}")
+            for p in locations:
+                if p.exists():
+                    check_file(p, item, verified)
+            if any(p in finals or p.exists() and not p.is_dir() for p in final.parents):
+                raise ValueError('Prepared input destination has a non-directory parent')
+            if not final.exists():
+                staged = stage / final.relative_to(package)
+                missing.append((cached if cached.exists() else legacy, staged, final, item))
+
+        # A previous interruption can leave only this paper's private staging directory.
+        if stage.exists():
+            shutil.rmtree(stage)
+        installed = []
+        created_dirs = set()
+        new_package = False
+        try:
+            if missing:
+                stage.mkdir(mode=0o700, parents=True)
+            for source, staged, final, item in missing:
+                stage_file(source, staged, item, verified)
+            if missing and not package.exists():
+                rename_new(stage, package)
+                new_package = True
+            else:
+                # A preexisting full/partial handoff can contain other accepted inputs.
+                # Preserve them. Only names created during this transaction are rolled back.
+                for _, staged, final, _ in missing:
+                    created_dirs.update(parent for parent in final.parents if not parent.exists())
+                    final.parent.mkdir(parents=True, exist_ok=True)
+                    rename_new(staged, final)
+                    installed.append(final)
+            for (final, cached, legacy), item in files.items():
+                check_file(final, item, verified)
+                for source in (cached, legacy):
+                    if source.exists():
+                        check_file(source, item, verified)
+            # Persist the new directory entries before releasing the accepted sources.
+            directories = {p for final in finals for p in final.parents if p.is_relative_to(root)}
+            for directory in sorted(directories, key=lambda path: len(path.parts), reverse=True):
+                descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(descriptor)
+                finally:
+                    os.close(descriptor)
+            if pub.sha(report_path) != fingerprint:
+                raise ValueError('Preparation changed during handoff')
+        except BaseException:
+            if new_package:
+                package.rename(stage)
+            for path in reversed(installed):
+                path.unlink()
+            for directory in sorted(created_dirs, key=lambda path: len(path.parts), reverse=True):
+                if directory.exists():
+                    directory.rmdir()
+            raise
+        finally:
+            if stage.exists():
+                shutil.rmtree(stage)
+
+        # All final files match. A retry can finish cleanup after any interruption.
+        for _, cached, legacy in files:
+            cached.unlink(missing_ok=True)
+            legacy.unlink(missing_ok=True)
+
+
 def file_resources(root, record):
-    """Expose stable SAS input names and detect changes to local files without content pins."""
-    from scripts.preparation_record import resolve_input
+    """Expose only assigned resources. Staged inputs must be at their handoff destination."""
+    from scripts.preparation_record import resolve_input, staged_paper_id
     variables = {}
     local_versions = {}
-    for i, item in enumerate(record['inputs'], 1):
-        file = resolve_input(root, item)
+    for i, item in assigned_inputs(record):
+        file = resolve_input(root, item, record['paper_id'])
         if file is None:
             continue
+        if staged_paper_id(item):
+            final, _, _ = paths.file_locations(root, record['paper_id'], item['locator']['path'])
+            if file != final or not final.is_file():
+                raise ValueError(f"Run reproduction prepare to hand off {item['id']}")
         name = f'ACCTREPL_INPUT_{i}'
         variables[name] = str(file)
         if not item.get('sha256'):
@@ -84,7 +238,9 @@ def verify_snapshot(root, folder, work, *, with_data=False, outcome=None):
             or report['status'] != 'prepared' or report['review']['status'] != 'accepted'
             or work['expected_scopes'] != report['fits']):
         raise ValueError(f'Invalid frozen preparation or fit coverage for {paper_id}')
-    validate_record(root, report, with_data=with_data)
+    validate_record(root, report, with_data=with_data, required_only=True)
+    if with_data:
+        file_resources(root, report)
     if outcome is not None:
         fits = outcome['fits']
         validate_fit_inputs(fits, report)

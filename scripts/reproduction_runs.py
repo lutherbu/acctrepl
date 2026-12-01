@@ -130,7 +130,8 @@ def _prepare_with_sources(paper_id, existing, preparation_path):
         if (existing.get('inputs') != inputs or len(existing['papers']) != 1
                 or any(existing['papers'][0].get(k) != v for k, v in info.items())):
             raise ValueError('Frozen prepared reproduction inputs changed; review the existing campaign')
-    else:
+    prepared_reproduction.handoff(PROJECT, report, fingerprint)
+    if not existing:
         campaign = {'schema_version': '1.0', 'created_at': now(), 'status': 'active',
                     'model': 'gpt-6-luna', 'reasoning_effort': 'max', 'limit_per_paper': 6,
                     'limit_total': 6, 'selection_field': prepared_reproduction.ROUTE,
@@ -209,6 +210,7 @@ def assign(paper_id, role):
         previous = p["assignments"][-1] if n > 1 else None
         if p.get('preparation_path'):
             report, fingerprint = prepared_reproduction.current(PROJECT, paper_id, c['inputs'][p['preparation_path']])
+            prepared_reproduction.file_resources(PROJECT, report)
             if previous and previous['status'] not in ('complete', 'abandoned'):
                 raise ValueError('Finish the prior prepared assignment before opening another')
             previous = next((a for a in reversed(p['assignments']) if a['status'] == 'complete'), None)
@@ -274,7 +276,7 @@ def assign(paper_id, role):
             work.update(route=prepared_reproduction.ROUTE, package_id=p['package_id'],
                         preparation_path=p['preparation_path'], preparation_sha256=fingerprint)
             work['prepared_file_variables'] = {
-                item['id']: f'ACCTREPL_INPUT_{i}' for i, item in enumerate(report['inputs'], 1)
+                item['id']: f'ACCTREPL_INPUT_{i}' for i, item in prepared_reproduction.assigned_inputs(report)
                 if item['locator'] and 'resource_id' not in item['locator']}
             (RUNS / 'heavy.lock').touch(exist_ok=True)
         write(attempt / "work_item.json", work)

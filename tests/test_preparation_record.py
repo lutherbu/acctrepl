@@ -1,16 +1,23 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from scripts import preparation_fetch as broker
+from scripts import preparation_paths as paths
 from scripts import preparation_record as records
 
 
 class PreparationRecordTests(unittest.TestCase):
     def setUp(self):
-        self.root = Path(self.enterContext(TemporaryDirectory()))
+        parent = Path(self.enterContext(TemporaryDirectory()))
+        self.root = parent / 'repo'
+        self.root.mkdir()
+        self.scratch = parent / 'scratch'
+        self.enterContext(patch.dict(os.environ, {paths.ENV: str(self.scratch)}))
         self.pid = 'W101'
 
     def test_missing_transfer_and_unapproved_budget_cannot_be_accepted(self):
@@ -38,7 +45,7 @@ class PreparationRecordTests(unittest.TestCase):
         live = self.root / skill
         live.mkdir(parents=True)
         (live/'SKILL.md').write_text('version two')
-        home = self.root / '.local/preparation_campaign/jobs' / self.pid
+        home = paths.campaign(self.root) / 'jobs' / self.pid
         frozen = home / 'prep-1'
         (frozen/'skill').mkdir(parents=True)
         old = frozen/'skill/SKILL.md'
@@ -100,7 +107,7 @@ class PreparationRecordTests(unittest.TestCase):
             check()
 
     def test_review_binds_phase_source_and_complete_plan(self):
-        base = self.root / '.local/preparation_campaign'
+        base = paths.campaign(self.root)
         folder = base / 'jobs' / self.pid / 'work'
         folder.mkdir(parents=True)
         (base / 'queue.json').write_text(json.dumps({'papers': [{'paper_id': self.pid}]}))

@@ -11,12 +11,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.publication import inside
+from scripts import preparation_paths
 
 
 def checked_plan(root, plan_file, review_file, phase, source=None):
     root = Path(root).resolve()
-    plan_file, review_file = (Path(path).absolute() for path in (plan_file, review_file))
-    base = inside(root, '.local/preparation_campaign')
+    plan_file, review_file = (preparation_paths.campaign_file(root, path) for path in (plan_file, review_file))
+    base = preparation_paths.campaign(root)
     if plan_file.parent != review_file.parent:
         raise ValueError('Plan and review must belong to the same paper job')
     for path in (plan_file, review_file):
@@ -50,7 +51,7 @@ def run(root, plan, review, phase, source=None):
         raise ValueError('Only pilot and bulk public requests can be dispatched')
     raw = checked_plan(root, plan, review, phase, source)
     helper = inside(root, 'skills/prepare-reproduction-data/scripts/acquire.py')
-    with tempfile.TemporaryDirectory() as temporary:
+    with tempfile.TemporaryDirectory(dir=preparation_paths.campaign(root)) as temporary:
         fixed = Path(temporary) / 'plan.json'
         fixed.write_bytes(raw)
         args = [sys.executable, str(helper), '--root', str(root), 'fetch', '--plan', str(fixed), '--phase', phase]

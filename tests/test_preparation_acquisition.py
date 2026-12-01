@@ -2,16 +2,21 @@
 import argparse
 from contextlib import closing
 from email.message import Message
+import gzip
 import hashlib
 import importlib.util
 from io import BytesIO
 import json
+import multiprocessing
+import os
 import select
 import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import threading
+import time
 from pathlib import Path
 import tempfile
 import unittest
@@ -22,6 +27,12 @@ spec = importlib.util.spec_from_file_location(
     'acquire', PROJECT / 'skills/prepare-reproduction-data/scripts/acquire.py')
 acquire = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(acquire)
+
+
+def hold_download(directory, paper, entered, release):
+    with acquire.download_slot(directory, paper, 'plan', 'bulk', None, 200_000_000_000, lambda: None):
+        entered.set()
+        release.wait(15)
 
 
 class Response(BytesIO):
@@ -43,7 +54,10 @@ class AcquisitionTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name) / 'checkout'
+        self.root.mkdir()
+        self.scratch = Path(tmp.name) / 'scratch'
+        self.enterContext(patch.dict(os.environ, {'ACCTREPL_PREPARATION_SCRATCH': str(self.scratch)}))
         self.plan = self.root / 'plan.json'
         self.data = b'date,value\n1991,2\n'
         self.source = {
@@ -74,6 +88,212 @@ class AcquisitionTests(unittest.TestCase):
         return acquire.command(
             argparse.Namespace(action=action, root=self.root, plan=self.plan, **options))
 
+    def locations(self, *arguments):
+        result = subprocess.run([sys.executable, spec.origin, '--root', str(self.root), 'locations', *arguments],
+                                capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
+    def accept_two_files(self):
+        extra_payload = b'date,value\n1992,30\n'
+        self.remote.side_effect = lambda src, req, *_: Response(
+            extra_payload if req['url'] == 'https://example.gov/extra.csv' else self.data)
+        self.source['requests'].append({**self.source['requests'][1], 'path': 'extra.csv',
+                                        'estimated_bytes': len(extra_payload),
+                                        'url': 'https://example.gov/extra.csv'})
+        self.write_plan()
+        self.run_command('fetch', phase='pilot')
+        self.run_command('pilot-ok', source='archive', note='Checked the original sample')
+        self.run_command('fetch', phase='bulk')
+        return self.run_command('accept', source='archive', note='Checked both inputs')['files']
+
+    def handoff(self, receipt):
+        destination = self.root / receipt['path']
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        Path(receipt['local_path']).rename(destination)
+        return destination
+
+    def test_locations_is_read_only_and_paper_scoped(self):
+        record_dir = self.root / 'output/preparations/records'
+        snapshot = self.locations()
+        self.assertEqual(Path(snapshot['report']), record_dir)
+        snapshot = self.locations('--paper', 'W123')
+        self.assertEqual(Path(snapshot['scratch']), self.scratch)
+        self.assertEqual(Path(snapshot['report']), record_dir / 'W123.json')
+        self.assertEqual(Path(snapshot['map']), self.scratch / 'map.json')
+        tail = 'W123/archive/subdir/example.csv'
+        for prefix in ('output/reproductions/resources/prepared_inputs', 'output/preparations/data'):
+            result = self.locations('--paper', 'W123', '--path', f'{prefix}/{tail}')
+            self.assertEqual(Path(result['local_path']), self.scratch / 'accepted' / tail)
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.locations('--paper', 'W124', '--path', f'{prefix}/{tail}')
+        self.assertFalse(self.scratch.exists())
+        self.assertEqual(list(self.root.iterdir()), [self.plan])
+
+    def test_size_routes_waived_duration_and_approval(self):
+        for size, expected in ((100_000_000_000-1, 'direct'), (100_000_000_000, 'large_queue'),
+                               (500_000_000_000, 'large_queue'), (500_000_000_001, 'approval_required')):
+            with self.subTest(size=size):
+                for req in self.source['requests']:
+                    req.update(estimated_bytes=size, estimated_seconds=4*24*3600)
+                self.write_plan()
+                result = self.run_command('estimate')
+                self.assertEqual(result['download_route'], expected)
+                self.assertEqual(result['max_seconds'], 0)
+                self.assertGreater(result['estimated_total_seconds'], 12*3600)
+                self.assertEqual(result['approval_required'], expected == 'approval_required')
+        with self.assertRaisesRegex(acquire.Stop, 'approval'):
+            self.run_command('fetch', phase='pilot')
+        self.remote.assert_not_called()
+        allowed = self.run_command('approve', max_bytes=size, max_seconds=0, reference='Authorized test fixture')
+        self.assertEqual(allowed['download_route'], 'large_queue')
+        with patch.object(acquire, 'download_slot', wraps=acquire.download_slot) as lane:
+            self.run_command('fetch', phase='pilot')
+            self.assertEqual(lane.call_args.args[5], size)
+
+    def test_legacy_budget_moves_on_new_work_and_cumulative_usage_counts(self):
+        with acquire.session(self.root, 'W123') as (_, db):
+            with db:
+                db.execute('INSERT INTO initial_cap VALUES (1,?,?)', acquire.LEGACY_LIMITS)
+            acquire.bill(db, 95_000_000_000, 60*60*18)
+        self.assertEqual(acquire.read_download_budget(self.root, 'W123')['limit_seconds'], 43_200)
+        for req in self.source['requests']:
+            req['estimated_bytes'] = 10_000_000_000
+        self.write_plan()
+        e = self.run_command('estimate')
+        self.assertEqual((e['download_route'], e['estimated_total_bytes'], e['max_seconds']),
+                         ('large_queue', 105_000_000_000, 0))
+
+    def test_small_batches_obey_a_documented_whole_paper_bound(self):
+        self.run_command('scope', paper='W123', total_bytes=500_000_000_001,
+                         estimated_seconds=1_000_000, reference='Historical issuer roster')
+        e = self.run_command('estimate')
+        self.assertEqual(e['plan_total_bytes'], len(self.data))
+        self.assertTrue(e['approval_required'])
+        with self.assertRaisesRegex(acquire.Stop, 'approval'):
+            self.run_command('fetch', phase='pilot')
+        self.remote.assert_not_called()
+        self.run_command('approve', max_bytes=500_000_000_001, max_seconds=0, reference='Operator authorization')
+        with patch.object(acquire,'download_slot',wraps=acquire.download_slot) as lane:
+            self.run_command('fetch',phase='pilot')
+            self.assertEqual(lane.call_args.args[5],500_000_000_001)
+
+    def test_understated_direct_filing_stops_before_large_transfer(self):
+        self.source['requests'][0].update(url='https://example.gov/pilot', estimated_bytes=1)
+        self.source['requests'][1]['estimated_bytes'] = 2
+        self.write_plan()
+        self.remote.side_effect = lambda *_: Response(b'x')
+        with patch.object(acquire, 'SERIAL_BYTES', 10):
+            self.run_command('fetch', phase='pilot')
+            self.run_command('pilot-ok', source='archive', note='One byte verified')
+            self.remote.side_effect = lambda *_: Response(b'0123456789abcdef')
+            with self.assertRaisesRegex(acquire.Stop, 'shared-queue threshold'):
+                self.run_command('fetch', phase='bulk')
+        self.assertEqual(self.run_command('estimate')['used_bytes'], 1)
+
+    def test_small_download_can_run_while_large_lane_is_occupied(self):
+        directory = self.scratch / 'transfers/large_downloads'
+        with acquire.download_slot(directory, 'W900', 'other-plan', 'bulk', None,
+                                   150_000_000_000, lambda: None):
+            with patch.object(acquire, 'download_slot', side_effect=AssertionError('small transfer queued')):
+                receipt = self.run_command('fetch', phase='pilot')['files'][0]
+            self.assertEqual(receipt['bytes'], len(self.data))
+            queue = acquire.queue_status(directory)
+            self.assertEqual([(r['paper_id'], r['status']) for r in queue], [('W900', 'running')])
+
+    def test_queue_shows_large_scheduled_paper_before_its_first_transfer(self):
+        job=self.scratch/'campaign/jobs/W123'
+        job.mkdir(parents=True)
+        state=job/'state.json'
+        state.write_text(json.dumps({'preparation':'queued'}))
+        self.run_command('scope',paper='W123',total_bytes=450_000_000_000,estimated_seconds=1_900_000,
+                         reference='Approved paper placed on the shared lane')
+        result=self.run_command('queue')
+        self.assertEqual(result['downloads'], [])
+        self.assertEqual([(p['paper_id'],p['preparation'],p['projected_bytes']) for p in result['scheduled_papers']],
+                         [('W123','queued',450_000_000_000)])
+        state.write_text(json.dumps({'preparation':'paused','operator_preparation_pause':True}))
+        self.assertEqual(self.run_command('queue')['scheduled_papers'], [])
+
+    def test_range_receipt_prices_the_complete_representation(self):
+        self.source['requests'][0].update(byte_range=[1,1], estimated_bytes=1)
+        self.source['requests'][1]['estimated_bytes'] = None
+        self.write_plan()
+        self.remote.side_effect = lambda *_: Response(b'K',206,content_range='bytes 1-1/144000000000')
+        first = self.run_command('fetch', phase='pilot')['files'][0]
+        cached = self.run_command('fetch', phase='pilot')['files'][0]
+        self.assertEqual((first['bytes'],first['range_total_bytes']), (1,144000000000))
+        self.assertEqual(cached['range_total_bytes'], first['range_total_bytes'])
+        self.assertEqual(self.remote.call_count, 1)
+
+    def test_other_paper_reuse_matches_request_and_checksum_after_partial_handoff(self):
+        old, extra = self.accept_two_files()
+        final = self.handoff(old)
+        self.assertTrue(Path(extra['local_path']).is_file())
+        self.assertTrue(self.run_command('prune', paper='W123')['staging_removed'])
+        self.source['requests'].pop()
+        bulk = self.source['requests'][1]
+        bulk.update(sha256=old['sha256'], reuse_from={'paper_id':'W123','source_id':'archive'})
+        self.source['requests'][0].update(url='https://example.gov/another.csv', path='different.csv')
+        def save_other():
+            self.plan.write_text(json.dumps({'paper_id':'W124','sources':[self.source]}))
+        save_other()
+        self.assertEqual(self.run_command('estimate')['requests_remaining'], 1)
+        bulk['url'] = 'https://example.gov/wrong.csv'
+        save_other()
+        self.assertEqual(self.run_command('estimate')['requests_remaining'], 2)
+        bulk['url'] = 'https://example.gov/data.csv'
+        save_other()
+        self.run_command('fetch', phase='pilot')
+        self.run_command('pilot-ok', source='archive', note='Checked')
+        self.assertTrue(self.run_command('fetch', phase='bulk')['files'][0]['cached'])
+        fresh = self.run_command('accept', source='archive', note='Compared against the original')['files'][0]
+        self.assertEqual(self.remote.call_count, 3)
+        self.assertTrue(acquire.accepted_file(self.root,'W124',fresh['path'],old['sha256'],old['bytes']))
+        self.assertEqual(Path(fresh['local_path']).read_bytes(), final.read_bytes())
+        self.assertNotEqual(Path(fresh['local_path']).stat().st_ino, final.stat().st_ino)
+
+    def test_large_fifo_and_recovery_from_killed_holder(self):
+        ctx = multiprocessing.get_context('fork')
+        directory = self.root / 'large'
+        workers = []
+        def enqueue(pid):
+            entered, release = ctx.Event(), ctx.Event()
+            worker = ctx.Process(target=hold_download, args=(directory, pid, entered, release))
+            worker.start()
+            workers.append((worker,release))
+            return worker, entered, release
+        def wait_status(pid):
+            end = time.monotonic() + 5
+            while time.monotonic() < end:
+                if any(r['paper_id']==pid and r['status']=='waiting' for r in acquire.queue_status(directory)):
+                    return
+                time.sleep(0.02)
+            self.fail(f'{pid} never entered the queue')
+        try:
+            first, started, _ = enqueue('W101')
+            self.assertTrue(started.wait(5))
+            _, second, release_second = enqueue('W102')
+            wait_status('W102')
+            _, third, release_third = enqueue('W103')
+            wait_status('W103')
+            self.assertFalse(second.is_set() or third.is_set())
+            first.terminate()
+            first.join(5)
+            self.assertTrue(second.wait(5))
+            self.assertFalse(third.is_set())
+            self.assertIn(('W101','interrupted'), [(r['paper_id'],r['status']) for r in acquire.queue_status(directory)])
+            release_second.set()
+            self.assertTrue(third.wait(5))
+            release_third.set()
+        finally:
+            for worker, done in workers:
+                if worker.is_alive():
+                    done.set()
+                    worker.join(5)
+                    if worker.is_alive():
+                        worker.kill()
+                        worker.join(5)
+
     def test_meter_full_file_pilot_reuse_accept_and_prune(self):
         result = self.run_command('fetch', phase='pilot')
         self.assertEqual(result['files'][0]['sha256'], hashlib.sha256(self.data).hexdigest())
@@ -84,7 +304,12 @@ class AcquisitionTests(unittest.TestCase):
         files = self.run_command('accept', source='archive',
                                  note='Checked original sample coverage')['files']
         self.assertEqual(self.remote.call_count, 1)
-        emitted = self.root / files[0]['path']
+        tail = 'W123/archive/sample.csv'
+        self.assertEqual(files[0]['path'], f'output/reproductions/resources/prepared_inputs/{tail}')
+        emitted = Path(files[0]['local_path'])
+        self.assertEqual(emitted, self.scratch / 'accepted' / tail)
+        self.assertFalse((self.root / files[0]['path']).exists())
+        self.assertTrue(Path(result['files'][0]['path']).is_relative_to(self.scratch / 'transfers/acquisition'))
         self.assertEqual(emitted.read_bytes(), self.data)
         self.assertEqual(self.run_command('estimate')['used_bytes'], len(self.data))
         self.run_command('prune', paper='W123')
@@ -103,11 +328,146 @@ class AcquisitionTests(unittest.TestCase):
         self.run_command('fetch', phase='pilot')
         self.assertEqual(self.run_command('estimate')['used_bytes'], 2 * len(self.data))
 
+    def test_historical_receipts_survive_subset_handoff_prune_and_reaccept(self):
+        first, second = self.accept_two_files()
+        legacy = first['path'].replace('output/reproductions/resources/prepared_inputs/', 'output/preparations/data/')
+        with acquire.session(self.root, 'W123') as (_, db), db:
+            db.execute('UPDATE accepted_files SET path=? WHERE path=?', (legacy, first['path']))
+        final = self.handoff(first)
+        self.assertEqual(Path(self.locations('--paper', 'W123', '--path', legacy)['local_path']), final)
+        for locator in (legacy, first['path']):
+            self.assertTrue(acquire.accepted_file(self.root, 'W123', locator, first['sha256'], first['bytes']))
+        self.assertTrue(self.run_command('prune', paper='W123')['staging_removed'])
+        self.assertTrue(self.run_command('prune', paper='W123')['staging_removed'])
+        repeated = self.run_command('accept', source='archive', note='Verified existing accepted inputs')['files']
+        self.assertEqual({(r['path'], r['sha256'], r['bytes']) for r in repeated},
+                         {(r['path'], r['sha256'], r['bytes']) for r in (first, second)})
+        locations = {r['path']: Path(r['local_path']) for r in repeated}
+        self.assertEqual(locations, {first['path']: final, second['path']: Path(second['local_path'])})
+        self.assertEqual(final.read_bytes(), self.data)
+        self.assertNotEqual(second['sha256'], first['sha256'])
+        self.assertEqual(hashlib.sha256(Path(second['local_path']).read_bytes()).hexdigest(), second['sha256'])
+        self.assertFalse(Path(first['local_path']).exists())
+        self.assertFalse((self.root / legacy).exists())
+        self.assertEqual(self.remote.call_count, 2)
+
+    def test_prune_preserves_only_bulk_copy_after_an_interrupted_batch(self):
+        self.source['requests'].append({**self.source['requests'][1], 'path': 'second.csv',
+                                        'url': 'https://example.gov/second.csv'})
+        self.write_plan()
+        pilot = self.run_command('fetch', phase='pilot')['files'][0]
+        self.run_command('pilot-ok', source='archive', note='Verified the sample')
+        self.remote.side_effect = lambda *_: Response(b'')
+        with self.assertRaisesRegex(acquire.Stop, 'incomplete response'):
+            self.run_command('fetch', phase='bulk')
+        bulk = Path(pilot['path']).parents[1] / 'bulk/sample.csv'
+        self.assertEqual(self.run_command('prune', paper='W123')['retained_bulk_files'], 1)
+        self.assertFalse(Path(pilot['path']).exists())
+        self.assertEqual(bulk.read_bytes(), self.data)
+        self.assertFalse(self.run_command('prune', paper='W123')['staging_removed'])
+
+    def test_prune_checks_the_accepted_copy_before_dropping_the_staged_original(self):
+        self.run_command('fetch', phase='pilot')
+        self.run_command('pilot-ok', source='archive', note='Verified the sample')
+        receipt = self.run_command('fetch', phase='bulk')['files'][0]
+        final = self.run_command('accept', source='archive', note='Verified coverage')['files'][0]
+        durable = Path(final['local_path'])
+        durable.write_bytes(b'?' * len(self.data))
+        self.assertEqual(self.run_command('prune', paper='W123')['retained_bulk_files'], 1)
+        self.assertEqual(Path(receipt['path']).read_bytes(), self.data)
+        durable.write_bytes(self.data)
+        self.assertTrue(self.run_command('prune', paper='W123')['staging_removed'])
+        self.assertEqual(durable.read_bytes(), self.data)
+
+    def test_explicit_gzip_response_is_metered_and_preserved(self):
+        packed = gzip.compress(self.data)
+        for req in self.source['requests']:
+            self.assertEqual(acquire.request_key(req), acquire.request_key({**req, 'http_content_encoding': 'identity'}))
+            self.assertNotEqual(acquire.request_key(req), acquire.request_key({**req, 'http_content_encoding': 'gzip'}))
+            req.update(http_content_encoding='gzip', estimated_bytes=len(packed), path='sample.csv.gz')
+        self.write_plan()
+        with self.assertRaisesRegex(acquire.Stop, 'gzip representation'):
+            self.run_command('fetch', phase='pilot')
+        response = Response(packed)
+        response.headers['Content-Encoding'] = 'gzip'
+        self.remote.side_effect = lambda *args: response
+        pilot, = self.run_command('fetch', phase='pilot')['files']
+        self.assertEqual(pilot['bytes'], len(packed))
+        self.assertEqual(gzip.decompress(Path(pilot['path']).read_bytes()), self.data)
+        self.run_command('pilot-ok', source='archive', note='Verified gzip checksum and two original rows')
+        bulk, = self.run_command('fetch', phase='bulk')['files']
+        self.assertTrue(bulk['cached'])
+        self.assertEqual(self.run_command('estimate')['used_bytes'], len(packed))
+        self.source['requests'][0]['byte_range'] = [0, 3]
+        self.write_plan()
+        with self.assertRaisesRegex(acquire.Stop, 'complete GET'):
+            acquire.read_plan(self.plan)
+
+    def test_nested_file_paths_conflict_in_either_order(self):
+        pilot = self.source['requests'][0]
+        for a, b in [('x', 'x/y/z'), ('x/y/z', 'x'), ('x/y', 'x/y')]:
+            with self.subTest(paths=(a,b)):
+                self.source['requests'] = [{**pilot, 'phase':'pilot', 'path':'x'},
+                                           {**pilot, 'phase':'bulk', 'path':a},
+                                           {**pilot, 'phase':'bulk', 'path':b}]
+                self.write_plan()
+                with self.assertRaisesRegex(acquire.Stop, 'overlap'):
+                    acquire.read_plan(self.plan)
+        self.source['requests'][-1]['path'] = 'x/y2'
+        self.write_plan()
+        acquire.read_plan(self.plan)
+
+    def test_operator_hold_stops_only_the_assigned_paper_before_network(self):
+        state = self.scratch / 'campaign/jobs/W123/state.json'
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({'operator_preparation_pause': True}))
+        with self.assertRaisesRegex(acquire.Stop, 'paused by the operator'):
+            self.run_command('fetch', phase='pilot')
+        self.remote.assert_not_called()
+        acquire.check_operator_pause(self.root, 'W124')
+        state.write_text('{}')
+        self.assertEqual(len(self.run_command('fetch', phase='pilot')['files']), 1)
+
+    def test_global_pause_stops_fetch_before_network(self):
+        marker = self.scratch / 'transfers/download-pause.json'
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        with self.assertRaises(acquire.Stop) as stopped:
+            self.run_command('fetch', phase='pilot')
+        self.assertEqual(stopped.exception.reason, 'operator_paused')
+        self.remote.assert_not_called()
+        marker.unlink()
+        self.assertEqual(len(self.run_command('fetch', phase='pilot')['files']), 1)
+
+    def test_global_pause_after_first_chunk_prevents_next_read_and_partial_promotion(self):
+        marker = self.scratch / 'transfers/download-pause.json'
+        response = Response(self.data)
+        received = []
+
+        def first_chunk(size):
+            self.assertFalse(received, 'read another chunk after the operator paused acquisition')
+            chunk = response.read(min(size, 3))
+            received.append(chunk)
+            marker.touch()
+            return chunk
+
+        self.remote.side_effect = None
+        self.remote.return_value = response
+        with patch.object(response, 'read1', side_effect=first_chunk):
+            with self.assertRaises(acquire.Stop) as stopped:
+                self.run_command('fetch', phase='pilot')
+        self.assertEqual(stopped.exception.reason, 'operator_paused')
+        self.assertEqual(received, [self.data[:3]])
+        self.assertEqual(self.run_command('estimate')['used_bytes'], 3)
+        self.assertFalse(list(self.scratch.rglob('.partial-*')))
+        self.assertFalse(list(self.scratch.rglob('sample.csv')))
+        self.assertEqual(self.remote.call_count, 1)
+
     def test_partial_range_and_paper_wide_bulk_gate(self):
         self.source['requests'][0]['byte_range'] = [0, 3]
         second = {**self.source, 'id': 'other'}
         self.write_plan([second])
-        self.remote.side_effect = lambda src, r: Response(self.data[:4], 206, content_range=
+        self.remote.side_effect = lambda src, r, *_: Response(self.data[:4], 206, content_range=
                                                           f'bytes 0-3/{len(self.data)}') if r.get(
                                                               'byte_range') else Response(self.data)
         self.run_command('fetch', phase='pilot', source='archive')
@@ -132,7 +492,7 @@ class AcquisitionTests(unittest.TestCase):
         with self.assertRaisesRegex(acquire.Stop, 'incomplete response'):
             self.run_command('fetch', phase='pilot')
         self.assertEqual(self.run_command('estimate')['used_bytes'], 2)
-        self.assertFalse(list(self.root.rglob('*.partial')))
+        self.assertFalse(list(self.scratch.rglob('.partial-*')))
         with self.assertRaisesRegex(acquire.Stop, 'downloaded and verified'):
             self.run_command('pilot-ok', source='archive', note='Checked')
 
@@ -141,7 +501,7 @@ class AcquisitionTests(unittest.TestCase):
         self.source['requests'][0]['estimated_bytes'] = 4
         self.source['requests'][1]['estimated_bytes'] = acquire.BYTE_LIMIT
         self.write_plan()
-        self.remote.side_effect = lambda src, r: Response(self.data[:4], 206, content_range=
+        self.remote.side_effect = lambda src, r, *_: Response(self.data[:4], 206, content_range=
                                                           f'bytes 0-3/{len(self.data)}') if r.get(
                                                               'byte_range') else Response(self.data)
         self.assertTrue(self.run_command('estimate')['approval_required'])
@@ -184,7 +544,7 @@ class AcquisitionTests(unittest.TestCase):
         self.source['requests'][0]['path'] = 'sample.csv'
         self.write_plan()
         self.run_command('fetch', phase='pilot')
-        stage = self.root / '.local/preparations/acquisition/W123/staging'
+        stage = self.scratch / 'transfers/acquisition/W123/staging'
         archive = next(stage.glob('*/archive'))
         other = self.root / 'other'
         other.mkdir()
@@ -210,6 +570,7 @@ class AcquisitionTests(unittest.TestCase):
         untouched = acquire.read_download_budget(self.root, 'W123')
         self.assertIsNone(untouched['estimated_bytes'])
         self.assertFalse((self.root / '.local').exists())
+        self.assertFalse(self.scratch.exists())
         self.assertEqual(
             acquire.read_download_budget(self.root, 'W123', local_only=True)['estimated_bytes'], 0)
         self.run_command('configure', paper='W123', max_download_size=200, max_download_hours=0.5)
@@ -359,12 +720,14 @@ class AcquisitionTests(unittest.TestCase):
                 acquire,
                 'build_opener') as make, patch.object(acquire, 'tls_proxy_request',
                                                       return_value=Response(self.data)) as tls_opener:
-            with closing(OPEN_REMOTE(self.source, self.source['requests'][0])):
+            request = {**self.source['requests'][0], 'http_content_encoding': 'gzip'}
+            with closing(OPEN_REMOTE(self.source, request)):
                 pass
             tls_opener.assert_called_once()
             proxy, target, method, headers, body, credential = tls_opener.call_args.args
             self.assertEqual((proxy.hostname, target.hostname, method),
                              ('proxy.invalid', 'example.gov', 'GET'))
+            self.assertEqual(headers['Accept-Encoding'], 'gzip')
             self.assertNotIn('Proxy-Authorization', headers)
             self.assertTrue(credential.startswith('Basic '))
             make.return_value.open.assert_not_called()
