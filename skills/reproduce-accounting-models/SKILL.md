@@ -25,7 +25,9 @@ Read this skill’s frozen [implementation rules](references/implementation.md) 
 
 From the project root run `python3 scripts/reproduction_runs.py prepare --paper PAPER_ID`, then `python3 scripts/reproduction_runs.py assign --paper PAPER_ID --role build`. Read the assigned work item. Use `%sysget(ACCTREPL_SAS_ROOT)` in double-quoted read-only SAS library paths. Locate the Stata template and ado resources through the work item.
 
-The runner automatically checks an existing preparation record. The coordinator can require it explicitly with `--preparation-path output/preparations/records/PAPER_ID.json` on `prepare`. Register the assigned agent via `register --attempt ATTEMPT --agent AGENT_ID`. A fresh agent reviews the original-period execution before acceptance. When the preparation or its files fail validation, return the exact dependency to the coordinator for review.
+The runner automatically checks an existing preparation record. The coordinator can require it explicitly with `--preparation-path output/preparations/records/PAPER_ID.json` on `prepare`. For a reviewed `prepared` report, this command verifies and moves the downloaded files and staged deposit members required by the assigned fits from private scratch to `output/reproductions/resources/prepared_inputs/<paper_id>/`. That directory is local and Git-ignored. Use the input variables supplied in the work item. Licensed resources and original deposits are read at their verified locations. When validation fails, report the exact dependency to the coordinator.
+
+Register the assigned agent via `register --attempt ATTEMPT --agent AGENT_ID`. A fresh agent reviews the original-period execution before acceptance.
 
 ## Establish the design
 

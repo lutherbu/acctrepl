@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, parse_qsl
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 from scripts import publication as pub
+from scripts import preparation_paths as paths
 from scripts.frozen_extractions import find_extraction
 from scripts.preparation_release_files import validate_public_file
 from scripts.rebuild_indexes import encoded
@@ -19,10 +20,6 @@ from scripts.update_paper_catalog import read_jsonl, _atomic_write
 
 SKILL = Path('skills/prepare-reproduction-data')
 RECORDS = Path('output/preparations/records')
-DATA = Path('output/preparations/data')
-MAP = Path('output/preparations/map.json')
-DEFAULT_BYTES = 100_000_000_000
-DEFAULT_SECONDS = 43_200
 
 
 def read(path):
@@ -63,7 +60,7 @@ def directory_digest(folder):
 
 def skill_digest(root, pid=None):
     if pid:
-        job = pub.inside(root, f'.local/preparation_campaign/jobs/{pid}')
+        job = pub.inside(paths.campaign(root), f'jobs/{pid}')
         state = job / 'state.json'
         active = read(state).get('active_job') if state.is_file() else None
         if active:
@@ -85,7 +82,7 @@ def template(root, pid, cohort=None):
     row = catalog_row(root, pid)
     if not cohort:
         from scripts.site_progress import preparation_selection
-        queue = root / '.local/preparation_campaign/queue.json'
+        queue = paths.campaign(root) / 'queue.json'
         rows = read(queue)['papers'] if queue.is_file() else preparation_selection(root)
         cohorts = {r['cohort'] for r in rows if r['paper_id'] == pid}
         if len(cohorts) != 1:
@@ -123,21 +120,36 @@ def template(root, pid, cohort=None):
     return dict(schema_version='1.0', paper_id=pid, package_id=pkg, cohort=cohort, status='unresolved',
                 recommended_verdict=None, provenance=proof, inputs=[], issues=[], requirements=requirements,
                 fits=[dict(model_id=m, result_set_id=s, requirement_ids=fit_map.get((m, s), [])) for m, s in pairs],
-                download_budget=dict(limit_bytes=DEFAULT_BYTES, limit_seconds=DEFAULT_SECONDS, estimated_bytes=None,
-                                     estimated_seconds=None, actual_bytes=0, actual_seconds=0,
-                                     basis='Establish required sources and budget.', approval=None),
+                download_budget=acquisition().read_download_budget(root, pid),
                 review=dict(status='pending', reviewer=None, notes=[]))
 
 
-def resolve_input(root, item):
+def staged_paper_id(item):
+    """Identify a downloaded file or extracted deposit member by its portable locator."""
+    loc = item['locator'] or {}
+    if 'path' not in loc or item['kind'] not in ('public_download', 'author_deposit'):
+        return None
+    rel = Path(pub.relative(loc['path']))
+    for base in (paths.LEGACY_DATA, paths.HANDOFF_DATA):
+        if rel != base and rel.is_relative_to(base):
+            return paths.paper_id(rel.relative_to(base).parts[0])
+    if item['kind'] == 'public_download':
+        raise ValueError('Public download locator must belong to this paper')
+    return None
+
+
+def resolve_input(root, item, paper_id=None):
     """Return a readable file locator or None for a logical database resource."""
     root = Path(root).resolve()
     loc = item['locator']
     if loc is None or 'resource_id' in loc:
         return None
     if 'path' in loc:
+        staged = staged_paper_id(item)
+        if staged:
+            return paths.locate(root, paper_id or staged, loc['path'])
         return pub.inside(root, loc['path'])
-    mapping = read(pub.inside(root, MAP.as_posix()))
+    mapping = read(paths.prefix_map(root))
     if loc['prefix'] not in mapping:
         raise ValueError(f"Unconfigured local data prefix: {loc['prefix']}")
     base = Path(mapping[loc['prefix']])
@@ -218,7 +230,7 @@ def check_assessed_requirements(root, record, assessment, *, with_data):
                 f'and cite both {reference} and {reading_path}#page=NUMBER in evidence.')
 
 
-def validate_record(root, record, *, with_data=False):
+def validate_record(root, record, *, with_data=False, required_only=False):
     root = Path(root).resolve()
     check = validator((root / SKILL / 'references/output.schema.json').read_bytes())
     errors = list(check.iter_errors(record))
@@ -286,14 +298,16 @@ def validate_record(root, record, *, with_data=False):
             clean_url(item['source_url'])
         if not loc:
             continue
+        staged = staged_paper_id(item)
         if 'path' in loc:
             rel = Path(pub.relative(loc['path']))
-            local_deposit = package and rel.is_relative_to(Path(package['directory_path']))
-            in_data = rel.is_relative_to(DATA / pid)
+            if staged:
+                paths.file_tail(pid, loc['path'])
             if item['kind'] == 'public_download':
-                if not in_data or not item['source_url'] or not item['recipe']:
+                if not item['source_url'] or not item['recipe']:
                     raise ValueError('Public data need a paper-local destination, source URL and recipe')
-            elif item['kind'] != 'author_deposit' or not package or not (in_data or local_deposit):
+            elif item['kind'] != 'author_deposit' or not package or not (
+                    staged or rel.is_relative_to(Path(package['directory_path']))):
                 raise ValueError('Invalid paper-relative input path or source identity')
             if not item['sha256'] or not item['bytes']:
                 raise ValueError('Acquired files must carry a nonzero byte count and SHA-256')
@@ -303,8 +317,8 @@ def validate_record(root, record, *, with_data=False):
             pub.relative(loc['relative_path'])
         elif not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*', loc['table']):
             raise ValueError('Expected a schema-qualified table name')
-        if with_data and (item['id'] in used_inputs or item['kind'] == 'public_download' and 'path' in loc):
-            file = resolve_input(root, item)
+        if with_data and (item['id'] in used_inputs or not required_only and staged):
+            file = resolve_input(root, item, pid)
             if file is not None and (not file.is_file() or (item['bytes'] is not None and file.stat().st_size != item['bytes'])
                                      or (item['sha256'] and pub.sha(file) != item['sha256'])):
                 raise ValueError(f"Missing or changed input: {item['id']}")
@@ -332,9 +346,11 @@ def validate_record(root, record, *, with_data=False):
         raise ValueError('Awaiting approval requires a budget issue')
     budget = record['download_budget']
     approval = budget['approval'] or {}
-    if status == 'prepared' and (budget['estimated_bytes'] is None or budget['estimated_seconds'] is None
+    time_cap = approval.get('max_seconds', budget['limit_seconds'])
+    if status == 'prepared' and (budget['estimated_bytes'] is None
             or max(budget['actual_bytes'], budget['estimated_bytes']) > approval.get('max_bytes', budget['limit_bytes'])
-            or max(budget['actual_seconds'], budget['estimated_seconds']) > approval.get('max_seconds', budget['limit_seconds'])):
+            or (time_cap and (budget['estimated_seconds'] is None
+                              or max(budget['actual_seconds'], budget['estimated_seconds']) > time_cap))):
         raise ValueError('Prepared inputs exceed the known acquisition bounds')
     review = record['review']
     if (review['status'] == 'accepted') != bool(review['reviewer']):
@@ -358,7 +374,11 @@ def verify_acquisition(root, record):
                   if i['kind'] == 'public_download' and (i['locator'] or {}).get('path')]
     helper = acquisition()
     budget = helper.read_download_budget(root, pid, local_only=record['status'] == 'prepared' and not downloaded)
+    legacy_local = ((record['download_budget']['limit_bytes'], record['download_budget']['limit_seconds'])
+                    == helper.LEGACY_LIMITS and not (paths.transfers(root)/'acquisition'/pid/'usage.sqlite3').exists())
     for field, value in budget.items():
+        if legacy_local and field in ('limit_bytes', 'limit_seconds'):
+            continue  # Older zero-transfer records had the former default limits and no ledger.
         if field != 'basis' and record['download_budget'][field] != value:
             raise ValueError(f'Download budget {field} differs from the paper acquisition ledger')
     for item in downloaded:
@@ -372,7 +392,7 @@ class DraftSkillMismatch(DraftCorrectionNeeded):
 
 def verify_assigned_skill(root, record):
     pid = record['paper_id']
-    state = pub.inside(root, f'.local/preparation_campaign/jobs/{pid}/state.json')
+    state = pub.inside(paths.campaign(root), f'jobs/{pid}/state.json')
     if state.is_file() and read(state).get('active_job'):
         expected = skill_digest(root, pid)
         if record['provenance']['skill_sha256'] != expected:
@@ -391,7 +411,7 @@ def validate_for_review(root, record):
 def load_prepared(root, paper_id, *, with_data=True):
     root = Path(root).resolve()
     path = pub.inside(root, (RECORDS / (paper_id + '.json')).as_posix())
-    record = validate_record(root, read(path), with_data=with_data)
+    record = validate_record(root, read(path), with_data=with_data, required_only=True)
     if record['paper_id'] != paper_id or record['status'] != 'prepared' or record['review']['status'] != 'accepted':
         raise ValueError('The paper needs an accepted prepared record before reproduction')
     return record

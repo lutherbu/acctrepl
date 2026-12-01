@@ -21,7 +21,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts import site_progress
+from scripts import preparation_paths, site_progress
 from scripts.preparation_record import DraftCorrectionNeeded, acquisition, directory_digest, skill_manifest
 from scripts.publication import inside, safe_regular
 
@@ -30,6 +30,8 @@ SKILL = 'skills/prepare-reproduction-data'
 FINAL = {'prepared', 'blocked', 'unresolved', 'awaiting_approval'}
 MODEL = 'gpt-6-luna'
 SERVICE_HOLDS = {'quota', 'transport', 'access'}
+REVIEW_CORRECTION = 'Independent review requires further preparation; see private findings'
+VALIDATION_CORRECTION = 'Draft validation still needs correction; see private revision.json'
 
 
 def now():
@@ -72,7 +74,7 @@ def lock(path):
 
 
 def directory(root):
-    return inside(root, '.local/preparation_campaign')
+    return preparation_paths.campaign(root)
 
 
 def skill_files(root, frozen=None):
@@ -172,6 +174,7 @@ def stop_reason(text):
         'access': ('not logged in', 'unauthorized', 'authentication', 'model_not_found', 'invalid api key'),
         'transport': ('stream disconnected', 'failed to connect', 'network is unreachable',
                       'error sending request', '429 too many requests'),
+        'output_limit': ('max_output_tokens',),
     }.items():
         if any(value in text for value in hints):
             return status
@@ -289,6 +292,8 @@ def reserve(root, papers, pid, owner):
 
 
 def accepted_draft(root, row, draft, review, worker):
+    if paper_state(root, row['paper_id'])[1].get('operator_preparation_pause'):
+        raise ValueError('Preparation paused by the operator')
     check_pins(root, row)
     proposed = read(draft)
     if any(proposed.get(k) != row[k] for k in ('paper_id','cohort','package_id')):
@@ -303,7 +308,7 @@ def accepted_draft(root, row, draft, review, worker):
         raise ValueError('Accepted preparation identity differs from frozen queue')
     pid = row['paper_id']
     if record['status'] in ('blocked', 'unresolved') and (
-            root / '.local/preparations/acquisition' / pid / 'staging').is_dir():
+            preparation_paths.transfers(root) / 'acquisition' / pid / 'staging').is_dir():
         subprocess.run([sys.executable, str(root/SKILL/'scripts/acquire.py'), 'prune', '--paper', pid],
                        cwd=root, capture_output=True, check=True)
     set_state(root, pid, preparation=record['status'], reservation=None,
@@ -318,7 +323,8 @@ def review_draft(root, row, draft, worker, folder, lease):
     tool(root, 'preparation_record.py', 'validate', draft, '--for-review')
     for path in sorted(folder.glob('review-*.json')):
         prior = read(path)
-        if prior['draft_sha256'] == initial and prior['reviewer'] != worker:
+        if (prior['draft_sha256'] == initial and prior['reviewer'] != worker
+                and (prior['accepted'] or prior.get('worker') == worker)):
             return path
     active = paper_state(root, row['paper_id'])[1].get('active_job')
     skill = (directory(root) / 'jobs' / row['paper_id'] / active / 'skill/SKILL.md'
@@ -329,6 +335,8 @@ def review_draft(root, row, draft, worker, folder, lease):
         "`preparation_record.py validate --for-review`. The skill hash represents the whole assigned "
         "directory. The assignment file lists separate hashes for its individual files. "
         f"Read {skill}, the cited records, parsed paper, deposit and acquisition receipts. "
+        f"Use the current {root / SKILL / 'scripts/acquire.py'} locations --paper {row['paper_id']} "
+        "--path LOCATOR to open a reported download from private scratch. "
         f"Check the findings and additional evidence listed in {folder/'revision.json'} when present. "
         "Verify scientific necessity, all fit scopes, period/key coverage, the classifications and privacy. "
         "For any source omitted from a previously assessed fit, check the design note against the cited "
@@ -344,7 +352,8 @@ def review_draft(root, row, draft, worker, folder, lease):
             or not all(isinstance(x, str) and x.strip() for x in decision['notes'])):
         raise ValueError('Invalid independent preparation review')
     proof = folder / f'review-{reviewer}.json'
-    write(proof, dict(accepted=decision['accepted'], notes=decision['notes'], draft_sha256=initial, reviewer=reviewer))
+    write(proof, dict(accepted=decision['accepted'], notes=decision['notes'], draft_sha256=initial,
+                      reviewer=reviewer, worker=worker))
     return proof
 
 
@@ -465,6 +474,8 @@ def new_preparation_job(root, row):
 def prepare_one(root, row, lease):
     pid = row['paper_id']
     _, state = paper_state(root, pid)
+    if state.get('operator_preparation_pause'):
+        raise ValueError('Preparation paused by the operator')
     check_pins(root, row)
     if state.get('active_job') and state['preparation'] not in FINAL:
         job = inside(directory(root) / 'jobs' / pid, state['active_job'])
@@ -519,6 +530,7 @@ def prepare_one(root, row, lease):
                 f"your writable workspace is {work}. Repository root is {root}. Run supplied helpers by their "
                 f"absolute script path using Python {sys.executable}. "
                 f"Preserve valid prior work, including {draft} if present. Write the finished draft there. "
+                "Edit the saved JSON in small steps. Return its filename and a short summary in chat. "
                 f"Apply any findings in {revision_file}. Use the provenance from the canonical paper template "
                 "and run preparation_record.py validate DRAFT --for-review before submitting the draft. "
                 "Study eligible local holdings and dated provider evidence in the assessment before planning "
@@ -526,8 +538,14 @@ def prepare_one(root, row, lease):
                 f"{root}/skills/check-replication-feasibility/scripts/feasibility.py probe --catalog "
                 f"{root}/output/feasibility_reproduction/resources/catalog.json --request LOCAL.json --output RECEIPT.json. "
                 "Keep probe files in your work directory. For SAS use kind=sas, dataset, fields and optionally "
-                "date_fields and row_limit. Use only exact local holdings relevant to this paper. The private "
-                "output/preparations/map.json supplies resource root variables if needed. Only external public "
+                "date_fields and row_limit. Use only exact local holdings relevant to this paper. "
+                f"Use the current {root / SKILL / 'scripts/acquire.py'} locations --paper {pid} for the private "
+                "scratch directory, prefix map and final report. This layout also applies to older assignments. "
+                "Read a staged or accepted file at its private receipt path and resolve older reported file locators "
+                "with locations --paper PAPER_ID --path LOCATOR. Keep pilot files, partial transfers and derived "
+                "observations in the private work directory or broker scratch. In the draft copy only the portable "
+                "locator, size and checksum from the receipt. The coordinator promotes the required files on "
+                "reproduction handoff. Only external public "
                 "HTTP(S) requests go to the downloader. Route necessary U.S. provider lookups, including directory listings, file sizes "
                 "and coverage metadata, through the same independently reviewed broker as data requests. "
                 "Use a bounded metadata query when the existing evidence is insufficient. "
@@ -564,13 +582,13 @@ def prepare_one(root, row, lease):
         if sha(draft) != result['sha256']:
             raise ValueError('Preparation draft changed after worker submission')
         revision = read(revision_file) if revision_file.is_file() else {}
-        stop_message = 'Independent review requires further preparation; see private findings'
+        stop_message = REVIEW_CORRECTION
         try:
             proof = review_draft(root, row, draft, result['worker'], job, lease)
         except DraftCorrectionNeeded as exc:
             revision['validation_error'] = str(exc)
             feedback = str(exc)
-            stop_message = 'Draft validation still needs correction; see private revision.json'
+            stop_message = VALIDATION_CORRECTION
         else:
             if read(proof)['accepted']:
                 return accepted_draft(root, row, draft, proof, result['worker'])
@@ -617,7 +635,6 @@ def reproduction_one(root, row, lease):
         raise ValueError('Reproduction requires a scientifically accepted prepared handoff')
     if sha(record) != paper_state(root,pid)[1]['preparation_sha256']:
         raise ValueError('Prepared handoff changed after campaign acceptance')
-    tool(root, 'preparation_record.py', 'validate', record, '--with-data')
     run = runner('prepare', '--paper', pid, '--preparation-path', record.relative_to(root))
     campaign = Path(run['campaign'])
     set_state(root, pid, reproduction='running')
@@ -735,6 +752,8 @@ def reproduction_one(root, row, lease):
 
 
 def preparation_ready(root, state, retry, only):
+    if state.get('operator_preparation_pause'):
+        return False
     status = state['preparation']
     if status in ('queued', 'running'):
         return True
@@ -745,6 +764,70 @@ def preparation_ready(root, state, retry, only):
     pid = state['paper_id']
     return pid in only and (status == 'awaiting_approval' or
                             status == 'unresolved' and not read(artifact(root, pid))['recommended_verdict'])
+
+
+def returned_for_correction(state):
+    return (state['preparation'] == 'paused'
+            and state.get('preparation_error') in (REVIEW_CORRECTION, VALIDATION_CORRECTION)
+            and not any(state.get(k) for k in ('operator_preparation_pause', 'preparation_service_hold', 'reservation')))
+
+
+def correction_draft(job, error, *, root=None):
+    """Identify the rejected draft and its saved instructions for the next preparer."""
+    revision = read(job / 'revision.json')
+    digest = revision['draft_sha256']
+    if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise ValueError('Invalid digest in the correction request')
+    if sha(job / f'rejected-{digest}.json') != digest or not (job / 'work/draft.json').is_file():
+        raise ValueError('The rejected draft and its working copy must be available')
+    if error == VALIDATION_CORRECTION:
+        if not revision.get('validation_error'):
+            raise ValueError('Missing validation findings for the next preparer')
+    else:
+        reference = Path(revision['review'])
+        if reference.is_absolute():
+            if root is not None:
+                reference = preparation_paths.campaign_file(root, reference)
+            reference = reference.relative_to(job)
+        proof = read(inside(job, reference.as_posix()))
+        if proof.get('accepted') is not False or proof.get('draft_sha256') != digest or not proof.get('notes'):
+            raise ValueError('The review must identify the rejected draft and its findings')
+    return digest
+
+
+def requeue_corrections(root, papers):
+    """Return reviewed drafts to the preparation queue without granting any resource approval."""
+    result = {'queued': [], 'deferred': [], 'needs_attention': {}}
+    store = directory(root)
+    if (store / 'paused.json').is_file():
+        return result
+    for row in papers:
+        pid = row['paper_id']
+        if not returned_for_correction(paper_state(root, pid)[1]):
+            continue
+        with locked_state(root, pid) as (file, state):
+            if not returned_for_correction(state) or (store / 'paused.json').is_file():
+                continue
+            try:
+                job = inside(store / 'jobs' / pid, state['active_job'])
+                digest = correction_draft(job, state['preparation_error'], root=root)
+            except (OSError, KeyError, TypeError, ValueError) as exc:
+                result['needs_attention'][pid] = str(exc)
+                continue
+            previous = state.get('correction_retry') or {}
+            same = (previous.get('job'), previous.get('draft_sha256')) == (job.name, digest)
+            repeats = previous.get('unchanged_returns', 0) + 1 if same else 0
+            if same:
+                delay = min(6 * 3600, 300 * 2**min(repeats - 1, 7))
+                if time.time() < datetime.fromisoformat(state['updated_at']).timestamp() + delay:
+                    result['deferred'].append(pid)
+                    continue
+            state.update(preparation='queued', preparation_error=None, updated_at=now(),
+                         preparation_resumes=state.get('preparation_resumes', 0) + 1,
+                         correction_retry={'job': job.name, 'draft_sha256': digest, 'unchanged_returns': repeats})
+            write(file, state)
+            result['queued'].append(pid)
+    return result
 
 
 def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, reproduction_slots=1):
@@ -762,6 +845,7 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
     workers = {'preparation': prepare_one, 'reproduction': reproduction_one}
     pause = store / 'paused.json'
     failures = []
+    reported_corrections = set()
 
     with ExitStack() as stack:
         # Each lane has one dispatcher even when it owns several independent workers.
@@ -769,6 +853,8 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
         if 'preparation' in stages and any(paper_state(root, r['paper_id'])[1]['reservation'] for r in papers):
             raise ValueError('An external preparation is reserved; adopt or release it before dispatch')
         if pause.is_file():
+            if read(pause).get('operator'):
+                raise ValueError('The operator has paused the campaign')
             if not retry:
                 raise ValueError('Campaign paused on a worker service failure; explicitly use --retry to resume')
             pause.unlink()
@@ -779,6 +865,13 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
             while True:
                 pilot_hold = False
                 if not pause.is_file():
+                    if 'preparation' in stages:
+                        recovery = requeue_corrections(root, selected)
+                        for pid, error in recovery['needs_attention'].items():
+                            if (pid, error) not in reported_corrections:
+                                reported_corrections.add((pid, error))
+                                failures.append({'paper_id': pid, 'stage': 'preparation', 'error': error})
+                                print(f'{pid} correction needs attention: {error}', file=sys.stderr, flush=True)
                     busy = {pid for _, pid in running.values()}
                     preparing = {pid for stage, pid in running.values() if stage == 'preparation'}
                     remaining = {stage: slots[stage] for stage in stages}
@@ -786,6 +879,7 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
                         remaining[stage] -= 1
                     completed_pilots = {pid for pid in PILOTS if pid not in preparing and
                                         paper_state(root, pid)[1]['preparation'] in FINAL}
+                    returning = set()
                     for row in selected:
                         pid = row['paper_id']
                         if pid in busy:
@@ -813,6 +907,11 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
                         future = pool.submit(workers[stage], root, row, leases[stage])
                         running[future] = stage, pid
                         remaining[stage] -= 1
+                        if stage == 'preparation' and state.get('correction_retry'):
+                            returning.add(pid)
+                    if returning:
+                        # Give other eligible papers a turn before this paper's next correction pass.
+                        selected.sort(key=lambda row: row['paper_id'] in returning)
 
                 if not running:
                     if pilot_hold:
@@ -830,7 +929,8 @@ def run_pipeline(root, papers, only, phase, retry, *, preparation_slots=1, repro
                         error = str(exc)[:2400]
                         set_state(root, pid, **{stage: 'paused', stage + '_error': error,
                                                stage + '_service_hold': service_hold})
-                        failures.append({'paper_id': pid, 'stage': stage, 'error': error})
+                        if stage != 'preparation' or error not in (REVIEW_CORRECTION, VALIDATION_CORRECTION):
+                            failures.append({'paper_id': pid, 'stage': stage, 'error': error})
                         if service_hold and not pause.exists():
                             write(pause, {'paper_id': pid, 'stage': stage, 'reason': service_hold, 'time': now()})
                         print(f'{pid} {stage} paused: {exc}', file=sys.stderr, flush=True)
@@ -843,12 +943,15 @@ def resume(root, papers, pid=None):
     if pid:
         ids = {pid}
     else:
-        ids = {read(global_pause)['paper_id']} if global_pause.is_file() else set()
+        held_paper = read(global_pause).get('paper_id') if global_pause.is_file() else None
+        ids = {held_paper} if held_paper else set()
         for row in papers:
             state = paper_state(root, row['paper_id'])[1]
             if any(state[stage] == 'paused' and state.get(stage + '_service_hold')
                    for stage in ('preparation', 'reproduction')):
                 ids.add(row['paper_id'])
+    if pid is None:
+        ids = {which for which in ids if not paper_state(root, which)[1].get('operator_preparation_pause')}
     for which in ids:
         if which not in {row['paper_id'] for row in papers}:
             raise ValueError('Paper outside the frozen selection')
@@ -856,6 +959,8 @@ def resume(root, papers, pid=None):
         with locked_state(root,which) as (path,state):
             if state['reservation']:
                 raise ValueError('Resolve the external reservation before resuming this paper')
+            if pid == which:
+                state.pop('operator_preparation_pause', None)
             prep = state['preparation']
             if prep in ('paused','awaiting_approval') or (
                     prep == 'unresolved' and not read(artifact(root,which))['recommended_verdict']):
@@ -868,7 +973,7 @@ def resume(root, papers, pid=None):
                 state.pop('reproduction_service_hold', None)
             state['updated_at'] = now()
             write(path,state)
-    if global_pause.is_file() and read(global_pause)['paper_id'] in ids:
+    if global_pause.is_file() and read(global_pause).get('paper_id') in ids:
         global_pause.unlink(missing_ok=True)
     return {'resumed':sorted(ids)}
 
@@ -908,6 +1013,7 @@ def main():
     choices = parser.add_subparsers(dest='action', required=True)
     choices.add_parser('init')
     choices.add_parser('status')
+    choices.add_parser('requeue-corrections', help='Requeue preparation drafts with recorded review or validation findings')
     command = choices.add_parser('resume', help='Resume one paused paper or recover a global service pause')
     command.add_argument('--paper')
     for name in ('reserve', 'release', 'adopt'):
@@ -951,6 +1057,8 @@ def main():
                                      for s in states if s['preparation'] in ('paused','awaiting_approval')
                                      or s['reproduction']=='paused' or
                                      s['preparation']=='unresolved' and not read(artifact(root,s['paper_id']))['recommended_verdict']}
+        elif args.action == 'requeue-corrections':
+            result = requeue_corrections(root, papers)
         elif args.action == 'resume':
             result = resume(root,papers,pid)
         elif args.action == 'reserve':

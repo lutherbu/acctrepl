@@ -18,7 +18,8 @@ class PreparationCampaignTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name) / 'git'
+        self.root.mkdir()
         self.store = c.directory(self.root)
         self.rows = [dict(paper_id=p,package_id=p if n else None,cohort='jar' if n else 'cited',
                           verdict='preparation_required',input_hashes={}) for n,p in enumerate(c.PILOTS)]
@@ -99,12 +100,109 @@ class PreparationCampaignTests(unittest.TestCase):
             self.assertIn(str(folder / 'skill/SKILL.md'), launch.call_args.args[3])
             self.assertEqual(c.read(proof)['draft_sha256'], c.sha(draft))
 
+    def store_returned_draft(self, pid, error=c.REVIEW_CORRECTION):
+        job = self.store / 'jobs' / pid / 'prep-correction'
+        draft = job / 'work/draft.json'
+        c.write(draft, {'paper_id': pid})
+        digest = c.sha(draft)
+        c.write(job / f'rejected-{digest}.json', c.read(draft))
+        c.write(job / 'rejection.json', {'accepted': False, 'notes': ['Check the identifier'], 'draft_sha256': digest})
+        c.write(job / 'revision.json', {'review': str(job/'rejection.json'), 'draft_sha256': digest,
+                                        'validation_error': 'Add the missing source'})
+        c.set_state(self.root, pid, preparation='paused', preparation_error=error, active_job=job.name)
+        return job
+
+    def test_scratch_setting_and_historical_review_reference(self):
+        config = self.root / c.preparation_paths.CONFIG
+        c.write(config, {'path':'../private-data'})
+        self.store = c.directory(self.root)
+        self.assertEqual(self.store, self.root.parent/'private-data/campaign')
+        job = self.store_returned_draft(self.pid)
+        revision = c.read(job/'revision.json')
+        historic = self.root/'.local/preparation_campaign'/job.relative_to(self.store)/'rejection.json'
+        c.write(job/'revision.json', {**revision, 'review':str(historic)})
+        self.assertEqual(c.correction_draft(job, c.REVIEW_CORRECTION, root=self.root), revision['draft_sha256'])
+        self.assertFalse((self.root/'.local/preparation_campaign').exists())
+        for setting in ('../overridden', '.', '..'):
+            with self.subTest(setting=setting), patch.dict(os.environ, {c.preparation_paths.ENV:setting}):
+                if setting == '../overridden':
+                    self.assertEqual(c.directory(self.root), self.root.parent/'overridden/campaign')
+                else:
+                    with self.assertRaisesRegex(ValueError, 'outside the repository'):
+                        c.directory(self.root)
+
+    def test_retry_and_paper_resume_preserve_operator_maintenance_hold(self):
+        pause = self.store/'paused.json'
+        c.write(pause, {'operator': True, 'paper_id': None})
+        c.resume(self.root, self.rows)
+        with self.assertRaisesRegex(ValueError, 'operator has paused'), patch.object(c, 'launch') as worker:
+            c.run_pipeline(self.root, self.rows, set(), 'all', True)
+        worker.assert_not_called()
+        self.assertTrue(pause.exists())
+
+    def test_automatic_corrections_preserve_holds_proofs_and_working_copy(self):
+        labels = ('review','validation','operator','size','service','reserved','bad_proof')
+        rows = {label:dict(self.row,paper_id=f'W{900+n}') for n,label in enumerate(labels)}
+        jobs = {k:self.store_returned_draft(row['paper_id'], c.VALIDATION_CORRECTION if k=='validation'
+                                            else c.REVIEW_CORRECTION) for k,row in rows.items()}
+        for key, changes in [('operator',{'operator_preparation_pause':True}),
+                             ('size',{'preparation':'awaiting_approval'}), ('service',{'preparation_service_hold':'quota'}),
+                             ('reserved',{'reservation':'another-controller'})]:
+            c.set_state(self.root, rows[key]['paper_id'], **changes)
+        c.write(jobs['bad_proof']/'rejection.json', {'accepted':True,'notes':['ok'],'draft_sha256':'0'*64})
+        c.write(self.store/'paused.json', {'reason':'quota'})
+        self.assertEqual(c.requeue_corrections(self.root, rows.values())['queued'], [])
+        (self.store/'paused.json').unlink()
+        result = c.requeue_corrections(self.root, rows.values())
+        self.assertEqual(set(result['queued']), {rows[k]['paper_id'] for k in ('review','validation')})
+        self.assertEqual(set(result['needs_attention']), {rows['bad_proof']['paper_id']})
+        self.assertEqual(c.requeue_corrections(self.root, rows.values())['queued'], [])
+        pid = rows['review']['paper_id']
+        state = c.paper_state(self.root, pid)[1]
+        self.assertEqual((state['active_job'],state['preparation_resumes'],state['reproduction']), ('prep-correction',1,'waiting'))
+        self.assertFalse(c.artifact(self.root, pid).exists())
+        c.set_state(self.root, pid, preparation='paused', preparation_error=c.REVIEW_CORRECTION)
+        with patch.object(c.time,'time',return_value=0):
+            self.assertEqual(c.requeue_corrections(self.root, [rows['review']])['deferred'], [pid])
+        with patch.object(c.time,'time',return_value=10**10):
+            self.assertEqual(c.requeue_corrections(self.root, [rows['review']])['queued'], [pid])
+
+    def test_dispatcher_processes_returned_draft_without_operator_resume(self):
+        for row in self.rows:
+            c.set_state(self.root,row['paper_id'],preparation='blocked',reproduction='inapplicable')
+        row = dict(self.row, paper_id='W900')
+        calls = []
+        def prepare(root, assigned, lease):
+            calls.append(assigned['paper_id'])
+            if len(calls)==1:
+                self.store_returned_draft(assigned['paper_id'])
+                raise ValueError(c.REVIEW_CORRECTION)
+            self.assertTrue((self.store/'jobs/W900/prep-correction/revision.json').is_file())
+            c.set_state(root,'W900',preparation='unresolved',reproduction='inapplicable')
+        with patch.object(c,'prepare_one',side_effect=prepare):
+            result=c.run_pipeline(self.root,self.rows+[row],set(),'prep',False)
+        self.assertEqual(calls,['W900','W900'])
+        self.assertEqual(result['failures'],[])
+
+    def test_new_worker_gets_fresh_review_after_fixing_supporting_records(self):
+        job=self.store_returned_draft(self.pid)
+        draft=job/'work/draft.json'
+        with patch.object(c,'tool'), patch.object(c,'launch', side_effect=[
+                ('reviewer-one','{"accepted":false,"notes":["Fix the evidence pointer"]}'),
+                ('reviewer-two','{"accepted":true,"notes":["Corrected pointer verified"]}')]) as launch:
+            first=c.review_draft(self.root,self.row,draft,'preparer-one',job,1)
+            self.assertEqual(c.review_draft(self.root,self.row,draft,'preparer-one',job,1),first)
+            second=c.review_draft(self.root,self.row,draft,'preparer-two',job,1)
+            self.assertTrue(c.read(second)['accepted'])
+            self.assertEqual(launch.call_count,2)
+        self.assertEqual(c.stop_reason('Incomplete response returned, reason: max_output_tokens'),'output_limit')
+
     def test_prune_failed_pilot_without_a_manual_recommendation(self):
         failed = dict(self.row, status='unresolved', recommended_verdict=None)
         draft, proof = self.root/'draft.json', self.root/'review.json'
         c.write(draft, failed)
         c.write(proof, {'reviewer':'reviewer', 'draft_sha256':c.sha(draft)})
-        staging = self.root/'.local/preparations/acquisition'/self.pid/'staging'
+        staging = c.preparation_paths.transfers(self.root)/'acquisition'/self.pid/'staging'
         staging.mkdir(parents=True)
         with patch.object(c,'tool',side_effect=lambda *args: c.write(c.artifact(self.root,self.pid),failed)), \
                 patch.object(c.subprocess,'run') as command:
@@ -178,6 +276,18 @@ class PreparationCampaignTests(unittest.TestCase):
         self.assertEqual(result['failures'], [])
         self.assertEqual(seen, {(p['paper_id'], 'preparation') for p in queued} |
                                {(p['paper_id'], 'reproduction') for p in queued + prepared})
+
+    def test_user_pause_survives_retry_and_general_service_recovery(self):
+        c.set_state(self.root, self.pid, preparation='paused', operator_preparation_pause=True,
+                    preparation_service_hold='temporary', active_job='retained', reproduction='waiting')
+        self.assertEqual(c.resume(self.root, self.rows)['resumed'], [])
+        state = c.paper_state(self.root, self.pid)[1]
+        self.assertFalse(c.preparation_ready(self.root, state, True, {self.pid}))
+        self.assertEqual(c.resume(self.root, self.rows, self.pid)['resumed'], [self.pid])
+        state = c.paper_state(self.root, self.pid)[1]
+        self.assertTrue(c.preparation_ready(self.root, state, False, {self.pid}))
+        self.assertEqual(state['active_job'], 'retained')
+        self.assertEqual(state['reproduction'], 'waiting')
 
     def test_service_pause_recovers_both_preparation_slots(self):
         for pilot in self.rows:

@@ -19,7 +19,7 @@ def cmd(root, *args):
 
 
 def put(root, path, data):
-    target = root / path
+    target = release.location(root, path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(rebuild_indexes.encoded(data) if isinstance(data, (list, dict)) else data)
 
@@ -158,9 +158,26 @@ class DailyRelease(unittest.TestCase):
             release.approve(self.root,token)
         self.assertEqual(cmd(self.remote,'rev-parse','main'), self.base)
 
+    def test_new_review_of_already_published_hold_waits_for_following_release(self):
+        path = self.prep('W101')
+        hold = self.draft(verdict=None)
+        hold['status'] = 'unresolved'
+        put(self.root, path, hold)
+        put(self.root, '.local/preparation_campaign/jobs/W101/state.json',
+            {'preparation':'unresolved','preparation_sha256':release.digest((self.root / path).read_bytes())})
+        first, _ = self.preview()
+        release.approve(self.root, first)
+        self.draft('W102')
+        token, snapshot = self.preview()
+        self.assertNotIn(path, snapshot['files'])
+        self.draft(verdict='undetermined')
+        released, _ = release.approve(self.root, token, sync=False)
+        self.assertEqual(json.loads(cmd(self.remote, 'show', released+':'+path)), hold)
+        self.assertIn(path, self.preview()[1]['files'])
+
     def test_concurrent_new_review_waits_for_next_release(self):
         token, p = self.preview()
-        diff = (self.root / release.PRIVATE / 'diffs' / (p['diff_sha256'] + '.patch')).read_bytes()
+        diff = (release.location(self.root, release.PRIVATE) / 'diffs' / (p['diff_sha256'] + '.patch')).read_bytes()
         self.assertEqual(release.digest(diff), p['diff_sha256'])
         self.assertIn(self.prep('W101').encode(), diff)
         self.draft('W102')
@@ -169,10 +186,11 @@ class DailyRelease(unittest.TestCase):
         self.assertIn(self.prep('W102'), self.preview()[1]['files'])
 
     def test_coordinator_must_bind_independent_preparation_review(self):
-        path = self.root / '.local/preparation_campaign/jobs/W101/state.json'
+        name = '.local/preparation_campaign/jobs/W101/state.json'
+        path = release.location(self.root, name)
         path.unlink()
         self.assertNotIn(self.prep('W101'), self.preview()[1]['files'])
-        put(self.root, str(path.relative_to(self.root)), {'preparation':'blocked','preparation_sha256':'0'*64})
+        put(self.root, name, {'preparation':'blocked','preparation_sha256':'0'*64})
         with self.assertRaisesRegex(ValueError, 'reviewed bytes'):
             self.preview()
 
@@ -208,7 +226,7 @@ class DailyRelease(unittest.TestCase):
     def test_file_integrity_and_head_guard(self):
         token,p = self.preview()
         sha = p['files'][self.prep('W101')]
-        blob = self.root / release.PRIVATE / 'blobs' / sha
+        blob = release.location(self.root, release.PRIVATE) / 'blobs' / sha
         before = blob.read_bytes()
         blob.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError, 'bytes changed'):
@@ -243,6 +261,21 @@ class DailyRelease(unittest.TestCase):
         self.assertEqual(p['preserved_manual_decisions'][0]['paper_id'],'W101')
         self.assertNotIn(release.MANUAL,p['files'])
 
+    def test_explicitly_retained_verdict_publishes_the_review_without_changing_the_class(self):
+        put(self.root, release.RETAIN_VERDICTS, ['W101'])
+        token, preview = self.preview()
+        self.assertIn(self.prep('W101'), preview['files'])
+        self.assertNotIn(release.MANUAL, preview['files'])
+        self.assertEqual([p['paper_id'] for p in preview['preserved_manual_decisions']], ['W101'])
+        self.assertIn(release.RETAIN_VERDICTS, preview['sources'])
+        put(self.root, release.RETAIN_VERDICTS, [])
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            release.approve(self.root, token)
+        put(self.root, release.RETAIN_VERDICTS, ['W101'])
+        release.approve(self.root, token)
+        self.assertEqual(staged_master(self.remote, self.prep('W101'))['recommended_verdict'], 'blocked')
+        self.assertIn('W101', staged_master(self.remote, release.MANUAL)['cited']['ids_by_verdict']['preparation_required'])
+
     def test_approved_infrastructure_chain(self):
         (self.root / release.SCHEMA).unlink()
         cmd(self.root,'add','-u','--',release.SCHEMA)
@@ -273,7 +306,7 @@ class DailyRelease(unittest.TestCase):
         cmd(self.root,'commit','-m','A file outside the approved bootstrap')
         with self.assertRaisesRegex(ValueError,'Unexpected first-party'):
             self.preview(include=cmd(self.root,'rev-parse','HEAD'))
-        queue=json.loads((self.root/release.QUEUE).read_bytes())
+        queue=json.loads(release.read(self.root, release.QUEUE))
         queue['papers'].append(queue['papers'][0])
         put(self.root,release.QUEUE,queue)
         with self.assertRaisesRegex(ValueError,'repeated'):

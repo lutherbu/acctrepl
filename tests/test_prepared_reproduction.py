@@ -1,11 +1,15 @@
+import errno
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from scripts import prepared_reproduction as binding
+from scripts import preparation_paths as paths
 from scripts import preparation_record
 from scripts import reproduction_runs as runs
 from scripts.frozen_extractions import preserve_replaced_extraction
@@ -16,14 +20,18 @@ class PreparedReproductionTests(unittest.TestCase):
 
     def setUp(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory())
-        self.root = Path(temporary)
+        self.root = Path(temporary) / 'repo'
+        self.root.mkdir()
+        self.scratch = Path(temporary) / 'scratch'
+        self.enterContext(patch.dict(os.environ, {paths.ENV: str(self.scratch)}))
         self.pid = 'W123'
         self.runs = self.root / '.local/runs/reproduction' / self.pid
         self.campaign = self.runs / 'campaign.json'
         for name, path in [('PROJECT', self.root), ('RUNS', self.runs), ('CAMPAIGN', self.campaign)]:
             self.enterContext(patch.object(runs, name, path))
         self.report_path = self.root / binding.record_path(self.pid)
-        self.raw = self.root / 'output/preparations/data/W123/source.csv'
+        self.locator = (paths.HANDOFF_DATA/self.pid/'public/source.csv').as_posix()
+        self.final, self.raw, self.legacy = paths.file_locations(self.root, self.pid, self.locator)
         self.raw.parent.mkdir(parents=True)
         self.raw.write_text('synthetic source\n')
         schema = Path('skills/prepare-reproduction-data/references/output.schema.json')
@@ -64,7 +72,7 @@ class PreparedReproductionTests(unittest.TestCase):
         self.report['requirements'][0].update(status='verified', input_ids=['data'])
         item = dict(id='data', name='Synthetic fixture', kind='public_download', role='observations',
                     source_url='https://example.org/source', fields=['value'], identifiers=['id'], coverage='2000',
-                    locator={'path':self.raw.relative_to(self.root).as_posix()}, bytes=self.raw.stat().st_size,
+                    locator={'path':self.locator}, bytes=self.raw.stat().st_size,
                     sha256=runs.sha(self.raw), recipe='Read the fixture.', evidence=['fixture'])
         self.report['inputs'] = [item]
         if cohort == 'jar':
@@ -82,6 +90,193 @@ class PreparedReproductionTests(unittest.TestCase):
         runs.prepare(self.pid)
         return Path(runs.assign(self.pid, 'build')['path'])
 
+    def second_download(self, *, required):
+        name = (paths.HANDOFF_DATA / self.pid / 'supplement/second.csv').as_posix()
+        final, cached, _ = paths.file_locations(self.root, self.pid, name)
+        cached.parent.mkdir(parents=True)
+        cached.write_bytes(b'additional fixture')
+        item = dict(self.report['inputs'][0], id='extra', locator={'path':name},
+                    bytes=cached.stat().st_size, sha256=runs.sha(cached))
+        self.report['inputs'].append(item)
+        if required:
+            self.report['requirements'][0]['input_ids'].append('extra')
+        runs.write(self.report_path, self.report)
+        return final, cached
+
+    def test_read_only_checks_and_mandatory_only_handoff(self):
+        extra_final, extra_cached = self.second_download(required=False)
+        # A licensed file lives under a separately configured external prefix.
+        licensed = self.scratch/'licensed/table'
+        licensed.parent.mkdir(parents=True)
+        licensed.write_bytes(b'licensed fixture')
+        runs.write(paths.prefix_map(self.root), {'SAS':str(licensed.parent)})
+        self.report['inputs'].append(dict(self.report['inputs'][0], id='licensed', kind='local_resource',
+            locator={'prefix':'SAS','relative_path':'table'}, source_url=None,
+            sha256=runs.sha(licensed), bytes=licensed.stat().st_size))
+        self.report['requirements'][0]['input_ids'].append('licensed')
+        runs.write(self.report_path, self.report)
+        record_bytes = self.report_path.read_bytes()
+        binding.current(self.root, self.pid)
+        preparation_record.validate_record(self.root, self.report, with_data=True)
+        self.assertFalse((self.root/paths.HANDOFF_DATA).exists())
+        attempt = self.start()
+        self.assertEqual(self.report_path.read_bytes(), record_bytes)
+        self.assertEqual((attempt/'preparation.json').read_bytes(), record_bytes)
+        self.assertEqual(self.final.read_bytes(), b'synthetic source\n')
+        self.assertFalse(self.raw.exists())
+        self.assertFalse(extra_final.exists())
+        self.assertTrue(extra_cached.is_file())
+        self.assertTrue(licensed.is_file())
+        work = runs.read(attempt/'work_item.json')
+        self.assertEqual(work['prepared_file_variables'], {'data':'ACCTREPL_INPUT_1', 'keys':'ACCTREPL_INPUT_2',
+                         'code':'ACCTREPL_INPUT_3', 'licensed':'ACCTREPL_INPUT_5'})
+        resources, _ = binding.file_resources(self.root, self.report)
+        self.assertEqual(Path(resources['ACCTREPL_INPUT_1']), self.final)
+        self.assertEqual(Path(resources['ACCTREPL_INPUT_2']), self.root/'papers/packages/deposit/keys')
+        self.assertEqual(Path(resources['ACCTREPL_INPUT_5']), licensed)
+        extra_cached.unlink()
+        self.assertTrue(runs.validate(attempt)['valid'])
+        self.assertTrue(runs.prepare(self.pid)['existing'])
+
+    def test_legacy_locator_and_storage_are_read_without_rewriting_report(self):
+        name = (paths.LEGACY_DATA/self.pid/'public/source.csv').as_posix()
+        self.report['inputs'][0]['locator'] = {'path':name}
+        runs.write(self.report_path, self.report)
+        record_bytes = self.report_path.read_bytes()
+        self.assertEqual(preparation_record.resolve_input(self.root, self.report['inputs'][0]), self.raw)
+        self.legacy.parent.mkdir(parents=True)
+        self.raw.rename(self.legacy)
+        self.assertEqual(preparation_record.resolve_input(self.root, self.report['inputs'][0]), self.legacy)
+        attempt = self.start()
+        self.assertFalse(self.legacy.exists())
+        self.assertTrue(self.final.is_file())
+        self.assertEqual((attempt/'preparation.json').read_bytes(), record_bytes)
+
+    def test_offline_deposit_members_use_scratch_and_preserve_the_original_archive(self):
+        package = self.root/'papers/packages/deposit'
+        archive = package/'author.zip'
+        self.report['inputs'] = self.report['inputs'][1:]  # Two direct, original deposit files.
+        inputs = self.report['requirements'][0]['input_ids']
+        inputs.remove('data')
+        members = [('old', paths.LEGACY_DATA), ('new', paths.HANDOFF_DATA)]
+        with ZipFile(archive, 'w') as zipped:
+            for name, _ in members:
+                zipped.writestr(name + '.csv', 'x\n' + name)
+        original = archive.read_bytes()
+        locations = []
+        with ZipFile(archive) as zipped:
+            for name, base in members:
+                locator = (base / self.pid / 'author_zip' / (name+'.csv')).as_posix()
+                final, cached, _ = paths.file_locations(self.root, self.pid, locator)
+                cached.parent.mkdir(exist_ok=True, parents=True)
+                cached.write_bytes(zipped.read(name+'.csv'))
+                item = dict(self.report['inputs'][0], id=name, role='observations', locator={'path':locator},
+                            bytes=cached.stat().st_size, sha256=runs.sha(cached))
+                inputs.append(name)
+                self.report['inputs'].append(item)
+                locations.append((item, final, cached))
+        self.report['download_budget'] = preparation_record.acquisition().read_download_budget(
+            self.root, self.pid, local_only=True)
+        runs.write(self.report_path, self.report)
+        before = self.report_path.read_bytes()
+        preparation_record.validate_for_review(self.root, self.report)
+        for item, final, cached in locations:
+            self.assertEqual(preparation_record.resolve_input(self.root, item, self.pid), cached)
+            self.assertFalse(final.exists())
+        attempt = self.start()
+        variables, _ = binding.file_resources(self.root, self.report)
+        names = runs.read(attempt/'work_item.json')['prepared_file_variables']
+        for item, final, cached in locations:
+            self.assertEqual(runs.sha(final), item['sha256'])
+            self.assertEqual(Path(variables[names[item['id']]]), final)
+            self.assertFalse(cached.exists())
+        self.assertEqual(Path(variables[names['keys']]), package/'keys')
+        self.assertEqual(archive.read_bytes(), original)
+        self.assertFalse((paths.transfers(self.root)/'acquisition'/self.pid/'usage.sqlite3').exists())
+        self.assertEqual((attempt/'preparation.json').read_bytes(), before)
+
+    def test_conflicting_duplicate_aborts_before_progress_or_source_release(self):
+        dest, cached = self.second_download(required=True)
+        dest.parent.mkdir(parents=True)
+        dest.write_bytes(cached.read_bytes())
+        cached.write_bytes(b'conflicting second copy')
+        with self.assertRaisesRegex(ValueError, 'changed input'):
+            runs.prepare(self.pid)
+        self.assertTrue(self.raw.is_file())
+        self.assertFalse(self.final.exists())
+        self.assertFalse(self.campaign.exists())
+        self.assertEqual(cached.read_bytes(), b'conflicting second copy')
+
+    def test_interrupted_partial_install_retries_without_resource_loss(self):
+        dest, cached = self.second_download(required=True)
+        link = os.link
+        def interrupted(source, target, **kw):
+            if source == cached:
+                raise OSError(errno.ENOSPC, 'fixture failure', str(target))
+            return link(source, target, **kw)
+        with patch.object(os, 'link', side_effect=interrupted), self.assertRaises(OSError):
+            runs.prepare(self.pid)
+        self.assertTrue(all(p.is_file() for p in (self.raw, cached)))
+        self.assertFalse((self.root/paths.HANDOFF_DATA/self.pid).exists())
+        self.assertFalse(dest.exists() or self.campaign.exists())
+        runs.prepare(self.pid)
+        self.assertTrue(all(p.is_file() for p in (self.final, dest)))
+        self.assertFalse(self.raw.exists() or cached.exists())
+        self.assertTrue(runs.prepare(self.pid)['existing'])
+
+    def test_cross_device_copy_and_interrupted_staging_recovery(self):
+        stage = self.root / paths.HANDOFF_DATA / '.handoff' / self.pid
+        stage.mkdir(parents=True)
+        (stage/'partial').write_bytes(b'interrupted previous copy')
+        link = os.link
+        def cross_device(source, target, **kw):
+            if source == self.raw:
+                raise OSError(errno.EXDEV, 'fixture mounts differ')
+            return link(source, target, **kw)
+        with patch.object(os, 'link', side_effect=cross_device):
+            runs.prepare(self.pid)
+        self.assertEqual(self.final.read_bytes(), b'synthetic source\n')
+        self.assertFalse(self.raw.exists() or stage.exists())
+
+    def test_failed_merge_rolls_back_only_new_targets_in_existing_paper(self):
+        dest, cached = self.second_download(required=True)
+        paper = self.root / paths.HANDOFF_DATA / self.pid
+        paper.mkdir(parents=True)
+        existing = paper/'previous.txt'
+        existing.write_text('Previously handed off')
+        rename = binding.rename_new
+        def fail_second(source, target):
+            if target == dest:
+                raise OSError(errno.ENOSPC, 'fixture publication failed')
+            return rename(source, target)
+        with patch.object(binding, 'rename_new', side_effect=fail_second), self.assertRaises(OSError):
+            runs.prepare(self.pid)
+        self.assertEqual(list(paper.iterdir()), [existing])
+        self.assertTrue(self.raw.is_file() and cached.is_file())
+        self.assertFalse(self.campaign.exists())
+        # Recover also when a prior process died with an existing matching target.
+        self.final.parent.mkdir()
+        shutil.copyfile(self.raw, self.final)
+        runs.prepare(self.pid)
+        self.assertEqual(existing.read_text(), 'Previously handed off')
+        self.assertEqual(dest.read_bytes(), b'additional fixture')
+        self.assertFalse(self.raw.exists() or cached.exists())
+
+    def test_disallows_symlink_source_and_parent(self):
+        elsewhere = self.scratch/'elsewhere'
+        self.raw.rename(elsewhere)
+        self.raw.symlink_to(elsewhere)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            runs.prepare(self.pid)
+        self.raw.unlink()
+        elsewhere.rename(self.raw)
+        self.final.parent.parent.mkdir(parents=True)
+        self.final.parent.symlink_to(self.raw.parent, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            runs.prepare(self.pid)
+        self.assertTrue(self.raw.is_file())
+        self.assertFalse(self.campaign.exists())
+
     def test_catalog_relink_and_frozen_public_snapshot(self):
         attempt = self.start()
         self.row['replication_path'] = 'unrelated/catalog/relink'
@@ -93,11 +288,11 @@ class PreparedReproductionTests(unittest.TestCase):
         self.assertEqual(Path(work['feasibility_path']).name, 'assessment.json')
         self.assertEqual(work['preparation_sha256'], runs.sha(attempt/'preparation.json'))
         self.assertTrue(runs.validate(attempt)['valid'])
-        self.raw.write_text('changed')
+        self.final.write_text('changed')
         with patch.object(runs.subprocess, 'run') as native, self.assertRaisesRegex(ValueError, 'changed input'):
             runs.run(attempt)
         native.assert_not_called()
-        self.raw.write_text('synthetic source\n')
+        self.final.write_text('synthetic source\n')
         self.report['review']['notes'].append('Updated review.')
         runs.write(self.report_path, self.report)
         with self.assertRaisesRegex(ValueError, 'Frozen prepared reproduction inputs changed'):
@@ -111,12 +306,15 @@ class PreparedReproductionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'accepted prepared record'):
             runs.prepare(self.pid)
         self.assertFalse(self.campaign.exists())
+        self.assertFalse((self.root/paths.HANDOFF_DATA).exists())
+        self.assertTrue(self.raw.is_file())
         with self.assertRaisesRegex(ValueError, 'this paper'):
             runs.prepare(self.pid, 'output/preparations/records/another.json')
         self.report.update(status='prepared', package_id='jar-other')
         runs.write(self.report_path, self.report)
         with self.assertRaisesRegex(ValueError, 'does not match'):
             runs.prepare(self.pid)
+        self.assertFalse((self.root/paths.HANDOFF_DATA).exists())
 
     def test_cited_preparation_finds_reproduction_evidence(self):
         self.row['jar_packages'] = []
