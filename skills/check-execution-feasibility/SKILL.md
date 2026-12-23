@@ -61,6 +61,32 @@ Check the prescribed software, version, add-ons, system services and manual step
 
 An assigned no-startup restriction includes version/help invocations and commands documented in `AGENTS.md`. Use approved existing metadata for that executable.
 
+## Resolve uncertain definitions and histories
+
+Apply [the shared available-data review](../check-replication-feasibility/references/assessment_rules.md#available-data-review) to unresolved inputs. Compare paper definitions with actual code and record competing choices in the relevant actions. Use the history that can be recovered for the original period and document the overlap check. If a required input cannot be found after checking equivalent sources, record the missing input and searches. Keep the code-readiness evidence and the full and analysis-only scope assessments intact.
+
+Once the assessment is installed, save the review using both the catalog paper ID and the package ID. Use the accepted preparation’s fit links for a baseline reconstruction. Report the data finding and the matrix verdict separately when code still prevents a decision.
+
+### Check the starting files
+
+For each required baseline stage, trace its first read back to a supplied file, a named source export, an earlier producer or documented reconstruction steps. Check the paper, datasheet, supplements and companion scripts for the observations, identifiers, selection rules and derived fields the next stage uses. Include an intermediate read from itself before its first write. Check whether a similarly named table actually carries those fields and rows. A documented manual procedure can suffice.
+
+If the required intermediate is absent and those checks leave no supported way to rebuild it, mark its linked requirement `access_blocked` in the available-data review. Name the file, consumer, missing step and alternatives checked. Explain which baseline fits depend on it and what would reopen the package. Keep any independent reconstruction idea separate. Exclude unrelated appendix inputs from this decision.
+
+An absent export command with a documented source table, an untested runtime or a missing final regression command alone cannot establish a missing data input. Preserve the original assessment and apply the shared matrix to the review.
+
+### Recheck unresolved baseline code
+
+For an installed assessment with unresolved code and an accepted preparation, use the [review helper](../check-replication-feasibility/references/assessment_rules.md#save-the-check) with `--package PACKAGE_ID --basis preparation --setup`. Carry forward any existing source checks and definitions. The helper selects the branch covering the actual fit inputs. A simulation branch alone cannot establish empirical readiness.
+
+Record the date, runtime and add-on checks in the intended environment, and the next step. For each public source supply a clean `url` and a `finding` about fields, dates, identifiers or access. A listing or a response to HEAD establishes availability only. Check local data separately with bounded reads. Trace each original issue in the baseline source branch once, grouping only issues with the same disposition and evidence.
+
+- Use `verified` for a successful check and `preparation_required` for a specific supported change the worker can make in a working copy. Record the affected lines, inputs and checks. An existing library added for the session can suffice.
+- Use `outside_baseline` only when the assigned fits are independent of that branch, including its sample filters. Explain the dependency.
+- If the user must install, activate or configure something, use `pending_setup`. Give the user the exact missing dependency and action, skip the decision and continue other cases. Use `unresolved` for any other open question. Both keep code readiness Undetermined.
+
+A complete recheck can recommend preparation of the baseline code. The helper cannot certify an attempt, alter the native scopes or approve an installation. Keep the full-pipeline gaps visible even when the assigned regressions can proceed.
+
 ## Propose the minimum supported changes
 
 Every unmet input, unavailable software requirement and issue needs a linked action. Specify actual files/cells/lines, before/after snippets, configuration, acquisition/conversion steps, prerequisites and future validation commands when supported. Use conditional or blocked actions where the evidence does not support a concrete edit. Proposed edits must match the frozen source bytes and current text. Source lines in cached documents cannot be edited as if they were executable code. Account for import semantics before claiming a missing variable: raw Excel/CSV headers can be renamed by the prescribed reader, and Stata can assign Excel column letters to blank or invalid headers. A raw-header mismatch alone does not support a code repair.

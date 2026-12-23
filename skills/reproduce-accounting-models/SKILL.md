@@ -31,6 +31,8 @@ Register the assigned agent via `register --attempt ATTEMPT --agent AGENT_ID`. A
 
 ## Establish the design
 
+If the work item gives `feasibility_review_path`, open that repository-relative file and follow its coverage and definition checks. Before seeing estimates, state the primary source-supported choice and each plausible alternative. Try the feasible alternatives on common observations, one choice at a time unless units or timing require joint changes. Label diagnostic variants separately from the frozen baseline IDs. Record years, gaps, lost observations, estimates and any options that could not run. Use the available observations inside the original period. Report a blocked fit if no usable overlap remains. Keep the reviewed-input and execution requirements below.
+
 Cover every `expected_scopes` pair and its supporting/joint models. Preserve frozen model/result-set IDs. A jointly estimated system can cover several IDs with one estimation command. Do not add robustness exercises or replace a retained full model with a stepwise column.
 
 Read the compact specifications, sample record, feasibility assessment, and temporal audit. Verify formulas, samples, footnotes, table notes, and dependent construction windows against the original PDF/reading. Inspect PDF pages when extraction is clipped or contradictory. Source-supported corrections override incorrect extracted descriptions; record the correction without changing the inputs.

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import rebuild_indexes as ix
 from scripts import update_paper_catalog as catalog
-from scripts import prepared_reproduction, publication as pub
+from scripts import feasibility_review, prepared_reproduction, publication as pub
 from scripts.feasibility_verdict import reviewed_bytes, classify, matches_frozen_input
 from scripts.frozen_extractions import find_extraction
 from project_layout import PATHS
@@ -61,6 +61,9 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
     if catalog_snapshots and not with_data:
         raise ValueError('--catalog-snapshot requires --with-data')
     supplied_hashes = {digest(Path(p)) for p in catalog_snapshots}
+    reviews = feasibility_review.check_all(root)
+    if reviews:
+        counts['feasibility_reviews'] = sum(reviews.values())
     for wf in ix.WORKFLOWS:
         for item in docs.get(f'output/{wf}/index.json', {}).get('records', []):
             f = root / item['path']
@@ -72,6 +75,10 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
             else:
                 verify_package(parent.parent if wf=='reproductions' else parent,item['id'])
             if wf in ('feasibility_execution', 'feasibility_reproduction'):
+                if 'review' in item:
+                    note = pub.inside(root, item['review']['path'])
+                    check(note, item['review']['sha256'])
+                    portable_file(note, item['id'])
                 if 'preclassification_sha256' in d:
                     reviewed_bytes(d)
                 elif classify(read(f)) != d:

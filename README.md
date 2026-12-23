@@ -21,6 +21,12 @@ Two follow-ups used newly written code with author-deposited inputs. For Chen, J
 
 Both feasibility skills assign **Ready**, **Preparation required**, **Blocked**, **Undetermined**, or **N/A**. For author packages, Ready requires local data. Ready-to-attempt and preparation-required code go to author execution. For the preparation route, one attempt is followed by independent review, and any uncovered baseline passes to reconstruction. Local data without runnable author code goes directly to reconstruction. The assessment retains the underlying data and code verdicts for each scope. [Shared classification contract](skills/check-replication-feasibility/references/feasibility_classification.schema.json)
 
+When a definition or historical coverage is uncertain, both skills use the [available-data review](skills/check-replication-feasibility/references/assessment_rules.md#available-data-review). Each [paper review](output/feasibility_reproduction/reviews/) or [package review](output/feasibility_execution/reviews/) records the proposed classification, sources, definition alternatives and checks on usable observations. Run `python3 scripts/feasibility_review.py check` to validate the reviews against the original assessments and baseline links.
+
+A review can recommend **Ready** with a shorter usable period. Preparation must still verify the actual inputs before a prepared run. Reproduction records the primary interpretation and reports alternative definitions separately. Original assessments, execution history and manual verdicts remain independent of the review helper.
+
+On [GitHub Pages](https://lutherbu.github.io/acctrepl/#papers), open a paper’s feasibility tab to compare the current classification with the original assessment. Where a baseline review is available, the reader shows the verified sources, coverage checks and a link to the review JSON.
+
 ## Generate indexes and exports
 
 Run these commands from the repository root with Python 3.11 or later. Indexing and catalog linking use the standard library.
@@ -118,9 +124,11 @@ The acquisition helper meters each paper cumulatively, including pilots and retr
 
 The campaign controller freezes the manual selection with `python3 scripts/preparation_campaign.py init`. Use `status` to inspect the queue and `run --watch` to resume it. For three preparation workers and one reproduction worker, pass `--preparation-slots 3 --reproduction-slots 1`. Each paper receives independent scientific review. Drafts that still need corrections after two rounds return to the queue with the reviewer’s findings and saved files. A fresh worker continues them, and repeat returns of identical draft bytes are spaced out. Operator holds and requests for resource approval require a separate decision.
 
-At midnight Singapore time the publication timer saves a private preview and sends a local desktop notification when available. Run `python3 scripts/preparation_publish.py pending` to read its file changes, recommendations, reasons and resulting cohort counts. Use `preview` for a new snapshot. After one operator confirmation, `python3 scripts/preparation_publish.py approve DIGEST` publishes that specific preview. The standalone progress editor retains its own confirmation flow.
+At midnight Singapore time the publication timer saves a private preview. Enable automatic timestamp updates with `python3 scripts/preparation_timer.py --publish-timestamp-only`. The timer then publishes when `updated_at` in `site/progress.json` is the sole change from GitHub. Changes to reports, verdicts, execution counts, or other content wait for one operator confirmation. The timer sends a desktop notification for releases awaiting review when notifications are available.
 
-To keep an existing manual verdict while publishing a paper’s reviewed recommendation, list its paper ID in the private JSON array `campaign/publication/retain_verdicts.json` under preparation scratch. The preview identifies each retained decision and pins the list for approval.
+Run `python3 scripts/preparation_publish.py pending` to inspect the latest snapshot, its file changes, and its resulting cohort counts. `published_commit` identifies a confirmed push for releases recorded by this version. Use `preview` to inspect a new snapshot or `approve DIGEST` to publish a reviewed one. The standalone progress editor uses its own confirmation flow.
+
+The publisher preserves a decision supported by a published baseline review while its preparation report remains unchanged. To retain a manual verdict independently of that check, list the paper ID in the private JSON array `campaign/publication/retain_verdicts.json` under preparation scratch. The preview identifies each retained decision and pins the list for approval.
 
 ## Publishing one paper
 

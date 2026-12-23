@@ -85,7 +85,16 @@ def index_workflow(project, name):
                 raise ValueError(f'Accepted outcome does not match receipt: {primary}')
         if record.get(identity) != pid:
             raise ValueError(f'{identity} does not match {pid}: {primary}')
-        entries.append({'id': pid, 'path': primary.relative_to(project).as_posix(), 'sha256': digest})
+        entry = {'id': pid, 'path': primary.relative_to(project).as_posix(), 'sha256': digest}
+        if name in ('feasibility_reproduction', 'feasibility_execution'):
+            note = plain(project, source.parent / 'reviews' / f'{pid}.json')
+            if note.exists():
+                review, checksum = payload(note)
+                if (review.get(identity) != pid or review['evidence']['assessment_sha256'] != digest
+                        or review['evidence']['assessment'] != entry['path']):
+                    raise ValueError(f'Feasibility review differs from assessment: {note}')
+                entry['review'] = {'path': note.relative_to(project).as_posix(), 'sha256': checksum}
+        entries.append(entry)
     return {'workflow': name, 'records': entries}
 
 

@@ -52,11 +52,15 @@ Use supplied probe artifacts or request bounded probes through the helper within
 
 Verify public routes against official source pages and preserve URLs, access dates and short supporting quotations. Verify the required history, granularity and identifying fields; a vendor landing page or broken old author URL is insufficient. No data downloads or regressions belong to this skill. Stop once every mandatory input has a supported route or a specific unresolved gap; do not pursue every optional substitute.
 
+## Resolve uncertain definitions and histories
+
+Follow [the available-data review](references/assessment_rules.md#available-data-review) before leaving a baseline Undetermined. Record competing constructions for a named input, use available original-period observations and document the coverage checks. Search current releases, companion fields and equivalent sources before marking a missing mandatory input Blocked for this installation. Keep the native verification flags evidence-based. When the native assessment is installed, save the review with the linked helper. Use an existing reviewed preparation for the baseline links when available.
+
 ## Assess and finish
 
-Use the rules' four observed-input statuses and the separate no_observed_data_required outcome for source-supported synthetic-only fits. Explain unresolved requirements. Confirmed access barriers require explicit evidence; missing catalog hits alone cannot establish access_blocked. Record definition/estimator ambiguity separately as blocking specification issues, and construction, coding and linkage effort separately. Local data availability does not establish a fully specified or reproduced regression.
+Use the rules' four observed-input statuses and the separate no_observed_data_required outcome for source-supported synthetic-only fits. Explain unresolved requirements. Confirmed access barriers require explicit evidence; missing catalog hits alone cannot establish access_blocked. Preserve unresolved essential specification issues in the native record. In the review, distinguish a finite set of computable alternatives from a missing observation or unrecoverable label. Treat routine construction, coding and linkage as work to do. Local data availability does not establish a fully specified or reproduced regression.
 
-Copy the work item's output_header, fill requirements, assessments, evidence and alternatives, and finalize using the helper. Python computes statuses and summaries, and checks assigned IDs, dependency/variable coverage, input hashes and evidence. Resolve validation errors without weakening evidence or changing frozen specifications. Keep genuinely unresolved cases as undetermined. Return the output path and a short account of remaining issues.
+Copy the work item's output_header, fill requirements, assessments, evidence and alternatives, and finalize using the helper. Python computes statuses and summaries, and checks assigned IDs, dependency/variable coverage, input hashes and evidence. Resolve validation errors without weakening evidence or changing frozen specifications. Return the assessment, the available-data review when applicable and any remaining questions. State whether uncertainty concerns data, a definition or the ability to execute.
 
 ## Helper
 

@@ -24,7 +24,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 import project_layout as layout
-from scripts import prepared_reproduction, publish_reproduction
+from scripts import feasibility_review, prepared_reproduction, publish_reproduction
 from scripts.feasibility_verdict import matches_frozen_input
 Path = layout.path_class(PROJECT)
 PROJECT = Path(str(PROJECT))
@@ -119,6 +119,9 @@ def _prepare_with_sources(paper_id, existing, preparation_path):
         assessment = row['feasibility_reproduction_path']
     catalog = layout.active_path('catalog', PROJECT)
     inputs = {locator: fingerprint}
+    if feasibility_review.load(PROJECT, paper_id, package):
+        note = feasibility_review.locations(paper_id, package)[1]
+        inputs[note] = sha(PROJECT / note)
     for name in (assessment, row['model_path'], row['sample_path'], catalog.relative_to(PROJECT).as_posix()):
         if not name:
             raise ValueError(f'Missing preparation input for {paper_id}')
@@ -230,6 +233,12 @@ def assign(paper_id, role):
         model = read(definition)
         refs = model['source_inputs']
         sources = [assessment, definition, sample]
+        note = feasibility_review.locations(paper_id, p.get('package_id'))[1]
+        review = feasibility_review.load(PROJECT, paper_id, p.get('package_id'))
+        if report and bool(review) != (note in c['inputs']):
+            raise ValueError('Feasibility review changed after preparation')
+        if review:
+            sources.append(PROJECT / note)
         for key in ('reading','pdf'):
             path = layout.artifact_path(refs[key]['path'], PROJECT)
             if sha(path) != refs[key]['sha256']:
@@ -269,6 +278,8 @@ def assign(paper_id, role):
                 "authorized": {"full_reconstruction": True, "best_effort": True,
                     "source_data_read_only": True, "agent_delegation": False,
                     "package_installation": False}}
+        if review:
+            work['feasibility_review_path'] = note
         if report:
             shutil.copyfile(PROJECT / p['preparation_path'], attempt / 'preparation.json')
             if sha(attempt / 'preparation.json') != fingerprint:

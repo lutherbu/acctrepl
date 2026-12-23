@@ -50,6 +50,10 @@ class Stop(Exception):
         super().__init__(detail)
 
 
+class RetryableSecGatewayError(Stop):
+    """A reviewed bulk GET failed at the gateway before a filing body was read."""
+
+
 def fail(reason, detail):
     raise Stop(reason, detail)
 
@@ -650,7 +654,8 @@ def open_remote(src, req, check_pause=None):
         if not proxy and host.endswith(('.gov', '.mil')):
             fail('proxy_required', 'US redirect requires a reviewed US-proxy source plan')
         request_headers = headers
-        if sec_agent and target.scheme == 'https' and (host == 'sec.gov' or host.endswith('.sec.gov')):
+        sec_https = target.scheme == 'https' and (host == 'sec.gov' or host.endswith('.sec.gov'))
+        if sec_agent and sec_https:
             if not all(' ' <= character <= '~' for character in sec_agent):
                 fail('invalid_contact', 'ACCTREPL_SEC_USER_AGENT must contain printable ASCII on one line')
             request_headers = {**headers, 'User-Agent': sec_agent}
@@ -675,6 +680,7 @@ def open_remote(src, req, check_pause=None):
         except HTTPError as err:
             code = err.code
             location = err.headers.get('Location')
+            retry_after = err.headers.get('Retry-After')
             err.close()
             if code in (301, 302, 303, 307, 308) and location and (method == 'GET'
                                                                    or code in (307, 308)):
@@ -684,6 +690,9 @@ def open_remote(src, req, check_pause=None):
                 fail('proxy_unavailable', 'HTTP 407 from the configured proxy')
             if code in (401, 403, 451):
                 fail('access_denied', f'HTTP {code}; verify official public access and provider policy')
+            if (sec_https and req.get('phase') == 'bulk' and method == 'GET'
+                    and code in (502, 504) and retry_after is None):
+                raise RetryableSecGatewayError('transient', f'HTTP {code} from the SEC filing gateway')
             if code in (408, 425, 429) or code >= 500:
                 fail('transient', f'HTTP {code}; check rate or service availability')
             fail('http_error', f'HTTP {code}; review the source locator')
@@ -699,6 +708,23 @@ def open_remote(src, req, check_pause=None):
                 'network_error', 'Check sandbox network permission and configured proxy connectivity'
                 if proxy else 'Check sandbox network permission and source connectivity')
     fail('http_error', 'Too many redirects')
+
+
+def open_metered(db, key, src, req, check_pause):
+    delays = iter((5, 20))
+    while True:
+        check_pause()
+        try:
+            return metered(db, key, 0, SOCKET_TIMEOUT + 1, lambda: open_remote(src, req, check_pause))
+        except RetryableSecGatewayError as error:
+            delay = next(delays, None)
+            if delay is None:
+                raise
+            delay = max(delay, src.get('pace_seconds', 1))
+            event(db, key, src['id'], req['phase'], 'gateway_retry',
+                  f'{error} for {req["path"]}. Retrying the same request after {delay} seconds.')
+            check_pause()
+            metered(db, key, 0, delay + 1, lambda: time.sleep(delay))
 
 
 def transfer(root, key, src, req, db, folder, *, serialized):
@@ -761,8 +787,7 @@ def transfer(root, key, src, req, db, folder, *, serialized):
         def check_pause():
             check_operator_pause(root, folder.name)
 
-        check_pause()
-        with metered(db, key, 0, SOCKET_TIMEOUT + 1, lambda: open_remote(src, req, check_pause)) as response:
+        with open_metered(db, key, src, req, check_pause) as response:
             if req.get('http_content_encoding') == 'gzip' and response.headers.get(
                     'Content-Encoding', '').strip().lower() != 'gzip':
                 fail('unusable', 'Provider did not serve the requested gzip representation')
@@ -775,7 +800,10 @@ def transfer(root, key, src, req, db, folder, *, serialized):
                 m = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+|\*)',
                                  response.headers.get('Content-Range', ''))
                 if response.status != 206 or not m or (int(m[1]), int(m[2])) != (left, right):
-                    fail('unusable', 'Provider did not honor the requested bounded range')
+                    detail = f'Provider did not honor the requested bounded range (HTTP {response.status}).'
+                    if response.status == 200 and expected is not None:
+                        detail += f' The full response declared {expected} bytes in Content-Length.'
+                    fail('unusable', detail + ' No response body was read.')
                 if m[3] != '*':
                     range_total = int(m[3])
                     if range_total <= right or range_total > 2**63-1:
@@ -787,7 +815,9 @@ def transfer(root, key, src, req, db, folder, *, serialized):
                 fail('unusable', f'Expected a full HTTP 200 response; received {response.status}')
             if phase == 'pilot' and expected is not None and expected > req['estimated_bytes']:
                 fail('estimate_exceeded',
-                     'Pilot response exceeds its approved per-request byte estimate')
+                     f'Pilot response exceeds its approved per-request byte estimate. HTTP {response.status} '
+                     f'declared {expected} bytes in Content-Length against a {req["estimated_bytes"]}-byte cap. '
+                     'No response body was read.')
             if direct_ceiling and expected is not None and expected + u > b:
                 fail('estimate_exceeded', 'The observed response reaches the shared-queue threshold. Re-estimate and submit the larger scope.')
             if expected is not None and expected + u > b:

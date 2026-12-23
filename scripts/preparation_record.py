@@ -117,8 +117,33 @@ def template(root, pid, cohort=None):
         requirements.append(dict(id=rid, description=r['description'], fields=[], identifiers=[],
                                  coverage=coverage.get('detail') or 'Determine original-period coverage from the paper.',
                                  status='unresolved', input_ids=[], evidence=[f"{locations['feasibility']}#{rid}"]))
+    from scripts import feasibility_review
+    issues = []
+    review = feasibility_review.load(root, pid, pkg)
+    if review:
+        note = feasibility_review.locations(pid, pkg)[1]
+        if review['basis'] == 'preparation':
+            # Carry forward the reviewed fit scope, including corrected mappings and
+            # baseline-only JAR inputs. A new worker must verify every source again.
+            evidence = review['evidence']
+            if any(evidence[key + '_sha256'] != proof[key]['sha256'] for key in ('sample', 'model')):
+                raise ValueError('Recheck the feasibility review against the current extractions')
+            prior = read(pub.inside(root, evidence['preparation']))
+            fit_map = {(f['model_id'], f['result_set_id']): f['requirement_ids'] for f in prior['fits']}
+            if set(fit_map) != set(pairs):
+                raise ValueError('Recheck the feasibility review against the current baseline fits')
+            requirements = [dict(r, status='unresolved', input_ids=[]) for r in prior['requirements']]
+            if cohort == 'cited':
+                issues.extend(i for i in prior['issues'] if i['code'] == 'design_note' and
+                              any(e.startswith(locations['feasibility'] + '#/assessments/')
+                                  for e in i['evidence']))
+        issues.append(dict(code='design_note',
+                           requirement_ids=sorted(i for c in review['checks'] for i in c['requirement_ids']),
+                           evidence=[note],
+                           description='Check the feasibility review and its definition alternatives. '
+                                       + review['coverage_check']))
     return dict(schema_version='1.0', paper_id=pid, package_id=pkg, cohort=cohort, status='unresolved',
-                recommended_verdict=None, provenance=proof, inputs=[], issues=[], requirements=requirements,
+                recommended_verdict=None, provenance=proof, inputs=[], issues=issues, requirements=requirements,
                 fits=[dict(model_id=m, result_set_id=s, requirement_ids=fit_map.get((m, s), [])) for m, s in pairs],
                 download_budget=acquisition().read_download_budget(root, pid),
                 review=dict(status='pending', reviewer=None, notes=[]))

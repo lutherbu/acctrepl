@@ -36,6 +36,12 @@ class InventoryTests(unittest.TestCase):
         package_roots = {'/'.join(p.split('/')[:4]) for p in links if '/packages/' in p}
         self.assertEqual(package_roots, set(published['packages']))
         package_files = {base+'/'+f for base, members in published['packages'].items() for f in members}
+        self.assertEqual(set(published['reviews']), {p for p in files
+                         if p.startswith('output/feasibility_') and '/reviews/' in p and p.endswith('.json')})
+        for path in published['reviews']:
+            review = json.loads((ROOT/path).read_bytes())
+            self.assertIn(review['evidence']['assessment'], links)
+            self.assertEqual(Path(path).stem, review['package_id'] or review['paper_id'])
         self.assertEqual(package_files, {p for p in files if '/'.join(p.split('/')[:4]) in package_roots
                                         and not p.endswith('/.gitkeep')})
         for file in links | package_files | set(published['documents']):
@@ -503,6 +509,30 @@ class PaperBrowserTests(unittest.TestCase):
                 if view == 'reproductions':
                     self.page.get_by_role('link', name='accepted.json', exact=True).click()
                     self.page.get_by_text('JSON contents', exact=True).wait_for()
+
+    def test_feasibility_reviews_preserve_original_reports(self):
+        overrides = json.loads((ROOT/'site/progress_overrides.json').read_bytes())
+        schema = ROOT/'skills/check-replication-feasibility/references/feasibility_classification.schema.json'
+        labels = json.loads(schema.read_bytes())['x_class_labels']
+        for view, cohort in [('feasibility_execution', 'jar'), ('feasibility_reproduction', 'cited')]:
+            with self.subTest(view=view):
+                reviews = [p for p in self.inventory['reviews'] if p.startswith(f'output/{view}/')]
+                if not reviews:
+                    continue
+                path = next((p for p in reviews if 'jar-9f26710aafff' in p), reviews[0])
+                review = json.loads((ROOT/path).read_bytes())
+                self.visit(paper=review['paper_id'], view=view)
+                panel = self.page.locator('.baseline-review')
+                panel.get_by_text('Original assessment', exact=True).wait_for()
+                groups = overrides[cohort]['ids_by_verdict']
+                verdict = next((k for k, ids in groups.items() if Path(path).stem in ids), None)
+                if verdict in labels:
+                    self.assertEqual(panel.locator('.facts dd').first.inner_text(), labels[verdict])
+                panel.get_by_text('Sources and coverage', exact=True).click()
+                self.assertIn(review['coverage_check'], panel.inner_text())
+                self.assertEqual(panel.get_by_role('link', name='Download review (JSON)').get_attribute('href'), path)
+                self.page.get_by_text('Full JSON', exact=True).wait_for()
+                self.assertIn(self.base + review['evidence']['assessment'], self.requests)
 
     def test_package_alias_nested_file_and_unknown_file(self):
         row = next(r for r in self.rows if r['paper_id'].startswith('W') and r['feasibility_execution_path'])

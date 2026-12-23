@@ -1,4 +1,4 @@
-import {asset, count, element as el, facts, link, loadText, route, workflows} from "./ui.js";
+import {asset, count, disclosure, element as el, facts, link, loadText, route, workflows} from "./ui.js";
 import {fileActions, fileTree, jsonTree, previewFile} from "./files.js";
 import {summaries} from "./results.js";
 import {showCohortProgress} from "./progress.js";
@@ -220,6 +220,35 @@ function overview(row) {
   return panel;
 }
 
+async function reviewedClassification(row, workflow, data, labels) {
+  const jar = workflow.id === "feasibility_execution";
+  const id = jar ? data.package_id : row.paper_id;
+  const path = `output/${workflow.id}/reviews/${id}.json`;
+  const [files, settings] = await Promise.all([inventory(), loadText("site/progress_overrides.json").then(JSON.parse)]);
+  const groups = settings[jar ? "jar" : "cited"]?.ids_by_verdict || {};
+  const current = Object.keys(groups).find(key => Object.hasOwn(labels, key) && groups[key].includes(id));
+  const published = files.reviews?.includes(path);
+  if (!published && (!current || current === data.classification)) return null;
+  const panel = el("section", "baseline-review");
+  if (current) panel.append(facts([["Current classification", labels[current]]]));
+  if (published) {
+    const review = JSON.parse(await loadText(path));
+    if (review.paper_id !== row.paper_id || review.package_id !== (jar ? id : null) ||
+        review.evidence.assessment !== row[workflow.field]) throw new Error("Mismatched review");
+    panel.append(el("h3", "", "Baseline review"));
+    if (review.classification !== current) panel.append(facts([["Review recommendation", labels[review.classification]]]));
+    if (review.setup_review) panel.append(el("p", "", review.setup_review.next_step));
+    panel.append(disclosure("Sources and coverage",
+      el("ul", "", ...review.checks.map(c => el("li", "", c.finding,
+        c.alternatives_checked && " " + c.alternatives_checked))), el("p", "", review.coverage_check)));
+    const download = link("Download review (JSON)", asset(path), "inline-link");
+    download.download = id + ".json";
+    panel.append(jsonTree("Review JSON", review), download);
+  }
+  panel.append(el("h3", "", "Original assessment"));
+  return panel;
+}
+
 async function output(row, workflow, values, requestedFile) {
   const primary = row[workflow.field];
   if (!primary) throw new Error("This workflow has no published output for this paper.");
@@ -254,6 +283,12 @@ async function output(row, workflow, values, requestedFile) {
       const schema = JSON.parse(await loadText("skills/check-replication-feasibility/references/feasibility_classification.schema.json"));
       const approach = workflow.id === "feasibility_execution" ? "author_package" : "independent_reconstruction";
       labels = {dataLabels: schema.x_status_mappings[approach], verdicts: schema.x_class_labels};
+      try {
+        const review = await reviewedClassification(row, workflow, data, labels.verdicts);
+        if (review) article.append(review);
+      } catch {
+        article.append(el("p", "muted", "The latest classification could not be loaded. The original assessment follows."));
+      }
     }
     article.append(summaries[workflow.id](data, labels), fileActions(primary), jsonTree("Full JSON", data));
   }

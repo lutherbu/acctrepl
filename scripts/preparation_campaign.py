@@ -208,6 +208,7 @@ def launch(root, job, role, prompt, lease, *, thread_started=None, progress=None
     env = os.environ.copy()
     env.pop('ACCTREPL_US_DATA_PROXY', None)
     env.pop('ACCTREPL_SEC_USER_AGENT', None)
+    env.pop('ACCTREPL_DATA_USER_AGENT', None)
     error = 'worker_exit'
     final_message = ''
     with (attempt / 'events.jsonl').open('w', encoding='utf-8') as log:
@@ -426,12 +427,26 @@ def review_acquisition(root, row, job, worker, lease, request_file):
         return response
     review_path = ticket / 'review.json'
     if not review_path.is_file():
+        # The fetch subprocess inherits this environment. Reviewers have a separate, redacted one.
+        contact = (os.environ.get('ACCTREPL_SEC_USER_AGENT', '').strip()
+                   or os.environ.get('ACCTREPL_DATA_USER_AGENT', ''))
+        routing = ticket / 'broker-routing.json'
+        write(routing, {'plan_sha256': plan_sha, 'phase': request['phase'], 'source': scope,
+                        'checked_at': now(),
+                        'us_proxy_configured': bool(os.environ.get('ACCTREPL_US_DATA_PROXY', '').strip()),
+                        'sec_https_contact_configured': bool(re.search(r'[^\s@]+@[^\s@]+\.[^\s@]+', contact))
+                                                       and all(' ' <= char <= '~' for char in contact)})
         prompt = (f"Independently review exact proposed public download plan {frozen}, phase {request['phase']}, "
                   f"all sources {sources!r} (this fetch selects {scope or 'all'}) for paper {row['paper_id']}; "
                   "verify against its actual assessment, sample, "
                   "model and paper. Verify every request is necessary; is a legitimate public provider endpoint, "
                   "uses the proper region and proxy, and carries no private data, arbitrary commands, secrets "
-                  "or unsupported assumptions about sizes, coverage or rate. For a pilot, reject an entire "
+                  "or unsupported assumptions about sizes, coverage or rate. "
+                  f"Use the coordinator's redacted downloader settings at {routing} to check configuration. "
+                  "The read-only review worker deliberately omits private proxy and contact values. "
+                  "The downloader inherits the coordinator settings. Verify the requested endpoints and region "
+                  "from the plan, and use actual transfer receipts for observed connectivity. "
+                  "For a pilot, reject an entire "
                   "bulk flat file when a narrow byte range or short query window can verify its fields and keys. "
                   "An indivisible small archive can qualify when the plan documents why a partial response "
                   "cannot verify its contents and supports the full transfer size within budget. Cite dated "

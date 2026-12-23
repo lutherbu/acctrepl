@@ -1,4 +1,4 @@
-"""Verify the preview-only timer without installing a service on the host."""
+"""Verify the daily publication timer without installing a service on the host."""
 import contextlib
 import io
 from pathlib import Path
@@ -46,8 +46,19 @@ class PreparationTimerTests(unittest.TestCase):
         self.assertIn('ExecStart=":' + sys.executable + '"', text)
         self.assertIn(r'100%% \"project\" $USER/scripts/preparation_publish.py" "preview"', text)
         self.assertNotIn('approve', text)
+        self.assertNotIn('--publish-timestamp-only', text)
         self.assertFalse(self.units.exists())
         command.assert_not_called()
+
+    def test_timestamp_publication_opt_in_changes_only_the_service_command(self):
+        with (patch.object(timer, 'PROJECT', self.project),
+              patch.object(sys, 'argv', ['timer', '--unit-dir', str(self.units), '--no-enable', '--publish-timestamp-only']),
+              contextlib.redirect_stdout(io.StringIO())):
+            timer.main()
+        docs = self.documents()
+        self.assertEqual(self.timer_path.read_text(), timer.marked(self.project, docs[timer.UNIT + '.timer']))
+        service = docs[timer.UNIT + '.service'].replace('"--notify"', '"--publish-timestamp-only" "--notify"')
+        self.assertEqual(self.service_path.read_text(), timer.marked(self.project, service))
 
     def test_full_sha_passed_and_invalid_schedule_fails(self):
         sha = 'abc12345' * 5
