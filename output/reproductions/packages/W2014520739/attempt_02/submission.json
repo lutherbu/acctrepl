@@ -1,0 +1,118 @@
+{
+  "paper_id": "W2014520739",
+  "attempt": 2,
+  "required_commands": [
+    "asreg",
+    "estpost",
+    "esttab"
+  ],
+  "source_datasets": [
+    "COMP.FUNDA",
+    "COMP.G_EXRT_DLY",
+    "CRSP.MSF",
+    "CRSP.MSI",
+    "CRSP.DSENAMES",
+    "CRSP.CCMXPF_LINKTABLE"
+  ],
+  "samples": [
+    {
+      "sample_id": "restatement_firms_h1",
+      "sas_file": "data/reg.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "permno",
+        "event_month"
+      ],
+      "description": "GAO accounting-irregularity restatement firms with a date-valid CRSP security match and complete 36-month pre-event plus event-month-to-month-36 CRSP return windows. One 73-month event-time sequence per firm; repeated-event firms use the first event for months -36 through 0 and the last eligible event for months +1 through +36. All retained rows have complete monthly return and factor data."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "eq1_firm_event_time",
+      "result_set_id": "table2_eq1_firm_means",
+      "requirement_ids": [
+        "r_gao_source_population",
+        "r_retained_event_dates",
+        "r_gao_firm_link",
+        "r_crsp_monthly",
+        "r_crsp_market",
+        "r_ff_factors",
+        "r_compustat_aq",
+        "r_ff48_industries",
+        "r_tca_scaling",
+        "r_ir_factor_timing",
+        "r_operating_cycle"
+      ],
+      "cell_id": "eq1_table2",
+      "table_basename": "tables/eq1_table2",
+      "fidelity": "source_supported",
+      "assumptions": [
+        "Use unique date-valid CRSP TICKER matches first and unique TSYMBOL matches only when TICKER has no match; leave multiple-security matches unresolved.",
+        "Use the paper's event-time sequence, including month 0 in the post period; repeated events anchor pre months to the first event and post months to the last eligible event.",
+        "Use indirect CFO = IB - (TCA - DP) as in Francis et al. (2005), cited by the target paper, because OANCF does not cover the full history; TCA is ΔACT - ΔLCT - ΔCHE + ΔDLC.",
+        "Apply annual FF48 Eq. (5) fits with at least 20 complete firms and Eq. (6) industry-year fits with at least seven complete rows for positive residual degrees of freedom.",
+        "Use firm-specific next-fiscal-year score periods anchored to actual Compustat DATADATE; independently rank each monthly common-stock universe into quintiles, average each quintile equally, and subtract the average of the bottom two from the top two.",
+        "Translate CAD total assets used in Eq. (6) size into USD with exact-date unique positive Compustat Global GBP-to-USD and GBP-to-CAD rate legs; preserve USD assets and leave only unsupported CAD size inputs missing.",
+        "A current-INVT ending-inventory-days version of Eq. (6) is estimated separately on the same annual rows as the average-INVT primary version.",
+        "The Table 2 p-values are two-sided in the export; the positive DiscIR interaction also has the paper-consistent one-sided right-tail p-value documented in design.md."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "gao_03_395r",
+        "ff48_sic_map",
+        "ff_monthly_factors",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_crsp_comp_link",
+        "local_crsp_dsenames"
+      ]
+    },
+    {
+      "model_id": "eq2_monthly_cross_section",
+      "result_set_id": "table3_eq2_monthly_means",
+      "requirement_ids": [
+        "r_gao_source_population",
+        "r_retained_event_dates",
+        "r_gao_firm_link",
+        "r_crsp_monthly",
+        "r_crsp_market",
+        "r_ff_factors",
+        "r_compustat_aq",
+        "r_ff48_industries",
+        "r_tca_scaling",
+        "r_ir_factor_timing",
+        "r_operating_cycle"
+      ],
+      "cell_id": "eq2_table3",
+      "table_basename": "tables/eq2_table3",
+      "fidelity": "source_supported",
+      "assumptions": [
+        "Use one complete-case cross-section for each relative event month, not calendar-month pooling.",
+        "Retain only full-rank monthly regressions with sufficient residual degrees of freedom.",
+        "Compare post (event month 0 through 36) to pre (months -36 through -1) with Welch two-sample inference because the paper does not specify equal-variance inference.",
+        "Use the firm-specific next-fiscal-year score periods anchored to actual Compustat DATADATE; the six-month-delay and calendar-year mappings are reported as diagnostic variants.",
+        "Translate CAD total assets used in Eq. (6) size into USD with exact-date unique positive Compustat Global GBP-to-USD and GBP-to-CAD rate legs; preserve USD assets and leave only unsupported CAD size inputs missing.",
+        "A current-INVT ending-inventory-days version of Eq. (6) is estimated separately on the same annual rows as the average-INVT primary version.",
+        "The equal-variance pooled second-stage test is retained as a diagnostic; the primary test is Welch."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "gao_03_395r",
+        "ff48_sic_map",
+        "ff_monthly_factors",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_crsp_comp_link",
+        "local_crsp_dsenames"
+      ]
+    }
+  ],
+  "limitations": [
+    "The assigned GAO-03-395R roster is an updated public release rather than the paper's cited GAO (2002) release; actual date-valid CRSP match and event-window counts are reported in the design record.",
+    "Eq. (5) residuals through fiscal year t use CFO in t+1, so scores applied to the following fiscal year contain a lead and may not have been observable at the start of that period; six-month-delay and calendar-year factors are diagnostic alternatives.",
+    "The target paper does not specify every operating-cycle component or TCA scaling denominator; the source-supported choices and remaining variants are documented in design.md.",
+    "The paper does not specify variance equality for the Table 3 second-stage mean comparison; Welch is primary and the pooled-variance result is a diagnostic."
+  ]
+}

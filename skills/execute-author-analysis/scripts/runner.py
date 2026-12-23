@@ -26,7 +26,7 @@ import sys
 import time
 
 SYSTEM_ROOTS = ('/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc')
-SUPPORTED_LANGUAGES = {'stata', 'r', 'matlab'}
+SUPPORTED_LANGUAGES = {'stata', 'r', 'matlab', 'sas'}
 # Fixed system tools for the Linux sandbox; an execution plan cannot select alternatives.
 BWRAP = '/usr/bin/bwrap'
 SANDBOX_PROBE = '/usr/bin/true'
@@ -293,6 +293,8 @@ def validate_plan(attempt, plan_path):
             raise ValueError('Native arguments must be a string list')
         if stage['language'] == 'matlab' and args:
             raise ValueError('MATLAB batch scripts accept no unreviewed argument expressions')
+        if stage['language']=='sas' and (args or script.suffix.lower()!='.sas'):
+            raise ValueError('Use a .sas script without SAS startup arguments')
         if stage['language']=='stata' and any(any(c in x for c in '\"`$') for x in args):
             raise ValueError('Stata script arguments must not contain executable quoting or macros')
         dependencies = stage.get('depends_on', [])
@@ -358,6 +360,13 @@ def validate_plan(attempt, plan_path):
         if stage['language']=='stata':
             generated=[stage['_cwd']/(stage['id']+suffix) for suffix in
                 ('__author_analysis.log','__author_receipt.log','__author_capture.log')]
+        elif stage['language']=='sas':
+            if stage['log_only']:
+                raise ValueError('SAS requires explicit result files or the procedure listing')
+            generated=[stage['_cwd']/(stage['id']+suffix) for suffix in ('__author_sas.log','__author_sas.lst')]
+            if generated[0] in stage['_outputs']:
+                raise ValueError('A SAS diagnostic log cannot establish estimation success')
+            stage['_logs'].extend(generated)
         for path in dict.fromkeys([*stage['_outputs'],*stage['_logs'],*generated]):
             if path in protected:
                 raise ValueError('Native artifact collides with an immutable input/script')
@@ -481,6 +490,13 @@ def _spawn(argv, cwd, stdout, stderr, timeout, memory, on_start=None, environmen
 
 def _native_command(stage, attempt, stage_dir, limits):
     script = str(stage['_script'])
+    if stage['language']=='sas':
+        log=stage['_cwd']/(stage['id']+'__author_sas.log')
+        listing=stage['_cwd']/(stage['id']+'__author_sas.lst')
+        # /tmp is private to the isolated process. No user autoexec or shell commands.
+        return [stage['executable'],'-nodms','-noterminal','-noautoexec','-noxcmd',
+                '-work','/tmp','-sasuser','/tmp','-rsasuser','-cpucount',str(limits['threads']),
+                '-sysin',script,'-log',str(log),'-print',str(listing)],log,None
     if stage['language'] == 'stata':
         if '"' in script or '`' in script or '$' in script:
             raise ValueError('Working script path contains unsupported Stata quoting')
@@ -719,6 +735,9 @@ def run(attempt, plan_path):
                         current['stata_reported_error_codes']=error_codes
                     elif stage['language']=='r':
                         native_failure=_error_in_stream(folder/'stderr.bin',re.compile(rb'^(?:Error(?: in\b|:)|Execution halted\b)'))
+                    elif stage['language']=='sas':
+                        native_failure=(not automatic_log.is_file() or not automatic_log.stat().st_size
+                                        or _error_in_stream(automatic_log,re.compile(rb'^\s*ERROR(?:\s+[0-9-]+)?:',re.I)))
                     elif stage['language']=='matlab':
                         pattern=re.compile(rb'^(?:Error using\b|Error in\b|MATLAB:)')
                         native_failure=any(_error_in_stream(folder/name,pattern) for name in ('stdout.bin','stderr.bin'))

@@ -225,6 +225,38 @@ class AcquisitionTests(unittest.TestCase):
         self.assertEqual(cached['range_total_bytes'], first['range_total_bytes'])
         self.assertEqual(self.remote.call_count, 1)
 
+    def test_offline_reuse_never_falls_back_to_a_provider(self):
+        with self.assertRaisesRegex(acquire.Stop, 'no matching verified local file'):
+            self.run_command('fetch', phase='pilot', offline=True)
+        self.remote.assert_not_called()
+        self.run_command('fetch', phase='pilot')
+        self.assertTrue(self.run_command('fetch', phase='pilot', offline=True)['files'][0]['cached'])
+        self.assertEqual(self.remote.call_count, 1)
+
+    def test_verified_donor_can_supply_both_phases_entirely_offline(self):
+        old, _ = self.accept_two_files()
+        self.remote.reset_mock()
+        request = dict(self.source['requests'][1], sha256=old['sha256'],
+                       reuse_from={'paper_id':'W123','source_id':'archive'})
+        def plan(**changes):
+            self.source['requests'] = [dict(request, phase='pilot', **changes), request]
+            self.plan.write_text(json.dumps({'paper_id':'W124','sources':[self.source]}))
+        plan(url='https://example.gov/other.csv')
+        with self.assertRaisesRegex(acquire.Stop, 'no matching verified'):
+            self.run_command('fetch', phase='pilot')
+        plan(estimated_bytes=1)
+        with self.assertRaisesRegex(acquire.Stop, 'pilot size'):
+            self.run_command('fetch', phase='pilot', offline=True)
+        plan()
+        self.assertEqual(self.run_command('estimate')['requests_remaining'], 0)
+        self.assertTrue(self.run_command('fetch', phase='pilot', offline=True)['files'][0]['cached'])
+        self.run_command('pilot-ok', source='archive', note='Checked the local donor')
+        self.assertTrue(self.run_command('fetch', phase='bulk', offline=True)['files'][0]['cached'])
+        received = self.run_command('accept', source='archive', note='Confirmed local checksum')['files'][0]
+        self.assertEqual(received['sha256'], old['sha256'])
+        self.assertEqual(acquire.read_download_budget(self.root,'W124')['actual_bytes'], 0)
+        self.remote.assert_not_called()
+
     def test_other_paper_reuse_matches_request_and_checksum_after_partial_handoff(self):
         old, extra = self.accept_two_files()
         final = self.handoff(old)
@@ -245,12 +277,79 @@ class AcquisitionTests(unittest.TestCase):
         save_other()
         self.run_command('fetch', phase='pilot')
         self.run_command('pilot-ok', source='archive', note='Checked')
-        self.assertTrue(self.run_command('fetch', phase='bulk')['files'][0]['cached'])
+        self.assertTrue(self.run_command('fetch', phase='bulk', offline=True)['files'][0]['cached'])
         fresh = self.run_command('accept', source='archive', note='Compared against the original')['files'][0]
         self.assertEqual(self.remote.call_count, 3)
         self.assertTrue(acquire.accepted_file(self.root,'W124',fresh['path'],old['sha256'],old['bytes']))
         self.assertEqual(Path(fresh['local_path']).read_bytes(), final.read_bytes())
         self.assertNotEqual(Path(fresh['local_path']).stat().st_ino, final.stat().st_ino)
+
+    def staged_bulk_plan(self):
+        original = acquire.digest(acquire.read_plan(self.plan))
+        self.run_command('fetch', phase='pilot')
+        self.run_command('pilot-ok', source='archive', note='Verified the original provider')
+        receipt = self.run_command('fetch', phase='bulk')['files'][0]
+        self.run_command('prune', paper='W123')
+        self.remote.reset_mock()
+        self.assertTrue(Path(receipt['path']).is_file())
+        donor = {'paper_id': 'W123', 'source_id': 'archive', 'plan_sha256': original}
+        for req in self.source['requests']:
+            req.update(sha256=receipt['sha256'], cached_bulk_from=donor.copy())
+        self.plan.write_text(json.dumps({'paper_id': 'W124', 'sources': [self.source]}))
+        return Path(receipt['path'])
+
+    def test_recover_metered_bulk_requires_new_pilot_and_independent_acceptance(self):
+        prior = self.staged_bulk_plan()
+        self.assertEqual(self.run_command('estimate')['requests_remaining'], 0)
+        with self.assertRaisesRegex(acquire.Stop, 'requires fetch --offline'):
+            self.run_command('fetch', phase='pilot')
+        pilot = self.run_command('fetch', phase='pilot', offline=True)['files'][0]
+        self.assertTrue(pilot['cached'])
+        with self.assertRaisesRegex(acquire.Stop, 'reviewed pilot'):
+            self.run_command('fetch', phase='bulk', offline=True)
+        with self.assertRaisesRegex(acquire.Stop, 'Finish and review'):
+            self.run_command('accept', source='archive', note='Premature')
+        self.run_command('pilot-ok', source='archive', note='Verified the new paper and fields')
+        self.run_command('fetch', phase='bulk', offline=True)
+        fresh = self.run_command('accept', source='archive', note='Verified full batch')['files'][0]
+        final = Path(fresh['local_path'])
+        self.assertEqual(final.read_bytes(), self.data)
+        self.assertNotEqual(final.stat().st_ino, prior.stat().st_ino)
+        self.assertTrue(acquire.accepted_file(self.root, 'W124', fresh['path'], fresh['sha256'], fresh['bytes']))
+        self.assertFalse((self.scratch / 'accepted' / 'W123').exists())
+        self.assertEqual(self.run_command('estimate')['used_bytes'], 0)
+        self.remote.assert_not_called()
+
+    def test_prior_bulk_rejects_wrong_request_or_changed_bytes_without_downloading(self):
+        prior = self.staged_bulk_plan()
+        original = self.plan.read_text()
+        for change in ({'url': 'https://example.gov/other.csv'}, {'path': 'other.csv'},
+                       {'sha256': '0'*64}, {'http_content_encoding': 'gzip'},
+                       {'cached_bulk_from': {'paper_id': 'W123', 'source_id': 'archive', 'plan_sha256': 'a'*64}}):
+            doc = json.loads(original)
+            doc['sources'][0]['requests'][0].update(change)
+            self.plan.write_text(json.dumps(doc))
+            with self.subTest(change=change), self.assertRaisesRegex(acquire.Stop, 'no matching verified'):
+                self.run_command('fetch', phase='pilot', offline=True)
+        self.plan.write_text(original)
+        prior.write_bytes(b'!' * len(self.data))
+        with self.assertRaisesRegex(acquire.Stop, 'no matching verified'):
+            self.run_command('fetch', phase='pilot', offline=True)
+        self.remote.assert_not_called()
+
+    def test_prior_bulk_requires_pinned_full_get(self):
+        self.staged_bulk_plan()
+        original = self.plan.read_text()
+        for change in ({'method': 'POST', 'body': {}}, {'byte_range': [0, 2]},
+                       {'reuse_from': {'paper_id': 'W123', 'source_id': 'archive'}},
+                       {'cached_bulk_from': {'paper_id': 'W123', 'source_id': 'archive'}},
+                       {'cached_bulk_from': {'paper_id': 'W123', 'source_id': 'archive', 'plan_sha256': '../bad'}}):
+            doc = json.loads(original)
+            doc['sources'][0]['requests'][0].update(change)
+            self.plan.write_text(json.dumps(doc))
+            with self.subTest(change=change), self.assertRaisesRegex(acquire.Stop, 'Offline bulk cache'):
+                self.run_command('fetch', phase='pilot', offline=True)
+        self.remote.assert_not_called()
 
     def test_large_fifo_and_recovery_from_killed_holder(self):
         ctx = multiprocessing.get_context('fork')
@@ -711,6 +810,33 @@ class AcquisitionTests(unittest.TestCase):
                     with self.assertRaises(acquire.Stop) as caught:
                         OPEN_REMOTE(self.source, {'url':url, 'phase':phase, 'method':method})
                     self.assertNotIsInstance(caught.exception, acquire.RetryableSecGatewayError)
+
+    def test_sec_connection_retry_is_limited_to_pre_body_bulk_interruptions(self):
+        marker = 'private-proxy-value'
+        errors = [(acquire.http.client.RemoteDisconnected(marker), True),
+                  (acquire.URLError(ConnectionResetError(marker)), True),
+                  (acquire.URLError(socket.timeout(marker)), True),
+                  (acquire.URLError(OSError('Tunnel connection failed: 502 ' + marker)), True),
+                  (OSError('Tunnel connection failed: 504 ' + marker), True),
+                  (acquire.URLError(OSError('Tunnel connection failed: 429 ' + marker)), False),
+                  (OSError('Tunnel connection failed: 407 ' + marker), False),
+                  (acquire.URLError(ConnectionRefusedError(marker)), False),
+                  (acquire.URLError(ssl.SSLError(marker)), False),
+                  (PermissionError(marker), False), (acquire.URLError(marker), False)]
+        with (patch.dict(os.environ, {'ACCTREPL_US_DATA_PROXY':'http://proxy.invalid:3128'}),
+              patch.object(acquire.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]),
+              patch.object(acquire, 'build_opener') as make):
+            for host, phase, method in [('sec.gov','bulk','GET'), ('sec.gov','pilot','GET'),
+                                        ('sec.gov','bulk','POST'), ('example.gov','bulk','GET')]:
+                req = {'url':f'https://{host}/filing', 'phase':phase, 'method':method}
+                for error, retryable in errors:
+                    with self.subTest(host=host, phase=phase, method=method, error=error):
+                        make.return_value.open.side_effect = error
+                        with self.assertRaises(acquire.Stop) as caught:
+                            OPEN_REMOTE(self.source, req)
+                        self.assertNotIn(marker, str(caught.exception))
+                        expected = retryable and host == 'sec.gov' and phase == 'bulk' and method == 'GET'
+                        self.assertEqual(isinstance(caught.exception, acquire.RetryableSecGatewayError), expected)
 
     def test_sec_contact_is_scoped_to_https_sec_hosts(self):
         urls = ['https://www.sec.gov/Archives/edgar/full-index/',

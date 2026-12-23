@@ -3,8 +3,8 @@
   "paper_id": "W2029394751",
   "package_id": null,
   "cohort": "cited",
-  "status": "unresolved",
-  "recommended_verdict": "undetermined",
+  "status": "prepared",
+  "recommended_verdict": null,
   "provenance": {
     "sample": {
       "path": "output/samples/records/W2029394751.json",
@@ -26,7 +26,7 @@
       "path": "papers/pdf/W2029394751.pdf",
       "sha256": "016231526ac6f667cedacf74538ed1bd70758f76d8013229b45b07b48e32e9aa"
     },
-    "skill_sha256": "215df8fc089106e064e9509d9dc093532db59d4e3e13716e3ad7ea5febbde824"
+    "skill_sha256": "aceaeb76a87198c9fc49c3a68d1805826e881abd2a0dc3fa02f0fba5efc0d5f9"
   },
   "inputs": [
     {
@@ -45,14 +45,18 @@
         "FIC",
         "SICH",
         "CONM",
-        "CUSIP"
+        "CUSIP",
+        "INDFMT",
+        "DATAFMT",
+        "CONSOL",
+        "POPSRC"
       ],
       "identifiers": [
         "GVKEY",
         "DATADATE",
         "FYEAR"
       ],
-      "coverage": "Current local vintage. Required 1995–2004 source-population coverage is not confirmed. A read-only 20-row probe on 2026-11-26 verified readability and the requested columns; the receipt explicitly does not verify coverage.",
+      "coverage": "Current local vintage. Read-only SAS metadata and aggregate checks confirmed the required variables and rows in every fiscal year 1995–2004. The canonical INDL/STD/C/D slice has unique GVKEY×FYEAR and GVKEY×DATADATE×FYEAR keys and no missing GVKEY or DATADATE. In that slice, 2,860 U.S.-incorporated firms have ten rows with TXPD, TXT, and PI observed before the source’s entity-form and positive-earnings screens; 2,496 also have SPI observed in all ten years and 364 have at least one missing SPI. The full merged file has 11,806 cross-format duplicate keys where INDL and FS records coexist, so the primary construction should retain one row per firm-year (INDL when both formats exist). This verifies available current-vintage fields and period coverage, not identical 2008-vintage population or values.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -62,56 +66,54 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "output/feasibility_reproduction/records/W2029394751.json#catalog_comp_funda (assessment evidence dated 2026-10-28; catalog labels support discovery, not coverage)",
-        "local-comp-funda-probe.receipt.json sha256=f44f382a5fc2eacecd0498ea32d12d00bb409372832baa0fa1504e6a8d9521d8"
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA (catalog artifact sha256=4fbed8b9668ba690dbce68bcbae08bbe4f3780cf4051a1d3f9fc11c43d336a27)",
+        "output/feasibility_reproduction/reviews/W2029394751.json",
+        "funda_aggregate.lst sha256=ff8cb0681b352b15048d7643cf1192e0ea9b45b04c3dd420c21d0ddadc06560b",
+        "funda_format_keys.lst sha256=ea38c63403d9eb053264e922d39e7a89e9724738c8b8e55b9a65fada13dc3e99",
+        "funda_sample_screen.lst sha256=ac3715da340072e54a1e0928fa8ab5828701801d46084ba26cb456420635dc9f"
       ]
     }
   ],
   "issues": [
     {
-      "code": "evidence_gap",
-      "description": "COMP.FUNDA is readable locally and contains all requested columns, but the catalog and bounded probe do not establish full 1995–2004 coverage for U.S.-incorporated firms or the paper’s ten-year nonmissing population. No coordinator coverage confirmation is supplied. This is an evidence gap, not a demonstrated access denial.",
+      "code": "design_note",
+      "requirement_ids": [
+        "cash_etr_annual_inputs",
+        "cash_etr_sample_screen",
+        "cash_etr_random_draw"
+      ],
+      "evidence": [
+        "output/feasibility_reproduction/reviews/W2029394751.json",
+        "papers/parsed/W2029394751.json#page=7",
+        "papers/parsed/W2029394751.json#page=8",
+        "papers/parsed/W2029394751.json#page=10",
+        "funda_aggregate.lst sha256=ff8cb0681b352b15048d7643cf1192e0ea9b45b04c3dd420c21d0ddadc06560b",
+        "funda_format_keys.lst sha256=ea38c63403d9eb053264e922d39e7a89e9724738c8b8e55b9a65fada13dc3e99",
+        "funda_sample_screen.lst sha256=ac3715da340072e54a1e0928fa8ab5828701801d46084ba26cb456420635dc9f"
+      ],
+      "description": "Use the current local annual panel and make the unresolved definitions visible in the reproduction. The source sample paragraph says positive summed pretax income, while Table 1 and subsequent discussion describe a positive ETR denominator; compare sum(PI)>0 with sum(PI−SPI)>0 without choosing based on numerical agreement. SPI is missing for some otherwise core-complete firms and the paper gives no imputation rule; state the selected construction and check a complete-SPI alternative without silently filling unavailable values. Use FIC=USA as a current-vintage proxy for FINC=0 and state the vintage limitation. Apply the footnote’s six-character CUSIP rule to the first six characters of current CUSIP. For Table 2, the source randomly selects a one-year observation and then excludes selected negative denominators; draw across the observed 1995–2004 year set first, with a logged stable GVKEY/FYEAR/DATADATE order and fixed seed. Treat zero denominators as undefined and report this convention. A diagnostic can condition the random draw on positive denominators; report results across a fixed seed list."
+    },
+    {
+      "code": "design_note",
       "requirement_ids": [
         "cash_etr_annual_inputs",
         "cash_etr_sample_screen"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W2029394751.json#cash_etr_annual_inputs",
-        "output/feasibility_reproduction/records/W2029394751.json#catalog_comp_funda (assessment evidence dated 2026-10-28; catalog labels support discovery, not coverage)",
-        "local-comp-funda-probe.receipt.json sha256=f44f382a5fc2eacecd0498ea32d12d00bb409372832baa0fa1504e6a8d9521d8"
-      ]
-    },
-    {
-      "code": "evidence_gap",
-      "description": "The paper leaves the positive-ten-year screen unclear between summed PI and the PI−SPI ETR denominator; it also leaves the conversion of FINC=0 to current FIC values and the six-character CUSIP rule unresolved for this current vintage.",
-      "requirement_ids": [
-        "cash_etr_sample_screen"
+        "funda_aggregate.lst sha256=ff8cb0681b352b15048d7643cf1192e0ea9b45b04c3dd420c21d0ddadc06560b",
+        "funda_format_keys.lst sha256=ea38c63403d9eb053264e922d39e7a89e9724738c8b8e55b9a65fada13dc3e99",
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA"
       ],
-      "evidence": [
-        "papers/parsed/W2029394751.json#page=7",
-        "papers/parsed/W2029394751.json#page=8",
-        "output/feasibility_reproduction/records/W2029394751.json#cash_etr_sample_screen"
-      ]
+      "description": "The merged COMP.FUNDA contains overlapping INDL and FS rows. The aggregate check found 11,806 cross-format duplicate firm-year keys; INDL/STD/C/D has no missing company or date identifiers and no duplicate firm-year keys. Use the INDL record for cross-format overlaps. The source does not identify format flags, so note that this is the explicit current-vintage record-selection rule and preserve FS-only rows as an alternate coverage check if they can add usable firms."
     },
     {
-      "code": "evidence_gap",
-      "description": "Table 2 does not specify the random draw unit or procedure, random seed, or selected fiscal year for CASH ETR1; the reported n=1,891 cannot identify the selected predictor rows.",
-      "requirement_ids": [
-        "cash_etr_random_draw"
-      ],
-      "evidence": [
-        "papers/parsed/W2029394751.json#page=10",
-        "output/feasibility_reproduction/records/W2029394751.json#cash_etr_random_draw"
-      ]
-    },
-    {
-      "code": "evidence_gap",
-      "description": "Table 2 reports an intercept, slope, adjusted R-squared and two-tailed significance markers but does not identify the estimator or standard-error procedure, leaving the baseline implementation underspecified.",
+      "code": "design_note",
       "requirement_ids": [],
       "evidence": [
         "papers/parsed/W2029394751.json#page=10",
         "output/feasibility_reproduction/records/W2029394751.json#paper_intercept"
-      ]
+      ],
+      "description": "Table 2 reports an intercept, slope, adjusted R-squared, and two-tailed significance markers but does not identify the estimator or standard-error procedure. The reproduction should make the best-effort inference choice explicit and retain the source limitation in the build notes and result comparison."
     }
   ],
   "requirements": [
@@ -128,17 +130,17 @@
         "DATADATE",
         "FYEAR"
       ],
-      "coverage": "Annual U.S.-incorporated Compustat firm-years from 1995 through 2004. CASH ETR10 uses the ten-year sums of TXPD and PI minus SPI; CASH ETR1 uses one selected year in that period. The current local table has the mapped fields, but no coordinator confirmation establishes complete historical coverage for the study population and ten-year screen. The bounded probe verified readability and field presence only.",
-      "status": "unresolved",
+      "coverage": "The current COMP.FUNDA includes the required fiscal years 1995–2004 and the fields labeled Income Taxes Paid (TXPD), Pretax Income (PI), and Special Items (SPI). The requested denominator is PI−SPI, and both horizon calculations use fiscal years in the same window. The current selected standard annual slice has unique firm-year keys. SPI is missing for some otherwise core-complete ten-year U.S. firms (364 of 2,860 before later screens); the paper does not state how missing SPI is handled, so preserve this as an explicit construction choice.",
+      "status": "verified",
       "input_ids": [
         "comp_funda_current"
       ],
       "evidence": [
-        "papers/parsed/W2029394751.json#page=7 (sample requires ten consecutive observations during 1995–2004)",
-        "papers/parsed/W2029394751.json#page=8 (CASH ETR formula uses cash taxes paid divided by pretax income less special items)",
-        "output/feasibility_reproduction/records/W2029394751.json#cash_etr_annual_inputs",
-        "output/feasibility_reproduction/records/W2029394751.json#catalog_comp_funda (assessment evidence dated 2026-10-28; catalog labels support discovery, not coverage)",
-        "local-comp-funda-probe.receipt.json sha256=f44f382a5fc2eacecd0498ea32d12d00bb409372832baa0fa1504e6a8d9521d8"
+        "papers/parsed/W2029394751.json#page=7",
+        "papers/parsed/W2029394751.json#page=8",
+        "output/feasibility_reproduction/reviews/W2029394751.json",
+        "funda_aggregate.lst sha256=ff8cb0681b352b15048d7643cf1192e0ea9b45b04c3dd420c21d0ddadc06560b",
+        "funda_format_keys.lst sha256=ea38c63403d9eb053264e922d39e7a89e9724738c8b8e55b9a65fada13dc3e99"
       ]
     },
     {
@@ -159,17 +161,18 @@
         "DATADATE",
         "FYEAR"
       ],
-      "coverage": "The source requires U.S. incorporation (FINC=0), ten consecutive nonmissing TXPD, TXT and PI observations in 1995–2004, and footnote 15 exclusions based on SIC, entity names and six-character CUSIP endings. The current fields include FIC, SICH, CONM and CUSIP, but the FINC-to-FIC and CUSIP-format mappings are unverified. The positive-ten-year screen is ambiguous: sample text says summed PI while Table 1 describes a positive ETR denominator (PI−SPI). Coverage of the complete source population is not confirmed.",
-      "status": "unresolved",
+      "coverage": "The local table contains all requested current-vintage screen fields for the 1995–2004 period. FIC is labeled current ISO country code of incorporation and FIC=USA is the available current-vintage proxy for the paper’s FINC=0 screen; it is not a historical FINC field. SICH, CONM, and CUSIP support the stated noncorporate exclusions; the current CUSIP is generally nine characters, so the six-character CUSIP rule must be applied to its issuer prefix. The paper’s positive ten-year screen is not fully consistent across the sample text and denominator table; retain both sum(PI)>0 and sum(PI−SPI)>0 definitions for comparison.",
+      "status": "verified",
       "input_ids": [
         "comp_funda_current"
       ],
       "evidence": [
-        "papers/parsed/W2029394751.json#page=7 (sample and footnote 15 screens)",
-        "papers/parsed/W2029394751.json#page=8 (positive-denominator count)",
-        "output/feasibility_reproduction/records/W2029394751.json#cash_etr_sample_screen",
-        "output/feasibility_reproduction/records/W2029394751.json#catalog_comp_funda (assessment evidence dated 2026-10-28; catalog labels support discovery, not coverage)",
-        "local-comp-funda-probe.receipt.json sha256=f44f382a5fc2eacecd0498ea32d12d00bb409372832baa0fa1504e6a8d9521d8"
+        "papers/parsed/W2029394751.json#page=7",
+        "papers/parsed/W2029394751.json#page=8",
+        "output/feasibility_reproduction/reviews/W2029394751.json",
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA",
+        "funda_aggregate.lst sha256=ff8cb0681b352b15048d7643cf1192e0ea9b45b04c3dd420c21d0ddadc06560b",
+        "funda_format_keys.lst sha256=ea38c63403d9eb053264e922d39e7a89e9724738c8b8e55b9a65fada13dc3e99"
       ]
     },
     {
@@ -185,14 +188,15 @@
         "DATADATE",
         "FYEAR"
       ],
-      "coverage": "Selected one-year firm observations must come from 1995–2004 and Table 2 excludes selected observations with negative denominators. The paper does not identify the draw unit or procedure, selected fiscal year, or seed, so the exact predictor observation set cannot be reconstructed from the available annual inputs.",
-      "status": "unresolved",
+      "coverage": "The local annual inputs provide the 1995–2004 firm-year pool. The historical draw, selected fiscal year, procedure, and seed are not supplied by the paper; a reproducible seeded draw is a design step, not an additional observed data requirement. Primary: draw from the observed years first, then exclude selected negative denominators (and treat a zero denominator as undefined); keep a draw conditional on positive denominators as a labeled diagnostic. The current Ready review directs logging the sort key and seed and reporting a fixed-seed-list distribution.",
+      "status": "verified",
       "input_ids": [
         "comp_funda_current"
       ],
       "evidence": [
-        "papers/parsed/W2029394751.json#page=10 (Table 2 says “Randomly chosen CASH ETR1s” and reports n=1,891)",
-        "output/feasibility_reproduction/records/W2029394751.json#cash_etr_random_draw"
+        "papers/parsed/W2029394751.json#page=10",
+        "output/feasibility_reproduction/reviews/W2029394751.json",
+        "funda_format_keys.lst sha256=ea38c63403d9eb053264e922d39e7a89e9724738c8b8e55b9a65fada13dc3e99"
       ]
     }
   ],
@@ -208,24 +212,20 @@
     }
   ],
   "download_budget": {
-    "limit_bytes": 100000000000,
-    "limit_seconds": 43200,
-    "estimated_bytes": null,
-    "estimated_seconds": null,
+    "limit_bytes": 500000000000,
+    "limit_seconds": 0,
+    "estimated_bytes": 0,
+    "estimated_seconds": 0,
     "actual_bytes": 0,
     "actual_seconds": 0,
-    "basis": "Cumulative HTTP response-body bytes and transfer time, including pacing, pilots and retries. Interrupted reads retain conservative in-flight reservations. Projected time accounts for remaining request count, provider pacing and transfer rate. No source plan with credible bounds has been assessed.",
+    "basis": "Cumulative HTTP response-body bytes and transfer time, including pacing, pilots and retries. Interrupted reads retain conservative in-flight reservations. Projected time accounts for remaining request count, provider pacing and transfer rate. All mandatory inputs are already available locally; no further transfer is planned.",
     "approval": null
   },
   "review": {
     "status": "accepted",
-    "reviewer": "01a216f7-13a6-77b1-b45e-cfef5d5ace8b",
+    "reviewer": "coordinator",
     "notes": [
-      "The draft covers the sole baseline fit and result set in the model and feasibility records: Table 2, all observations, with the three assigned requirements. The paper reports n=1,891 for this row.",
-      "The local probe supports readability and column availability only. It read 20 rows, reports coverage_verified=false, and provides no period or population coverage evidence; the draft accurately leaves coverage unresolved.",
-      "The paper supports the stated gaps: pages 7–8 leave the positive ten-year screen ambiguous between summed PI and the PI−SPI denominator, while the current FIC and CUSIP mappings remain unverified; page 10 does not identify the random draw procedure, seed, or selected year. These are evidence gaps, not demonstrated access barriers, so unresolved with an undetermined recommendation is appropriate.",
-      "The assigned cohort is cited and package_id is null. The work directory contains a local probe receipt but no deposit or network acquisition receipt; the budget records zero transfers. No operational failure is given a verdict recommendation.",
-      "The draft uses a prefix-relative local data locator and contains no raw observations, credentials, or absolute data path. No revision.json was present for additional-evidence review."
+      "Checked Table 2, footnote 15 and the SAS source diagnostics. The industrial-format panel has unique company-years and observations across all ten fiscal years, with 2,860 US firms before entity and positive-earnings screens. Cash taxes, taxes and pretax income are observed for these ten-year panels. Retain the special-item and random-draw alternatives as diagnostics. The observed coverage does not establish the historical sample or estimates."
     ]
   }
 }

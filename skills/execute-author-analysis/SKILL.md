@@ -21,7 +21,17 @@ inputs remain unchanged.
 
 For a newly assessed package, run `python3 scripts/author_analysis_runs.py init-paper --item WORK_ITEM.json --assessment ASSESSMENT.json --baseline-targets TARGETS.json`. Use the returned campaign directory with `prepare --phase full --case 1 --package-id PACKAGE_ID --campaign CAMPAIGN`. For a published recipe, use `scripts/materialize_execution_inputs.py` and `scripts/prepare_author_replay.py` from the project root.
 
+For Stata replay, record required community commands and their versions. The replay helper searches the execution library first. For additional approved libraries, pass `--stata-ado output/reproductions/resources/ado` or repeat `--stata-ado` with a dedicated local ado, plus or personal directory. These read-only mounts belong to the operator's runtime settings. Keep private library paths out of recipes.
+
 For a Ready route with author code, declare the required baseline outputs in `TARGETS.json` as a mapping from target ID to the expected numerical result. Reserve one full attempt. Correct an unlaunched preflight within it. After the first native launch, submit the evidence for independent review.
+
+If the assignment includes `source_feasibility_review`, read its frozen copy. Use the reviewed baseline branch, fields and coverage checks. The original assessment may also describe simulations or supplementary analyses outside those targets.
+
+When an accepted preparation resolves a data requirement, the controller pins `source_preparation` alongside the earlier review and checks the package and assigned baseline scope. At assignment the verified acquisitions pass from scratch to the same ignored input directory used by reconstruction. Match the report's input IDs to `prepared_input_files` in the work item. Include only the files actually used, each as an individual read-only mount and a hashed plan input. Record each original in the report. Never mount the directory or contact the provider from author code.
+
+## Reassess feasibility
+
+Apply the [post-attempt rules](../check-replication-feasibility/references/assessment_rules.md#post-attempt-decisions) after best effort or a definitive finding. Record the affected targets and evidence in the report's gaps and a separate private `verdict.json` when recommending **Preparation required** or **Blocked**. A conclusive prerequisite failure can be reported before launch. Keep the one-attempt rule. Author-code failure alone sends uncovered targets to reconstruction. Downgrade only if the obstacle also prevents reconstruction. Refer missing software or machine setup to the coordinator.
 
 ## Prepare the assigned branch
 
@@ -107,6 +117,10 @@ For `bwrap`, explicitly include each frozen policy `stata_ado_paths` directory i
 readonly mounts, even for base Stata code; declaring a library in the policy does
 not mount it. Declare required R library mounts and environment paths likewise.
 Host plans have no read-only mounts; input integrity is checked by hashes.
+
+For an isolated full pipeline, mount each needed `local_input_files` dataset individually and bind it by SHA-256 in `inputs`. Include it as an original data input in the report. Do not mount a containing library. Before SAS runs, check for a same-directory, same-stem `.sas7bndx` companion to each selected `.sas7bdat`. Each existing index needs explicit policy approval, a separate read-only mount, checksum, report entry and replay recipe entry. Resolve absent authorizations before launch.
+
+When the policy allows SAS, use a reviewed `.sas` script, language `sas`, no arguments and explicit result files. Remove Windows-only XWAIT and XSYNC options, including their NO forms, from the Unix working copy and document the change. The runner captures `STAGE_ID__author_sas.log` and `STAGE_ID__author_sas.lst` in the working directory. A procedure listing can serve as a result file if it contains the required numerical results.
 
 Derive exact expected filenames from the installed exporter's documented
 behavior and version. A requested Excel export can produce XML rather than an
@@ -204,7 +218,13 @@ the controller preserves prior versions.
 
 ## Retain minimal local inputs
 
-Publish the accepted report, review, approved analysis code, available aggregate results and a `local_inputs.json` recipe under `output/executions/packages/PACKAGE_ID/`. For every consumed data or reference file, record its work-relative destination, role, byte count, SHA-256 and exact member chain in the authorized author ZIP. Record the ZIP’s repository-relative location, byte count and SHA-256. Keep each code template in `code/`; bind its path and hash. Use `@@ACCTREPL_WORK@@` and `@@ACCTREPL_RESOURCES@@` where code needs absolute runtime paths.
+For a version `2.0` recipe always include `empty_directories` (an array of required empty directories under `work/`, or `[]`) and `environment` (an object, or `{}` when the native plan had no environment entries). Match the plan’s keys exactly. Only approved `R_LIBS` and `R_LIBS_USER` mappings to `output/executions/resources/R` are supported. Keep sandbox details in the notes and data-root placeholders in the templates. Check that the recipe can reconstruct the reviewed plan without launching another analysis.
+
+Publish the accepted report, review, approved analysis code, available aggregate results and a `local_inputs.json` recipe under `output/executions/packages/PACKAGE_ID/`. For every consumed data or reference file from the authorized author ZIP, record its work-relative destination, role, byte count, SHA-256 and exact member chain. Record the ZIP’s repository-relative location, byte count and SHA-256. Keep each code template in `code/` with its path and hash. Use `@@ACCTREPL_WORK@@` and `@@ACCTREPL_RESOURCES@@` where code needs absolute runtime paths.
+
+For an isolated full pipeline that uses licensed SAS data, list only the consumed files in the recipe's `local_input_files`. Each entry has `input_id`, `relative_path`, `bytes` and `sha256`. Resolve the relative path against the operator’s `ACCTREPL_SAS_ROOT` and use `@@ACCTREPL_SAS_ROOT@@` in code templates. Verify the hashes against the approved run. Keep the datasets at their original locations and the operator's private paths out of the publication.
+
+For mounted acquisitions, set `preparation` to the reviewed report's `paper_id` and `sha256`. List each file in `prepared_input_files` with `input_id` from the execution, `source_id` from the preparation, `bytes` and `sha256`. Use `@@ACCTREPL_PREPARED@@` for the base directory `output/reproductions/resources/prepared_inputs` in templates. Keep the original paper and source subdirectories in each path.
 
 For a Ready-route review, add `baseline_coverage` to the review note, keyed by the frozen target IDs. Give each a boolean `verified`, a specific `evidence` finding, and, for a verified numerical output, its successful `stage_id`. Read the resulting `handoff` in the accepted review. Assign only its uncovered baselines to the reproduction skill using the deposit route. A formatting gap can close once every required numerical result is verified. Scientific agreement is assessed separately.
 

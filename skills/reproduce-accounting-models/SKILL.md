@@ -7,6 +7,10 @@ description: Write and run original-period baseline accounting analyses using lo
 
 Read the assigned `work_item.json`. Use **Author deposit** when `route` is `author_deposit`. Otherwise follow **Prepare one paper** and the remaining independent reconstruction instructions. Work in the assigned private directory.
 
+## Reassess feasibility
+
+After best effort, or as soon as definitive evidence establishes an obstacle, use the [post-attempt rules](../check-replication-feasibility/references/assessment_rules.md#post-attempt-decisions). Recommend **Preparation required** for a specific, viable acquisition or preparation step, or **Blocked** if an indispensable input or usable overlap cannot be obtained. Record the evidence in the affected fits and in a separate private `verdict.json`. Keep every successful fit. Do not rerun an infeasible analysis solely to generate an error. A pending installation goes to the coordinator for a decision. Keep this decision separate from agreement with published estimates.
+
 For `prepared_reconstruction`, read the assignment's frozen `preparation.json`. Match its fit and requirement IDs to the baseline models, including supporting fits. Its reviewed inputs give the sources, file locators, fields, identifiers, dates, and permitted uses. Read the pinned parsed paper and consult the PDF for ambiguous tables. Use deposited code as a reference for keys or construction when assigned and write the reconstruction code yourself. Record the IDs of inputs actually used in each executable fit's `input_ids`. Include deposited identifiers used to construct the sample. Cite any code-only reference in the design notes.
 
 ## Author deposit
@@ -37,15 +41,27 @@ Cover every `expected_scopes` pair and its supporting/joint models. Preserve fro
 
 Read the compact specifications, sample record, feasibility assessment, and temporal audit. Verify formulas, samples, footnotes, table notes, and dependent construction windows against the original PDF/reading. Inspect PDF pages when extraction is clipped or contradictory. Source-supported corrections override incorrect extracted descriptions; record the correction without changing the inputs.
 
-Use the original sample period and current authorized data vintages. Check the fields, historical coverage, identifiers, and merge behavior. Read source libraries in read-only mode. For a prepared run, `work_item.prepared_file_variables` maps each approved file ID to a SAS environment variable containing the full local filename. Use `%sysget` to read that variable. The runner also supplies `ACCTREPL_PROJECT_ROOT` for repository-relative locators. Use the verified table and operator connection settings for database inputs. Keep research downloads in the preparation workflow. For a reconstruction without a preparation or deposit assignment, use the local catalog and published methods. Consult software documentation and data definitions when needed.
+Use the original sample period and current authorized data vintages. Check the fields, historical coverage, identifiers, and merge behavior. Read source libraries in read-only mode. For a prepared run, `work_item.prepared_file_variables` maps individually supplied file IDs to SAS environment variables containing full local filenames. Read them with `%sysget`. For large collections, `work_item.prepared_file_list` identifies a private UTF-8 tab-separated file supplied at `%sysget(ACCTREPL_INPUT_LIST)`. Read its header and fields `ordinal`, `input_id`, `filename`. It lists all assigned files, including any also supplied individually. Match by input ID and verify the count before opening the files. Keep this list and the actual paths private.
+
+The runner supplies `ACCTREPL_PROJECT_ROOT` for repository-relative locators. Use the verified table and operator connection settings for database inputs. Keep research downloads in the preparation workflow. For a reconstruction without a preparation or deposit assignment, use the local catalog and published methods. Consult software documentation and data definitions when needed.
 
 Before execution, write concise `design.md`: source-page references, selected field mappings, population/screen order, estimators, inference, and unresolved assumptions. Best-effort choices are authorized: choose a defensible specification when the source is silent, label it explicitly, and preserve the economic construct. Do not fill unavailable observed data with invented values. Never choose specifications, samples, or transformations to improve agreement with published estimates.
 
+For indexed local filings, use only named accessions derived from the reviewed index, date range and form selection. For each assigned filing source, the prepared SAS runner binds its private prefix (`ACCTREPL_SEC_RAW`, `ACCTREPL_SEC_PARSED` or `ACCTREPL_LM10X`) to the same directory as the verified files. Use `%sysget` with that prefix. Do not scan directories. Keep the exact accession list private. Report counts by year for the candidates, readable filings, usable sections and linked observations. A preparation probe covers only the checked files. Rebuild if the inventory or filing contents have changed.
+
+Check scales and currencies before combining amounts. Distinguish raw shares from thousands or millions of shares, and a security's trading currency from the firm's reporting currency. For changes, ratios with a lagged denominator and rolling measures, check every period used. Convert with verified dated rates when required or restrict incompatible comparisons and report the losses. In auxiliary regressions, check whether units matter for terms such as inverse assets.
+
+Align prices, dividends, book values and analyst forecasts on a common per-share basis. Check the direction of split factors against overlapping observations and apply each adjustment once. For a portfolio formed at the beginning of a month, use information available by that date. Give the first and last months of both the signal and return windows and check the gap between them.
+
 ## Build SAS, then Stata
 
-Write `build.sas` using ordinary DATA/PROC steps. Use standard SAS procedures for auxiliary regressions and derived measures. Preserve auxiliary populations and full lag/lead history before applying baseline filters. Use exact catalog-listed files through read-only LIBNAME statements; restrict fields and dates. Check duplicate keys, merge cardinality, missingness, and sample attrition in ordinary SAS output.
+Write `build.sas` using ordinary DATA/PROC steps. Use standard SAS procedures for auxiliary regressions and derived measures. Preserve auxiliary populations and full lag/lead history before applying baseline filters. Use exact catalog-listed files through read-only LIBNAME statements and restrict fields and dates.
 
-Produce the samples declared in `submission.json`, each as a SAS file under `data/` and one final `reg.dta` per real sample. Related specifications normally share a dataset with eligibility flags. A null extracted sample ID does not create a separate sample. The runner imports SAS files with native Stata; do not use CSV for the handoff. Do not merge source tables in Stata.
+Compare row counts with distinct observation keys before and after joins, including lag matches, and again in the estimation sample. Explain intended repeats. Resolve unintended duplicates using dated source evidence. Report missingness and losses at each screen in ordinary SAS output, then reconcile eligible rows with the estimator's actual N. For a generated regressor, check the first-stage N separately. If Stata estimates it, export all rows needed for that stage and use separate eligibility flags for downstream fits.
+
+If SAS reports remerging summary statistics, verify the intended unit of observation. For one row per group, aggregate just the keys and measures, check uniqueness, then join the summary back once. Use `noprint` for large intermediate summaries and print aggregate diagnostics separately.
+
+Produce the samples declared in `submission.json`, each as a SAS file under `data/` and one final `reg.dta` per real sample. Related specifications normally share a dataset with eligibility flags. A null extracted sample ID does not create a separate sample. The runner imports SAS files with native Stata. Do not use CSV for the handoff or merge source tables in Stata.
 
 Write `stata.ipynb`. Every code cell independently loads its analysis dataset, repeats its settings/macros, and normally produces one table/panel. Use `version 18`, `set more off`, direct estimators, `est store`, and `est clear`. Source-defined fixed effects, weights, clusters, covariance rules, and joint estimation must survive translation.
 
@@ -60,10 +76,17 @@ Use the coordinator helper from the git root:
     python3 scripts/reproduction_runs.py sync --attempt ATTEMPT
     python3 scripts/reproduction_runs.py validate --attempt ATTEMPT
     python3 scripts/reproduction_runs.py run --attempt ATTEMPT
+    python3 scripts/reproduction_runs.py validate --with-results --attempt ATTEMPT
 
-Read `--help` for individual stages/cells. The runner serializes heavy jobs, keeps ordinary logs, converts SAS datasets, and runs Stata cells in fresh sessions. It never estimates a model itself. Native SAS requires the tool's escalated execution permission on this machine; this was verified by the coordinator. Request that permission for the exact runner command if the sandbox blocks SAS, without changing system configuration.
+Freeze the sample declarations before running SAS. After any edits, repeat the final check before handoff. The check binds each runnable fit to the current code, inputs, log and exported tables. A stale result requires a corrected run or restoration of the verified declaration. It provides no evidence for changing the paper's feasibility verdict.
 
-Inspect logs and exported tables, not just the process exit code. Fix actual code/data defects within this assignment, preserving the first full execution and explaining subsequent changes. Do not silently omit failed fits. Missing packages are reported to the coordinator; do not install or upgrade them yourself. No observations or full source datasets belong in messages; use aggregates and error evidence.
+Read `--help` for individual stages/cells. The runner serializes heavy jobs, keeps ordinary logs, converts SAS datasets, and runs Stata cells in fresh sessions. It never estimates a model itself. Native SAS requires escalated execution permission on this machine. Request that permission for the exact runner command if the sandbox blocks SAS, without changing system configuration.
+
+Inspect the SAS log and any `sas_diagnostics` messages even after a successful handoff. Check that every baseline flag has the intended number of eligible rows. Resolve uninitialized variables and verify merge cardinality before interpreting a zero sample or recommending a downgrade. Explain any intentional repeated keys in the review.
+
+Inspect logs and exported tables alongside the process exit code. Fix actual code or data defects within this assignment, preserving the first full execution and explaining subsequent changes. Account for failed fits. Report missing packages to the coordinator and leave installation or upgrades to them.
+
+Reserve `tables/` for aggregate statistics and analysis results. Keep issuer matches, filing lists, row-level diagnostics and working data in the private `data/` directory. Report aggregate checks and error evidence in messages and reviews. Keep raw observations, local paths and credentials private.
 
 An early failure in a table cell does not establish failure of later models. Attempt those fits independently, splitting self-contained cells if necessary. Preserve failed commands and native logs. Numerical diagnostics that remove observations are not new primary sample screens; restore the intended sample unless a source-supported correction justifies a change.
 
@@ -75,6 +98,8 @@ Read the predecessor's source and outputs, then independently check them against
 
 Write `review.md` with checked source locations, findings, repairs, and unresolved issues. On acceptance, the controller installs the selected files under `output/reproductions/packages/` and keeps the frozen working attempt in `.local/`. Use checkout-relative pointers in the published package. Completion means reviewed runnable code and an explicit result or limitation for every assigned fit, not a numerical match. Do not spawn agents or allocate further assignments yourself; the coordinator enforces the current per-paper budget (six assignments, including pilots).
 
-In the review, compare the baseline tables' sample sizes and research-interest estimates/inference with the paper, using ordinary exported tables/logs. State the units, relevant rounding, and one-/two-sided differences. Check available descriptive statistics for the actual analysis sample. Record discrepancies without changing the specification to improve agreement.
+In the review, compare the baseline tables' sample sizes and research-interest estimates/inference with the paper, using ordinary exported tables/logs. State the units, relevant rounding, and one-/two-sided differences. When the table format rounds an estimate to zero, report the native estimate at sufficient precision in `review.md` and keep the template intact. Check available descriptive statistics for the actual analysis sample. Record discrepancies without changing the specification to improve agreement.
 
-A sample-size discrepancy is an observed result, not proof of a vintage effect. Check population, screens, joins, missing fields and lag/lead construction first. State an attributed cause only when the diagnostics support it; otherwise list plausible unresolved explanations.
+Trace sample discrepancies through population, screens, joins, missing fields and lag or lead requirements. Attribute a difference to data vintage only when there is evidence. Distinguish unavailable coverage from zero activity. Compare variants on the same eligible population when isolating an imputation or timing decision.
+
+Before requesting acceptance, reconcile each fit's assumptions, limitations and method in the submission with the final code, estimates and review. Keep individual record checks private. Describe their effect on aggregate results without disclosing the source observations.

@@ -219,7 +219,10 @@ class AuthorAnalysisControllerTests(unittest.TestCase):
     def test_promote_full_pipeline_preserves_reviewed_scope(self):
         self.check_promoted_package('full_pipeline')
 
-    def check_promoted_package(self, scope_id):
+    def test_review_does_not_lose_coverage_when_original_code_was_undetermined(self):
+        self.check_promoted_package('full_pipeline', readiness='undetermined')
+
+    def check_promoted_package(self, scope_id, readiness='preparation_required'):
         import io
         import zipfile
         sha = c.sha
@@ -236,7 +239,7 @@ class AuthorAnalysisControllerTests(unittest.TestCase):
         c.write(file,src);unit['source_work_item']['sha256']=sha(file)
         if scope_id == 'full_pipeline':
             unit['scope_id'] = unit['analysis_scope']['id'] = scope_id
-            unit['analysis_scope']['execution_readiness'] = 'preparation_required'
+            unit['analysis_scope']['execution_readiness'] = readiness
             unit['baseline_targets'] = {'table': 'Main table'}
             assessed = Path(unit['source_assessment']['path'])
             c.write(assessed, {'package_id': 'pkg-0', 'scopes': [unit['analysis_scope']]})
@@ -254,6 +257,11 @@ class AuthorAnalysisControllerTests(unittest.TestCase):
         c.write(attempt/'note.json',{'source_checked':True,'execution_checked':True,'notes':['Test review.'],'publish_files':items,
             'baseline_coverage':{'table':{'verified':True,'stage_id':'table','evidence':'Reviewed fresh table.'}}})
         c.review(attempt,'/root/reviewer','note.json')
+        if scope_id == 'full_pipeline':
+            handoff = c.read(attempt/'output/review.json')['handoff']
+            self.assertIsNone(handoff['next_skill'])
+            self.assertEqual(handoff['uncovered_baselines'], [])
+            self.assertTrue(handoff['coverage']['table']['verified'])
         template=self.base/'recipe/code/main.R';template.parent.mkdir(parents=True)
         shutil.copyfile(attempt/'work/analysis.R',template)
         recipe=template.parent.parent/'local_inputs.json'
@@ -359,6 +367,62 @@ class AuthorAnalysisControllerTests(unittest.TestCase):
                        lambda d:d['stages'][0].update(depends_on=['table'])]:
             changed=copy.deepcopy(p);mutate(changed)
             with self.assertRaises(ValueError):self.approve(a,changed)
+
+    def test_sas_checks_indexes_before_launch_and_rejects_windows_options(self):
+        table=self.base/'table.sas7bdat';index=table.with_suffix('.sas7bndx')
+        table.write_text('synthetic data');index.write_text('synthetic index')
+        policy=c.read(self.policy)
+        policy.update(scope_id='full_pipeline',raw_data_pipeline=True,local_input_files=[str(index)])
+        policy['allowed_executables']['sas']=['fixture-sas']
+        c.write(self.policy,policy)
+        with self.assertRaisesRegex(ValueError,'matching authorized'):c._policy(self.policy)
+        policy['local_input_files'].append(str(table));c.write(self.policy,policy)
+        unit=self.units[0]
+        unit['scope_id']=unit['analysis_scope']['id']='full_pipeline'
+        unit['baseline_targets']={'table':'Main table'}
+        unit['analysis_scope']['execution_readiness']='preparation_required'
+        assessed=Path(unit['source_assessment']['path'])
+        c.write(assessed,{'package_id':'pkg-0','scopes':[unit['analysis_scope']]})
+        unit['source_assessment']['sha256']=c.sha(assessed)
+        c.write(self.manifest,{'units':self.units})
+        self.campaign=self.base/'index campaign'
+        c.initialize(self.manifest,self.campaign,fixture=True)
+        a,p=self.ready('pkg-0','full',1)
+        source=a/'work/prepare.sas'
+        source.write_text('options noXWait /* other */ noxsync;')
+        stage=p['stages'][0]
+        stage.update(language='sas',executable='fixture-sas',script='work/prepare.sas',script_sha256=c.sha(source))
+        p['sandbox']['read_only_paths'].append(str(table))
+        p['inputs'].append(dict(path=str(table),sha256=c.sha(table)))
+        with self.assertRaisesRegex(ValueError,'companion SAS index'):self.approve(a,p)
+        p['sandbox']['read_only_paths'].append(str(index))
+        with self.assertRaisesRegex(ValueError,'Mount and hash'):self.approve(a,p)
+        p['inputs'].append(dict(path=str(index),sha256=c.sha(index)))
+        with self.assertRaisesRegex(ValueError,'Windows-only'):self.approve(a,p)
+        self.assertFalse(c._has_launch(a))
+        source.write_text("/* options noxwait; */ *options xsync; options nonotes; title 'options noxsync;';")
+        stage['script_sha256']=c.sha(source)
+        self.approve(a,p)
+        index.write_text('updated')
+        with self.assertRaisesRegex(ValueError,'Frozen file changed'):c.execute(a)
+        self.assertFalse(c._has_launch(a))
+
+    def test_only_reviewed_sas_source_can_be_published_as_code(self):
+        attempt, _ = self.ready()
+        draft = {'inputs': [], 'patches': [], 'artifacts': []}
+        record = {'plan_reviews': []}
+        for suffix in ('.sas', '.sas7bdat', '.sas7bndx', '.dta'):
+            source = attempt/'work'/('stage' + suffix)
+            source.write_text('data work.example; x=1; run;')
+            entry = {'path': str(source), 'sha256': c.sha(source), 'kind': 'code'}
+            with self.assertRaisesRegex(ValueError, 'source-reviewed'):
+                c._publication_files(attempt, record, draft, [entry])
+            frozen = {'plan_reviews': [{'code': [entry]}]}
+            if suffix == '.sas':
+                self.assertEqual(c._publication_files(attempt, frozen, draft, [entry]), [entry])
+            else:
+                with self.assertRaisesRegex(ValueError, 'source-reviewed'):
+                    c._publication_files(attempt, frozen, draft, [entry])
 
     def test_changed_approved_code_refuses_launch(self):
         a,p=self.ready();self.approve(a);(a/'work/analysis.R').write_text('changed after approval')

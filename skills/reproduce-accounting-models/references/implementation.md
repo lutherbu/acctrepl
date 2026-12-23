@@ -79,7 +79,7 @@ For recursive systems, check structural identification separately from numerical
 
 Missing commands are reported as `required_commands` in the submission. The coordinator handles approved package installation. Do not redefine commands or implement custom estimators with `ereturn post`, matrix-to-data dumps, `statsby` dump files, or postfiles. Native nonlinear/GMM equation expressions and estimator-required initialization matrices are allowed.
 
-The existing user ado directory is not writable. The coordinator installs approved additional commands in `output/reproductions/resources/ado`. If using such commands, repeat `adopath ++ "../../ado"` in every relevant analysis cell (relative to the attempt root). Existing global commands remain available. `xtfmb` and `asreg` installation has been authorized; consult the coordinator's preflight log for availability.
+The coordinator installs approved project commands in `output/reproductions/resources/ado`. Each analysis cell starts a fresh Stata session. The data handoff checks commands in a separate session. For every cell that uses a project command such as `xtfmb` or `asreg`, compute the relative path from the actual attempt directory to the work item's `ado_path`. Put that path in a literal `adopath ++ "RELATIVE_PATH"` before the first use and verify it with `which`. The installer rebases that path for the published notebook. Commands already on Stata's normal search path, including an installed `estout` suite, need no additional directory. List all required community commands in `submission.json`.
 
 ## Output contract
 

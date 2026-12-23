@@ -351,6 +351,11 @@ async function start() {
     r.searchText = normalized([r.title, r.authors, r.doi, r.doi_url, r.paper_id, ...(r.jar_packages || []).map(p => p.package_id)].join(" "));
   }
   if (params.has("paper")) return paper(rows, params);
+  // These counts describe the full catalog, including reports of failed attempts.
+  for (const label of document.querySelectorAll("[data-workflow-count]")) {
+    const workflow = workflowById(label.dataset.workflowCount);
+    label.textContent = count(rows.filter(row => row[workflow.field]).length);
+  }
   catalog(rows);
   await chartsReady;
   // The browser can reach the fragment before the list gives the page its full height.

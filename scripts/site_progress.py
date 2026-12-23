@@ -56,7 +56,7 @@ def _reconstruction_ran(outcome):
     return ran > 0
 
 
-def _author_ran(report):
+def _author_ran(report, review=None):
     if report is None:
         return False
     outcome = report['outcome']
@@ -68,6 +68,16 @@ def _author_ran(report):
                   if stage['required'] and stage['status'] == 'succeeded' and stage['log_check'] == 'passed']
     if not report['run_receipt'] or not successful:
         raise ValueError(f"Missing successful execution stage for {report['package_id']}")
+    # For baseline-targeted attempts a successful export or a diagnostic
+    # table alone does not count as a completed analysis.
+    if review is not None and ('handoff' in review or 'baseline_coverage' in review):
+        coverage = review['handoff']['coverage'] if 'handoff' in review else review['baseline_coverage']
+        if not coverage or any(type(check.get('verified')) is not bool for check in coverage.values()):
+            raise ValueError(f"Invalid baseline coverage for {report['package_id']}")
+        verified = {check['stage_id'] for check in coverage.values() if check['verified']}
+        successful = [stage for stage in successful if stage['stage_id'] in verified]
+        if not successful:
+            return False
     if outcome == 'completed':
         return True
     # A partial run can finish data preparation before failing its first analysis.
@@ -171,19 +181,22 @@ def _cohort_results(root, overrides=None):
     by_id, rules = _overrides(overrides.get('cited', {}), cited_ids, statuses)
     feasibility = _publications(root, 'feasibility_reproduction')
     attempted, executed, from_scratch_ran = set(), set(), set()
-    executed_deposits = set()
+    reconstructed_packages = set()
     for paper_id, path in _publications(root, 'reproductions').items():
         run = json.loads(path.read_bytes())
         identity = papers[paper_id]
-        uses_deposit = run.get('route') == 'author_deposit' or (
-            run.get('route') == 'prepared_reconstruction' and run.get('used_deposited_observations') is True)
-        if uses_deposit and packages.get(run.get('package_id')) != identity:
+        # A JAR package may supply only documentation. Its assigned reconstruction
+        # can succeed using public or licensed inputs without deposited observations.
+        jar_route = run.get('route') == 'author_deposit' or (
+            run.get('route') == 'prepared_reconstruction' and
+            (run.get('package_id') is not None or run.get('used_deposited_observations') is True))
+        if jar_route and packages.get(run.get('package_id')) != identity:
             raise ValueError(f'Author deposit does not match the catalog paper for {paper_id}')
         attempted.add(identity)
         if _reconstruction_ran(run):
             executed.add(identity)
-            if uses_deposit:
-                executed_deposits.add(run['package_id'])
+            if jar_route:
+                reconstructed_packages.add(run['package_id'])
             else:
                 from_scratch_ran.add(paper_id)
     for paper_id in sorted(cited_ids):
@@ -218,12 +231,13 @@ def _cohort_results(root, overrides=None):
             category, _ = execution_verdict(individual or data_override or data, code)
         else:
             category = 'unassessed'
-        ran = _author_ran(report)
+        review = executions[package_id].with_name('review.json') if report else None
+        ran = _author_ran(report, json.loads(review.read_bytes()) if review and review.is_file() else None)
         if report and report['outcome'] != 'not_run':
             attempted.add(identity)
         if ran:
             executed.add(identity)
-        _count(jar, category, ran or package_id in executed_deposits,
+        _count(jar, category, ran or package_id in reconstructed_packages,
                individual is not None or data_override is not None)
         if category == 'preparation_required':
             selected_papers.append(dict(paper_id=package_papers[package_id], package_id=package_id,

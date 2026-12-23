@@ -12,12 +12,23 @@ from scripts import feasibility_review
 from scripts import prepared_reproduction as binding
 from scripts import preparation_paths as paths
 from scripts import preparation_record
+from scripts import publish_reproduction
 from scripts import reproduction_runs as runs
 from scripts.frozen_extractions import preserve_replaced_extraction
 
 
 class PreparedReproductionTests(unittest.TestCase):
     """Exercise the preparation and reproduction handoff on checked synthetic inputs."""
+
+    def test_portable_evidence_displays_pdf_controls_only_in_copied_passages(self):
+        evidence = [{'evidence': {'equation': [{'quote': '\x02 ln X = \x06Y\n'}]},
+                     'data_section_full_text': 'A\x00B\tC', 'id': 'bad\x02id'}]
+        portable = publish_reproduction.display_paper_text(evidence)
+        self.assertEqual(portable[0]['evidence']['equation'][0]['quote'], '[U+0002] ln X = [U+0006]Y\n')
+        self.assertEqual(portable[0]['data_section_full_text'], 'A[U+0000]B\tC')
+        self.assertEqual(portable[0]['id'], 'bad\x02id')
+        self.assertEqual(evidence[0]['data_section_full_text'], 'A\x00B\tC')
+        self.assertEqual(publish_reproduction.display_paper_text(portable), portable)
 
     def setUp(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory())
@@ -91,6 +102,54 @@ class PreparedReproductionTests(unittest.TestCase):
         runs.prepare(self.pid)
         return Path(runs.assign(self.pid, 'build')['path'])
 
+    def test_completed_preparation_reopens_reviewed_author_branch(self):
+        assessment, note = feasibility_review.locations(self.pid, 'jar-123')
+        item = runs.read(self.root/assessment)
+        scope = dict(id='full_pipeline', requirement_ids=['R1'],
+                     execution_readiness='preparation_required')
+        item['scopes'] = [scope]
+        runs.write(self.root/assessment, item)
+        self.report['provenance']['feasibility']['sha256'] = runs.sha(self.root/assessment)
+        runs.write(self.report_path, self.report)
+        draft = feasibility_review.template(self.root, self.pid, 'jar-123', 'preparation')
+        draft['checks'][0].update(status='public_acquisition_required', finding='Obtain the public series.')
+        draft['coverage_check'] = 'Check monthly coverage and date alignment.'
+        draft['definition_checks'] = [dict(choice='Price', options=['Report date', 'Fiscal close'])]
+        runs.write(self.root/note, feasibility_review.finalize(self.root, draft))
+        def route():
+            return feasibility_review.reviewed_package_route(self.root, 'jar-123', self.root/assessment, scope)
+        self.assertEqual(route()[:2], ('ready', 'prepare_and_execute'))
+        self.assertEqual(route()[3]['preparation']['sha256'], runs.sha(self.report_path))
+        self.assertEqual(runs.read(self.root/note)['classification'], 'preparation_required')
+        self.assertTrue(self.raw.is_file())
+        self.report['status'] = 'unresolved'
+        runs.write(self.report_path, self.report)
+        self.assertEqual(route()[:2], ('preparation_required', None))
+
+    def test_author_handoff_and_replay_pin_acquired_files(self):
+        from scripts import author_analysis_runs as author, materialize_execution_inputs as inputs
+        unit = dict(package_id='jar-123', source_preparation=dict(
+            path=str(self.report_path), sha256=runs.sha(self.report_path)))
+        with patch.object(author, 'ROOT', self.root):
+            with self.assertRaisesRegex(ValueError, 'isolated'):
+                author._prepared_files(unit, dict(raw_data_pipeline=True, sandbox_profiles=['host']))
+            self.assertTrue(self.raw.is_file())
+            mapped = author._prepared_files(unit, dict(raw_data_pipeline=True, sandbox_profiles=['bwrap']))
+        self.assertEqual(mapped, {str(self.final): runs.sha(self.final)})
+        self.assertFalse(self.raw.exists())
+        ref = dict(input_id='external', source_id='data', bytes=self.final.stat().st_size,
+                   sha256=runs.sha(self.final))
+        recipe = dict(package_id='jar-123', scope_id='full_pipeline', prepared_input_files=[ref],
+                      preparation=dict(paper_id=self.pid, sha256=runs.sha(self.report_path)))
+        self.assertEqual(inputs.local_sources(recipe, self.root), {str(self.final):ref})
+        with self.assertRaisesRegex(ValueError, 'another package'):
+            inputs.local_sources(dict(recipe, package_id='jar-456'), self.root)
+        with self.assertRaisesRegex(ValueError, 'verified preparation'):
+            inputs.local_sources(dict(recipe, prepared_input_files=[dict(ref, source_id='code')]), self.root)
+        self.final.write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'changed prepared input'):
+            inputs.local_sources(recipe, self.root)
+
     def add_availability_review(self):
         name, note = feasibility_review.locations(self.pid, 'jar-123')
         original = runs.read(self.root/name)
@@ -143,6 +202,44 @@ class PreparedReproductionTests(unittest.TestCase):
             self.report['requirements'][0]['input_ids'].append('extra')
         runs.write(self.report_path, self.report)
         return final, cached
+
+    def test_sas_libraries_follow_only_the_assigned_private_prefix(self):
+        key = 'ACCTREPL_SAS_ROOT'
+        licensed = self.scratch/'SAS data'
+        licensed.mkdir()
+        runs.write(paths.prefix_map(self.root), {key: str(licensed)})
+        self.report['inputs'].append({'id': 'license', 'kind': 'local_resource',
+                                      'locator': {'prefix': key, 'relative_path': 'source.sas7bdat'}})
+        with patch.dict(os.environ):
+            os.environ.pop(key, None)
+            self.assertIsNone(binding.sas_root(self.root, self.report))
+            self.report['requirements'][0]['input_ids'].append('license')
+            self.assertEqual(binding.sas_root(self.root, self.report), str(licensed))
+            os.environ[key] = str(licensed)
+            self.assertEqual(binding.sas_root(self.root, self.report), str(licensed))
+            os.environ[key] = str(self.scratch)
+            with self.assertRaisesRegex(ValueError, 'differs from'):
+                binding.sas_root(self.root, self.report)
+
+    def test_filing_prefix_requires_an_assigned_named_filing(self):
+        name = 'ACCTREPL_LM10X'
+        folder = self.scratch/'clean holdings'
+        folder.mkdir()
+        runs.write(paths.prefix_map(self.root), {name: str(folder), 'ACCTREPL_SEC_RAW': str(self.scratch)})
+        item = dict(id='filing', kind='local_resource',
+                    locator={'prefix': name, 'relative_path': 'named.txt'})
+        self.report['inputs'].append(item)
+        with patch.dict(os.environ):
+            os.environ.pop(name, None)
+            self.assertEqual(binding.filing_roots(self.root, self.report), {})
+            self.report['requirements'][0]['input_ids'].append('filing')
+            with self.assertRaisesRegex(ValueError, 'Missing assigned filing'):
+                binding.filing_roots(self.root, self.report)
+            (folder/'named.txt').write_text('Fictional reviewed text.')
+            self.assertEqual(binding.filing_roots(self.root, self.report), {name: str(folder)})
+            os.environ[name] = str(self.scratch)
+            with self.assertRaisesRegex(ValueError, 'differs from'):
+                binding.filing_roots(self.root, self.report)
 
     def test_read_only_checks_and_mandatory_only_handoff(self):
         extra_final, extra_cached = self.second_download(required=False)
@@ -235,6 +332,39 @@ class PreparedReproductionTests(unittest.TestCase):
         self.assertEqual(archive.read_bytes(), original)
         self.assertFalse((paths.transfers(self.root)/'acquisition'/self.pid/'usage.sqlite3').exists())
         self.assertEqual((attempt/'preparation.json').read_bytes(), before)
+
+    def test_large_handoff_binds_only_assigned_files_in_a_private_list(self):
+        # Repeated references exercise the same path and preserve original record ordinals.
+        for n in range(binding.MAX_FILE_ARGUMENTS + 1):
+            name = f'filing_{n}'
+            self.report['inputs'].append(dict(self.report['inputs'][0], id=name))
+            self.report['requirements'][0]['input_ids'].append(name)
+        self.report['inputs'].append(dict(self.report['inputs'][0], id='excluded'))
+        runs.write(self.report_path, self.report)
+        attempt = self.start()
+        work = runs.read(attempt / 'work_item.json')
+        self.assertEqual(work['prepared_file_variables'], {'keys':'ACCTREPL_INPUT_2', 'code':'ACCTREPL_INPUT_3'})
+        self.assertEqual(work['prepared_file_list']['count'], binding.MAX_FILE_ARGUMENTS + 4)
+        runtime = attempt / 'runtime' / 'private test'
+        runtime.mkdir(parents=True)
+        bound = binding.sas_file_arguments(self.root, self.report, runtime)
+        self.assertEqual(set(bound), {'ACCTREPL_INPUT_2', 'ACCTREPL_INPUT_3', 'ACCTREPL_INPUT_LIST'})
+        listing = Path(bound['ACCTREPL_INPUT_LIST'])
+        self.assertEqual(listing.parent, runtime)
+        self.assertEqual(listing.stat().st_mode & 0o777, 0o600)
+        lines = listing.read_text().splitlines()
+        self.assertEqual(lines[0], 'ordinal\tinput_id\tfilename')
+        self.assertEqual(lines[1], f'1\tdata\t{self.final}')
+        self.assertEqual(lines[-1], f'{len(lines)-1}\tfiling_{binding.MAX_FILE_ARGUMENTS}\t{self.final}')
+        self.assertEqual(len(lines) - 1, work['prepared_file_list']['count'])
+        self.assertNotIn('excluded', listing.read_text())
+
+    def test_small_handoff_preserves_individual_sas_variables(self):
+        attempt = self.start()
+        self.assertNotIn('prepared_file_list', runs.read(attempt / 'work_item.json'))
+        variables, _ = binding.file_resources(self.root, self.report)
+        self.assertEqual(binding.sas_file_arguments(self.root, self.report, attempt), variables)
+        self.assertFalse((attempt / 'prepared-files.tsv').exists())
 
     def test_conflicting_duplicate_aborts_before_progress_or_source_release(self):
         dest, cached = self.second_download(required=True)
@@ -341,6 +471,27 @@ class PreparedReproductionTests(unittest.TestCase):
         self.assertFalse(runs.validate(attempt)['valid'])
         binding.verify_snapshot(self.root, attempt, work)
 
+    def test_preparation_can_block_only_an_evidenced_mandatory_input(self):
+        req = self.report['requirements'][0]
+        barrier = dict(code='access_barrier', description='The required matching keys are restricted.',
+                       requirement_ids=['R1'], evidence=['Deposit inventory and data agreement, section 2.'])
+        self.report.update(status='blocked', recommended_verdict='blocked', issues=[barrier])
+        with self.assertRaisesRegex(ValueError, 'mandatory access barrier'):
+            preparation_record.validate_record(self.root, self.report)
+        req.update(status='blocked', input_ids=[])
+        for change in (dict(code='temporary_failure'), dict(requirement_ids=[])):
+            self.report['issues'] = [dict(barrier, **change)]
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'mandatory access barrier'):
+                preparation_record.validate_record(self.root, self.report)
+        self.report['issues'] = [barrier]
+        preparation_record.validate_record(self.root, self.report)
+        runs.write(self.report_path, self.report)
+        with self.assertRaisesRegex(ValueError, 'accepted prepared record'):
+            runs.prepare(self.pid)
+        self.assertFalse(self.campaign.exists())
+        self.assertTrue(self.raw.is_file())
+        self.assertFalse(self.final.exists())
+
     def test_blocked_or_wrong_paper_cannot_dispatch(self):
         self.report['review'] = {'status':'pending','reviewer':None,'notes':[]}
         runs.write(self.report_path, self.report)
@@ -429,6 +580,18 @@ class PreparedReproductionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'verified preparation input'):
             binding.validate_fit_inputs(fits, self.report)
 
+    def test_only_rebase_project_adopath_commands(self):
+        shared = self.root/'output/reproductions/resources/ado'
+        work = self.root/'.local/work/attempt'
+        dest = self.root/'output/reproductions/packages/W1/attempt_01'
+        old = os.path.relpath(shared, work)
+        cells = [f'* adopath ++ "{old}"\n', f'  adopath ++ "{old}"  // project\n',
+                 f'adopath + "{old}/custom"\n', 'adopath ++ "personal"\n']
+        clean = publish_reproduction._portable_adopath(cells, shared, work, dest)
+        self.assertEqual(clean[1], '  adopath ++ "../../../resources/ado"  // project\n')
+        self.assertEqual(clean[:1] + clean[2:], cells[:1] + cells[2:])
+        self.assertEqual(publish_reproduction._portable_adopath(clean, shared, work, dest), clean)
+
     def test_accepted_fit_keeps_native_evidence_private(self):
         build = self.start()
         runs.register(build, 'builder')
@@ -445,7 +608,10 @@ class PreparedReproductionTests(unittest.TestCase):
             path = attempt / (table + '.' + ext)
             path.parent.mkdir(exist_ok=True)
             path.write_text('estimate 0.2')
-        code = '\n'.join(['version 18', 'set more off', 'use "data/reg.dta", clear', 'regress y x',
+        shared = self.root/'output/reproductions/resources/ado'
+        native_path = os.path.relpath(shared, attempt)
+        code = '\n'.join(['version 18', 'set more off', f'adopath ++ "{native_path}"',
+                           'use "data/reg.dta", clear', 'regress y x',
                            *[f'esttab using {table}.{ext}, cells(b(star fmt(3)) p(par)) '
                              'starlevels(* 0.1 ** 0.05 *** 0.01) replace' for ext in runs.FORMATS]])
         runs.write(attempt/'stata.ipynb', runs.notebook([dict(id='baseline', cell_type='code',
@@ -468,11 +634,35 @@ class PreparedReproductionTests(unittest.TestCase):
                           signature=runs.digest([code, runs.outputs_fingerprint(attempt,[dta])]),
                           outputs=runs.outputs_fingerprint(attempt,[table+'.'+ext for ext in runs.FORMATS]))
         runs.write(attempt/'runtime/latest.json', dict(sas=sas_state,cells={'baseline':cell_state}))
+        campaign_hash = runs.sha(self.campaign)
+        self.assertTrue(runs.validate(attempt, with_results=True)['valid'])
+        sub['samples'][0]['description'] = 'Edited after the run'
+        runs.write(attempt/'submission.json', sub)
+        self.assertTrue(runs.validate(attempt)['valid'])
+        check = runs.validate(attempt, with_results=True)
+        self.assertFalse(check['valid'])
+        self.assertIn('sample declarations', check['errors'][0])
+        del sub['samples'][0]['description']
+        runs.write(attempt/'submission.json', sub)
+        changed = attempt / (table + '.' + runs.FORMATS[0])
+        changed.write_text('edited result')
+        check = runs.validate(attempt, with_results=True)
+        self.assertFalse(check['valid'])
+        self.assertIn(changed.name, check['errors'][0])
+        changed.write_text('estimate 0.2')
+        self.assertEqual(campaign_hash, runs.sha(self.campaign))
+        self.assertFalse((attempt/'outcome.json').exists())
         with patch('scripts.rebuild_indexes.rebuild'):
             result = runs.finish(attempt, accept=True)
         self.assertEqual(result['executed_scopes'], 1)
         package = self.root/'output/reproductions/packages'/self.pid/attempt.name
         state = runs.read(package/'runtime/latest.json')
+        public_code = runs.source(runs.read(package/'stata.ipynb')['cells'][0])
+        self.assertEqual(public_code, code.replace(native_path, '../../../resources/ado'))
+        self.assertEqual(runs.source(runs.read(attempt/'stata.ipynb')['cells'][0]), code)
+        proof = state['portable_cell_bindings']['baseline']
+        self.assertEqual(proof['native_signature'], cell_state['signature'])
+        self.assertEqual(proof['source_sha256'], publish_reproduction.pub.byte_hash(public_code.encode()))
         self.assertEqual(state['sas']['log'], 'urn:sha256:' + runs.sha(log))
         self.assertNotIn('stdout',state['cells']['baseline'])
         self.assertFalse((package/'runtime/native.log').exists())

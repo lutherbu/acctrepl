@@ -160,10 +160,20 @@ def read_plan(path):
                 fail('invalid', 'Invalid expected SHA-256')
             if 'reuse_from' in req:
                 previous = req['reuse_from']
-                if (phase != 'bulk' or 'sha256' not in req or not isinstance(previous, dict)
+                if (interval is not None or 'sha256' not in req or not isinstance(previous, dict)
                         or set(previous) != {'paper_id','source_id'}
                         or not isinstance(previous['source_id'], str) or not SOURCE.fullmatch(previous['source_id'])):
-                    fail('invalid', 'Local reuse requires a bulk checksum and an accepted paper and source ID')
+                    fail('invalid', 'Local reuse requires a complete file checksum and an accepted paper and source ID')
+                paper_id(previous['paper_id'])
+            if 'cached_bulk_from' in req:
+                previous = req['cached_bulk_from']
+                if (method != 'GET' or interval is not None or 'sha256' not in req or 'reuse_from' in req
+                        or not isinstance(previous, dict)
+                        or set(previous) != {'paper_id', 'source_id', 'plan_sha256'}
+                        or not isinstance(previous['source_id'], str) or not SOURCE.fullmatch(previous['source_id'])
+                        or not isinstance(previous['plan_sha256'], str)
+                        or not re.fullmatch('[0-9a-f]{64}', previous['plan_sha256'])):
+                    fail('invalid', 'Offline bulk cache requires a full GET, checksum and pinned paper, source and plan')
                 paper_id(previous['paper_id'])
         if not all(by_phase.values()):
             fail('invalid', 'Each source needs a pilot and a bulk request')
@@ -340,6 +350,30 @@ def accepted_copy(root, folder, req):
     return None
 
 
+def cached_bulk(folder, req):
+    """Recover a complete response from an interrupted batch. No source acceptance transfers."""
+    ref = req.get('cached_bulk_from')
+    if not ref:
+        return None
+    donor, source, plan = ref['paper_id'], ref['source_id'], ref['plan_sha256']
+    ledger = inside(folder.parent, donor, 'usage.sqlite3')
+    path = inside(folder.parent, donor, 'staging', plan, source, 'bulk', req['path'])
+    if not path.is_file() or not ledger.is_file():
+        return None
+    db = sqlite3.connect(ledger.as_uri() + '?mode=ro', uri=True)
+    try:
+        row = db.execute(
+            """SELECT hash,bytes FROM assets WHERE plan=? AND src=? AND phase='bulk' AND name=?
+               AND hash=? AND request_key=? AND bytes>0
+               AND EXISTS (SELECT 1 FROM events WHERE plan=? AND src=? AND phase='pilot' AND event='reviewed')""",
+            (plan, source, req['path'], req['sha256'], request_key(req), plan, source)).fetchone()
+    finally:
+        db.close()
+    if row and path.stat().st_size == row[1] and file_sha(path) == row[0]:
+        return (path, *row)
+    return None
+
+
 def estimate(root, plan, db, folder):
     key = digest(plan)
     used, elapsed = usage(db)
@@ -358,7 +392,7 @@ def estimate(root, plan, db, folder):
             request_id = request_key(r)
             if r['phase'] == 'bulk' and reusable(db, key, folder, src['id'], r):
                 continue
-            if accepted_copy(root, folder, r):
+            if accepted_copy(root, folder, r) or cached_bulk(folder, r):
                 continue
             if r['phase'] == 'bulk' and request_id in pilots:
                 # Count a full-file pilot once, but only rely on a documented bulk
@@ -698,15 +732,24 @@ def open_remote(src, req, check_pause=None):
             fail('http_error', f'HTTP {code}; review the source locator')
         except (URLError, OSError, http.client.HTTPException) as err:
             reason = getattr(err, 'reason', err)
-            if 'Tunnel connection failed: 407' in str(reason):
+            tunnel = re.match(r'^Tunnel connection failed: (\d{3})(?: |$)', str(reason))
+            if tunnel and tunnel[1] == '407':
                 fail('proxy_unavailable', 'The configured proxy requires authentication')
             if isinstance(reason, PermissionError):
                 fail('permission_required', 'Network permissions prevented the request')
             if isinstance(reason, ssl.SSLError):
                 fail('tls_error', 'The secure connection could not be verified')
-            fail(
-                'network_error', 'Check sandbox network permission and configured proxy connectivity'
-                if proxy else 'Check sandbox network permission and source connectivity')
+            # The exception text may contain private URLs or credentials. Keep
+            # only the failure category and never retry a partially read body.
+            kind = ('proxy tunnel HTTP ' + tunnel[1] if tunnel else
+                    type(reason).__name__ if isinstance(reason, BaseException) else 'connection error')
+            interrupted = (tunnel[1] in ('502', '504') if tunnel else
+                           isinstance(reason, (ConnectionResetError, http.client.RemoteDisconnected,
+                                               TimeoutError)))
+            if sec_https and req.get('phase') == 'bulk' and method == 'GET' and interrupted:
+                raise RetryableSecGatewayError('network_error', f'SEC connection interrupted ({kind})') from None
+            destination = 'configured proxy' if proxy else 'source'
+            fail('network_error', f'Check sandbox network permission and {destination} connectivity ({kind})')
     fail('http_error', 'Too many redirects')
 
 
@@ -727,7 +770,7 @@ def open_metered(db, key, src, req, check_pause):
             metered(db, key, 0, delay + 1, lambda: time.sleep(delay))
 
 
-def transfer(root, key, src, req, db, folder, *, serialized):
+def transfer(root, key, src, req, db, folder, *, serialized, offline=False):
     sid, phase, name = src['id'], req['phase'], req['path']
     existing = asset(db, key, folder, sid, phase, req)
     if existing and file_sha(existing[0]) == existing[1]:
@@ -747,12 +790,14 @@ def transfer(root, key, src, req, db, folder, *, serialized):
     dest = inside(folder, 'staging', key, sid, phase, name)
     dest.parent.mkdir(parents=True, exist_ok=True)
     reuse = reusable(db, key, folder, sid, req) if phase == 'bulk' else None
-    donor = accepted_copy(root, folder, req) if not reuse else None
+    donor = (accepted_copy(root, folder, req) or cached_bulk(folder, req)) if not reuse else None
     reuse = reuse or donor
     duration = 0
     range_total = None
     if reuse and file_sha(reuse[0]) == reuse[1]:
         path, h, size = reuse
+        if phase == 'pilot' and size > req['estimated_bytes']:
+            fail('estimate_exceeded', 'Local file exceeds the pilot size bound')
         if req.get('sha256') is not None and h != req['sha256']:
             fail('unusable', 'Reused full-file pilot differs from the expected bulk checksum')
         if donor:
@@ -764,13 +809,15 @@ def transfer(root, key, src, req, db, folder, *, serialized):
                     copied.flush()
                     os.fsync(copied.fileno())
                     if file_sha(temporary) != h:
-                        fail('unusable', 'Accepted local copy changed while being read')
+                        fail('unusable', 'Verified local copy changed while being read')
                     os.replace(temporary, dest)
                 finally:
                     temporary.unlink(missing_ok=True)
         else:
             if dest.exists(): dest.unlink()
             os.link(path, dest)
+    elif offline or 'cached_bulk_from' in req or (phase == 'pilot' and 'reuse_from' in req):
+        fail('unavailable_locally', 'Offline request has no matching verified local file')
     else:
         start = time.monotonic()
         b, t = limits(db, key)
@@ -1130,6 +1177,9 @@ def plan_command(args, root, plan, key, folder, db):
     if not sources: fail('invalid', 'Unknown source ID')
     if args.action == 'fetch':
         check_operator_pause(root, plan['paper_id'])
+        if not getattr(args, 'offline', False) and any(
+                'cached_bulk_from' in r for s in sources for r in s['requests']):
+            fail('invalid', 'Acquiring from a prior bulk cache requires fetch --offline')
         if args.phase == 'bulk':
             if not all(pilot_reviewed(plan, db, folder, s) for s in plan['sources']):
                 fail('incomplete',
@@ -1164,7 +1214,8 @@ def plan_command(args, root, plan, key, folder, db):
             for src, req in requests:
                 check_operator_pause(root, plan['paper_id'])
                 try:
-                    outputs.append(transfer(root, key, src, req, db, folder, serialized=serialized))
+                    outputs.append(transfer(root, key, src, req, db, folder, serialized=serialized,
+                                            offline=getattr(args, 'offline', False)))
                 except (http.client.HTTPException, OSError) as exc:
                     event(db, key, src['id'], args.phase, 'interrupted', type(exc).__name__)
                     fail(
@@ -1216,9 +1267,13 @@ local/deposit-only paper. Use null estimated_bytes for unknown bulk size; estima
 sizes for bulk need an evidence-backed size_basis on that request or source.
 Commands for transfers take --plan PLAN. Use identical full GET
 requests for small files to reuse pilot bytes. List the exact pages/partitions for
-bulk. A bulk request can supply sha256 and reuse_from with paper_id and source_id
+bulk. A complete request can supply sha256 and reuse_from with paper_id and source_id
 for an accepted file at the same relative path. Matching request identity and bytes
-are verified before local reuse. Public POST queries may add method POST and a JSON body. Set
+are verified before local reuse. A donor pilot is always local. Use fetch --offline
+to prevent network fallback for the entire selected phase. An interrupted batch's
+complete GET responses can supply sha256 and cached_bulk_from with paper_id,
+source_id and normalized plan_sha256. This requires --offline and a new pilot
+review and acceptance. Public POST queries may add method POST and a JSON body. Set
 http_content_encoding to "gzip" on a complete GET to request, meter and store the
 compressed response. The provider must return Content-Encoding gzip. Inspect
 the decompressed payload and verify its integrity before accepting the source.
@@ -1255,6 +1310,8 @@ HTTPS requests to sec.gov. Budget approvals require a prior explicit user decisi
         if name == 'fetch':
             p.add_argument('--phase', choices=('pilot', 'bulk'), required=True)
             p.add_argument('--source')
+            p.add_argument('--offline', action='store_true',
+                           help='Only use verified local receipts, bulk cache files or accepted donors. Never contact a provider.')
         elif name in ('pilot-ok', 'accept'):
             p.add_argument('--source', required=True)
             p.add_argument('--note', required=True)
