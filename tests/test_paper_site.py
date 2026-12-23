@@ -139,6 +139,23 @@ class ManualVerdictTests(unittest.TestCase):
         self.assertEqual(sum(jar['manual_verdicts'].values()), 1)
         self.assertEqual(before, {p: p.read_bytes() for p in before})
 
+    def test_prepared_jar_reconstruction_counts_for_package_without_deposited_rows(self):
+        pid = 'jar-222222222222'
+        attempt = self.root/'output/reproductions/packages'/pid/'attempt_02'
+        attempt.mkdir(parents=True)
+        data = dict(paper_id=pid, package_id=pid, route='prepared_reconstruction',
+                    attempt=2, status='executed', executed_scopes=1, total_scopes=1,
+                    used_deposited_observations=False)
+        raw = site_progress.encoded(data)
+        (attempt/'outcome.json').write_bytes(raw)
+        (attempt.parent/'accepted.json').write_text(json.dumps({
+            'attempt':2, 'path':attempt.relative_to(self.root).as_posix(),
+            'outcome_sha256':sha256(raw).hexdigest()}))
+        progress = cohort_progress(self.root)
+        self.assertEqual(progress['jar']['classes']['ready']['executed'], 1)
+        self.assertEqual(progress['project']['executed_papers'], 1)
+        self.assertEqual(sum(c['executed'] for c in progress['cited']['classes'].values()), 0)
+
     def test_project_counts_success_once_per_paper_across_routes(self):
         catalog = self.root/'docs/papers.jsonl'
         rows = read_jsonl(catalog)
@@ -197,6 +214,20 @@ class ManualVerdictTests(unittest.TestCase):
             with self.subTest(kind=kind, freshness=freshness, stage_id=stage_id):
                 report['artifacts'] = [{'id': 'out1', 'stage_id': stage_id, 'kind': kind, 'freshness': freshness}]
                 self.assertEqual(site_progress._author_ran(report), counts)
+
+    def test_only_verified_baseline_stages_count_when_coverage_is_reviewed(self):
+        report = {'package_id': 'jar-example', 'outcome': 'completed', 'run_receipt': {'path': 'receipt.json'},
+                  'stage_results': [{'stage_id': 'analysis', 'required': True, 'status': 'succeeded',
+                                     'log_check': 'passed'}]}
+        self.assertTrue(site_progress._author_ran(report))
+        for note, ran in [({'verified': False}, False),
+                          ({'verified': True, 'stage_id': 'preflight'}, False),
+                          ({'verified': True, 'stage_id': 'analysis'}, True)]:
+            for review in ({'handoff': {'coverage': {'target': note}}},
+                           {'baseline_coverage': {'target': note}}):
+                self.assertEqual(site_progress._author_ran(report, review), ran)
+        with self.assertRaisesRegex(ValueError, 'baseline coverage'):
+            site_progress._author_ran(report, {'handoff': {'coverage': {}}})
 
     def test_two_confirmations_before_writing(self):
         for responses in (['no'], [EOFError()], ['yes', 'no'], ['yes', EOFError()], ['yes', 'yes']):
@@ -327,6 +358,11 @@ class PaperBrowserTests(unittest.TestCase):
         self.assertEqual(summary.locator('strong').all_text_contents(),
                          [str(len(self.rows)), str(progress['project']['executed_papers'])])
         self.assertIn('Each paper counts once when at least one required analysis succeeds', summary.inner_text())
+        for workflow, field in [('reproductions', 'reproduction_path'), ('executions', 'execution_path'),
+                                ('preparations', 'preparation_path')]:
+            total = sum(bool(row.get(field)) for row in self.rows)
+            label = self.page.locator(f'#deliverables [data-workflow-count="{workflow}"]')
+            self.assertEqual(label.text_content(), f'{total:,}')
         overlap = sum('top_100_cited' in row['cohorts'] and bool(row['jar_packages']) for row in self.rows)
         self.assertIn(f"{progress['cited']['total']} top-cited papers + {progress['jar']['total']} JAR packages "
                       f"− {overlap} overlaps", summary.inner_text())
@@ -364,6 +400,13 @@ class PaperBrowserTests(unittest.TestCase):
         self.assertEqual(card.locator('.stat-heading').text_content(), '58 successful executions')
         self.page.locator('#cohort-charts figure').last.wait_for()
         self.assertEqual(self.requests.count(self.base+'site/progress.json'), 1)
+
+    def test_report_counts_are_independent_of_catalog_filters(self):
+        self.visit(workflow='executions')
+        executions = sum(bool(row.get('execution_path')) for row in self.rows)
+        self.page.get_by_role('heading', name=f'{executions} catalog records', exact=True).wait_for()
+        overall = sum(bool(row.get('reproduction_path')) for row in self.rows)
+        self.assertEqual(self.page.locator('[data-workflow-count="reproductions"]').inner_text(), f'{overall:,}')
 
     def test_project_headline_fallback_when_counts_cannot_load(self):
         self.page.route(self.base+'site/progress.json', lambda route: route.fulfill(status=503, body=''))

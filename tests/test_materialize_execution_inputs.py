@@ -6,6 +6,26 @@ import zipfile
 import pytest
 
 from scripts import materialize_execution_inputs as files
+from scripts import prepare_author_replay as replay
+
+
+def test_replay_stata_libraries_are_operator_selected(tmp_path, monkeypatch):
+    monkeypatch.setattr(replay, 'ROOT', tmp_path)
+    resources = tmp_path / 'output/executions/resources'
+    attempt = tmp_path / '.local/author_replays/test'
+    builtin = resources / 'stata/plus'
+    extra = tmp_path / 'output/reproductions/resources/ado'
+    private = attempt / 'personal'
+    for path in (builtin, extra, private):
+        path.mkdir(parents=True)
+    assert replay.stata_libraries(resources, attempt, ()) == [str(builtin)]
+    assert replay.stata_libraries(resources, attempt, [extra, builtin, extra]) == [
+        str(builtin), str(extra)]
+    for path in (tmp_path, private, resources.parent):
+        with pytest.raises(ValueError, match='dedicated'):
+            replay.stata_libraries(resources, attempt, [path])
+    with pytest.raises(ValueError, match='existing'):
+        replay.stata_libraries(resources, attempt, [tmp_path / 'missing'])
 
 
 def recipe(root):
@@ -37,6 +57,56 @@ def test_nested_archive_and_relocation(tmp_path):
     assert files.prepare(root,'jar-A',check=True)==2
     (root/'author.zip').unlink()
     assert files.prepare(root,'jar-A')==2
+
+
+def test_bind_local_sas_without_copying_into_work(tmp_path, monkeypatch):
+    pkg,spec=recipe(tmp_path)
+    folder=tmp_path/'licensed'
+    folder.mkdir()
+    src=folder/'annual.sas7bdat'
+    src.write_bytes(b'synthetic file, not a data library')
+    monkeypatch.setenv('ACCTREPL_SAS_ROOT',str(folder))
+    item={'input_id':'annual','relative_path':src.name,'bytes':src.stat().st_size,
+          'sha256':files.sha(src)}
+    spec['local_input_files']=[item]
+    code=pkg/'code/analysis.do'
+    code.write_bytes(b'import sas using "@@ACCTREPL_SAS_ROOT@@/annual.sas7bdat"\n')
+    spec['files'][1]['template_sha256']=files.sha(code)
+    (pkg/'local_inputs.json').write_text(json.dumps(spec))
+    assert files.prepare(tmp_path,'jar-A',verify_archive=True)==2
+    assert not list((pkg/'work').rglob('*.sas7bdat'))
+    assert str(src) in (pkg/'work/program.do').read_text()
+    assert files.local_sources(spec)=={str(src):item}
+    src.write_bytes(b'changed')
+    with pytest.raises(ValueError, match='changed SAS dataset'):
+        files.prepare(tmp_path,'jar-A',check=True)
+    item['relative_path']='../elsewhere.sas7bdat'
+    with pytest.raises(ValueError, match='relative path'):
+        files.local_sources(spec)
+    monkeypatch.delenv('ACCTREPL_SAS_ROOT')
+    with pytest.raises(ValueError, match='ACCTREPL_SAS_ROOT'):
+        files.local_sources(spec)
+
+
+def test_local_index_requires_exact_table_and_own_hash(tmp_path, monkeypatch):
+    monkeypatch.setenv('ACCTREPL_SAS_ROOT',str(tmp_path))
+    table=tmp_path/'firm.sas7bdat'
+    index=tmp_path/'firm.sas7bndx'
+    other=tmp_path/'another.sas7bdat'
+    for f in (table,index,other):
+        f.write_bytes(f.suffix.encode())
+    def binding(p):
+        return dict(input_id=p.name,relative_path=p.name,sha256=files.sha(p),bytes=p.stat().st_size)
+    recipe={'local_input_files':[binding(index),binding(other)]}
+    with pytest.raises(ValueError,match='matching authorized'):
+        files.local_sources(recipe)
+    with pytest.raises(ValueError,match='matching authorized'):
+        files.validate_sas_members([index,tmp_path/'other'/table.name])
+    recipe['local_input_files'][1]=binding(table)
+    assert set(files.local_sources(recipe))=={str(table),str(index)}
+    index.write_bytes(b'X'*index.stat().st_size)
+    with pytest.raises(ValueError,match='changed SAS dataset'):
+        files.local_sources(recipe)
 
 
 def test_bad_digest_or_unsafe_work_target_is_rejected(tmp_path):

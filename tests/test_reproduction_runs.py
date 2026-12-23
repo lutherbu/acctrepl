@@ -72,6 +72,11 @@ class ReproductionTests(unittest.TestCase):
         code = 'libname crspi "/source/index" access=readonly; data x; set crspi.msi; run;'
         self.assertTrue(r.sas_source_path_warnings(code, ['CRSP.MSI'], catalog))
         self.assertFalse(r.sas_source_path_warnings(code.replace('/source/index', '/source/stock'), ['CRSP.MSI'], catalog))
+        for dynamic in ('&dir', '%superq(input_dir)'):
+            warnings = r.sas_source_path_warnings(code.replace('/source/index', dynamic), ['CRSP.MSI'], catalog)
+            self.assertEqual(len(warnings), 1)
+            self.assertIn('native log', warnings[0])
+            self.assertNotIn('resolves to', warnings[0])
         self.assertFalse(r.sas_source_path_warnings(
             'libname crspi "/source/index" access=readonly; /* crspi.msi */ title "crspi.msi";',
             ['CRSP.MSI'], catalog))
@@ -83,6 +88,35 @@ class ReproductionTests(unittest.TestCase):
             '/* %put NOTE: ignored; text; */\n'
             '%put NOTE: common complete-case rows=&n, actual date=&d;\n'
             '%put NOTE: next diagnostic;'))
+
+    def test_sas_silent_sample_diagnostics(self):
+        warnings = r.sas_log_warnings(
+            "NOTE: Variable price_ok is uninitialized.\n"
+            "  NOTE: Variable price_ok is uninitialized.\n"
+            "NOTE: Variable target_2 is uninitialized.\n"
+            "NOTE: MERGE statement has more than one data set with repeats of BY values.\n")
+        self.assertEqual(warnings[0], "Uninitialized SAS variables: price_ok, target_2")
+        self.assertIn("Repeated BY keys", warnings[1])
+        self.assertEqual(len(warnings), 2)
+        self.assertEqual(r.sas_log_warnings(
+            "1 * NOTE: Variable price_ok is uninitialized.\n"
+            "NOTE: There were 100 observations read from the data set WORK.DATES.\n"), [])
+
+    def test_sas_remerge_is_advisory_once_per_log(self):
+        note = "NOTE: The query requires remerging summary statistics back with the original data.\n"
+        self.assertEqual(r.sas_log_warnings("89 * " + note), [])
+        wrapped = "   " + note.replace(" back", "\n      back")
+        warnings = r.sas_log_warnings(wrapped)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("distinct keys", warnings[0])
+        self.assertEqual(r.sas_log_warnings(note + wrapped), warnings)
+
+    def test_sas_ignored_missingness_checks(self):
+        diagnostic = "WARNING: Function MISSING requires at most 1 argument(s). The extra one(s) will be ignored.\n"
+        self.assertEqual(r.sas_log_warnings("486 * " + diagnostic), [])
+        findings = r.sas_log_warnings(diagnostic + "  " + diagnostic)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("NMISS or CMISS", findings[0])
 
     def test_cache_requires_all_outputs_and_exact_content(self):
         (self.p / "x").write_text("one")
@@ -145,6 +179,33 @@ class ReproductionTests(unittest.TestCase):
         r.sync(self.p)
         code = ''.join(r.source(c) for c in r.read(self.p / "sas.ipynb")["cells"] if c["cell_type"] == "code")
         self.assertEqual(code, sas)
+
+    def test_generated_sas_notes_must_follow_final_design(self):
+        (self.p / "skill_snapshot").mkdir()
+        template = self.p / "stata.template.ipynb"
+        template.write_text("{}")
+        r.write(self.p / "work_item.json", {
+            "paper_id": "W1", "attempt": 1, "expected_scopes": [],
+            "skill_sha256": r.tree_hash(self.p / "skill_snapshot"),
+            "template_sha256": r.sha(template), "source_hashes": {},
+        })
+        r.write(self.p / "submission.json", {
+            "paper_id": "W1", "attempt": 1, "fits": [], "samples": [],
+        })
+        design = self.p / "design.md"
+        design.write_text("First sample\n")
+        (self.p / "build.sas").write_text("data work.check; x=1; run;\n")
+        with patch.object(r, "CAMPAIGN", self.p / "absent_campaign.json"):
+            r.sync(self.p)
+            self.assertTrue(r.validate(self.p)["valid"])
+            design.write_text("Reviewed sample\n")
+            self.assertIn("notes differ from design.md", " ".join(r.validate(self.p)["errors"]))
+            r.sync(self.p)
+            self.assertTrue(r.validate(self.p)["valid"])
+            notebook = r.read(self.p / "sas.ipynb")
+            notebook["cells"] = notebook["cells"][1:]
+            r.write(self.p / "sas.ipynb", notebook)
+            self.assertFalse(r.validate(self.p)["valid"])
 
     def test_sample_keys_are_validated_before_native_execution(self):
         (self.p / "skill_snapshot").mkdir()

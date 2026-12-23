@@ -11,11 +11,42 @@ def _read(path):
     return json.loads(path.read_bytes())
 
 
+def display_paper_text(value):
+    """Expose PDF control glyphs in copied evidence without guessing the missing symbol."""
+    if isinstance(value, list):
+        return [display_paper_text(entry) for entry in value]
+    if isinstance(value, dict):
+        return {
+            key: (re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',
+                         lambda m: f'[U+{ord(m[0]):04X}]', entry)
+                  if key in ('quote', 'data_section_full_text') and isinstance(entry, str)
+                  else display_paper_text(entry))
+            for key, entry in value.items()
+        }
+    return value
+
+
 def _prior_attempt(path, pid):
     p = Path(path)
     if p.parent.name != pid or not re.fullmatch(r'attempt_\d+',p.name):
         raise ValueError('Unexpected historical attempt identity')
     return {'paper_id':pid, 'attempt':int(p.name.split('_')[-1])}
+
+
+def _portable_adopath(source, shared, attempt, destination):
+    """Rebase the project ado directory when the installed notebook changes depth."""
+    old = os.path.relpath(shared, attempt)
+    new = os.path.relpath(shared, destination)
+    if old == new:
+        return source
+    text = source if isinstance(source, str) else ''.join(source)
+    # Change only an adopath argument that resolves to the known project library.
+    command = re.compile(r'(?im)^([ \t]*adopath[ \t]+\+{1,2}[ \t]+)("?)'
+                         + re.escape(old) + r'\2(?=[ \t\r\n]|$)')
+    clean = command.sub(lambda m: m[1] + m[2] + new + m[2], text)
+    if clean == text:
+        return source
+    return clean if isinstance(source, str) else clean.splitlines(keepends=True)
 
 
 def install(project, attempt):
@@ -64,6 +95,8 @@ def install(project, attempt):
                     if cell.get('cell_type')=='code':
                         src = cell['source']
                         clean = codepaths.document(src)
+                        if source.name == 'stata.ipynb':
+                            clean = _portable_adopath(clean, shared, attempt, destination)
                         pub.verify_code(src,clean,name)
                         cell['source'] = clean
                         if prepared:
@@ -89,6 +122,9 @@ def install(project, attempt):
             if f.is_file() and '__pycache__' not in f.parts:
                 copy(f.relative_to(attempt).as_posix())
         item = paths.document(work)
+        for field in ('models', 'sample_extraction'):
+            if field in item:
+                item[field] = display_paper_text(item[field])
         for key in ('reading_json','pdf_path','feasibility_path','catalog_path','template_path','skill_path','ado_path'):
             if work.get(key):
                 absolute = (root/work[key]).resolve()

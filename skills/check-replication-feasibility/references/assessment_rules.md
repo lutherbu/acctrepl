@@ -1,5 +1,43 @@
 # Assessment fields and verification rules
 
+## Post-attempt decisions
+
+Reassess the required original-period baseline after a documented best effort or
+as soon as a definitive finding establishes the outcome. Check the assigned
+source, coverage, identifiers and economically equivalent alternatives. A
+conclusive access restriction can settle a case without a download or run.
+Preserve successful targets, original assessments and evidence of partial runs.
+
+- **Preparation required** applies when an essential missing input or unfinished
+  construction has a specific, viable public or authorized route. Identify the
+  next acquisition, mapping or cleaning step. Ordinary coding work within the
+  assignment should be completed there.
+- **Blocked** applies to a necessary private, unlicensed or irrecoverable input,
+  an indispensable intermediate without reconstruction details, or no usable
+  overlap after the relevant alternatives. A historical vintage justifies this
+  only when no available source preserves the construct.
+- Failed author code alone leaves the reconstruction route open. Check whether
+  that route can supply the uncovered targets. Differences in sample size or
+  estimates, alternative definitions, a shorter usable period, temporary
+  connectivity and local runtime failures alone do not justify a downgrade.
+  Flag missing installations and machine setup for the operator and move on.
+
+For execution or reconstruction, write a private `verdict.json` only for a
+recommended change. Include `paper_id`, `package_id` (null for the cited
+route), `recommended_verdict` (`preparation_required` or `blocked`), `basis`
+(`best_effort` or `definitive`), `finding` and `next_step` as text. Provide
+three nonempty lists of unique strings, `affected_targets` (baseline model IDs
+or `model_id__result_set_id` for individual fits), `alternatives_checked`
+and `evidence` (portable references). Explain which routes the finding rules out.
+When a restriction is definitive, state why the available substitutes fail.
+
+Validate with `python3 scripts/feasibility_review.py recommendation VERDICT.json --paper PAPER_ID`
+from the project root. Add `--package PACKAGE_ID` for a deposit. This read-only
+check verifies the assignment, baseline IDs and required fields. For preparation,
+record the decision in the existing report instead. The independent reviewer checks
+the scope, cited evidence and remaining routes. Only the coordinator changes
+the corresponding cohort's verdict and queue after review.
+
 ## Unit of assessment
 
 The work item freezes all baseline model/result-set pairs. A model without a

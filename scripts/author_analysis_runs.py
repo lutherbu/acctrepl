@@ -28,6 +28,7 @@ from jsonschema.validators import validator_for
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import project_layout as layout
+from scripts.materialize_execution_inputs import SAS_SUFFIXES, validate_sas_members
 
 # Resolve filesystem IO without editing paths inside hash-bound legacy records.
 Path = layout.path_class(ROOT)
@@ -46,8 +47,8 @@ DEFAULT_POLICY = {
     'allowed_executables':{'stata':[], 'r':[], 'matlab':[]}
 }
 TERMINAL = {'accepted'}
-CODE_SUFFIXES = {'.do','.ado','.r','.rmd','.m','.py','.sps','.txt','.md','.json'}
-PUBLISH_CODE_SUFFIXES = {'.do','.ado','.r','.rmd','.m','.py','.sps'}
+PUBLISH_CODE_SUFFIXES = {'.do','.ado','.r','.rmd','.m','.py','.sps','.sas'}
+CODE_SUFFIXES = PUBLISH_CODE_SUFFIXES | {'.txt','.md','.json'}
 PUBLISH_RESULT_SUFFIXES = {'.csv','.tsv','.txt','.rtf','.tex','.html','.htm','.pdf','.svg','.png','.jpg','.jpeg','.eps'}
 HOST_HOME = str(Path.home())
 HOST_VISIBILITY_NOTE = ('Host MATLAB execution has normal user filesystem and network access; '
@@ -220,6 +221,13 @@ def _policy(path=None):
     if not isinstance(value.get('allowed_library_roots'),list) or not isinstance(value.get('allowed_executables'),dict):
         raise ValueError('Policy must declare library roots and executable names')
     if not isinstance(value.get('stata_ado_paths',[]),list):raise ValueError('Stata ado paths must be explicitly listed')
+    inputs=value.get('local_input_files',[])
+    if not isinstance(inputs,list) or any(not isinstance(x,str) or not Path(x).is_absolute()
+            or Path(x).suffix.lower() not in SAS_SUFFIXES for x in inputs) or len(set(inputs))!=len(inputs):
+        raise ValueError('List distinct absolute paths to the authorized local SAS datasets')
+    validate_sas_members(inputs)
+    if inputs and (not value['raw_data_pipeline'] or value['sandbox_profiles']!=['bwrap']):
+        raise ValueError('Local SAS datasets require an isolated full pipeline')
     if value['sandbox_profiles']==['host']:
         if value.get('host_home')!=HOST_HOME:raise ValueError('Approved MATLAB host mode requires its normal user HOME')
         _host_authorization(value.get('host_execution_authorization'))
@@ -253,7 +261,7 @@ def _manifest(path,fixture):
         if not isinstance(entries,list) or not entries or any(not isinstance(x,str) or not x for x in entries):
             raise ValueError('Analysis scope needs source entrypoints')
         plain(unit['package_root'],directory=True)
-        for key in ('source_assessment','source_work_item','source_proposal'):
+        for key in ('source_assessment','source_work_item','source_proposal','source_feasibility_review','source_preparation'):
             if key not in unit:continue
             reference=unit[key];assert_file(reference['path'],reference['sha256'])
         assessment=read(unit['source_assessment']['path'])
@@ -279,10 +287,11 @@ def initialize_paper(item_path, assessment_path, targets_path=None):
     if not scope:
         raise ValueError('Assessment has no reviewed execution scope')
     targets = None
+    baseline_review = None
     if 'execution_readiness' in scope:
-        from scripts.feasibility_verdict import execution_verdict
-        _, route = execution_verdict(scope['data_status'], scope['execution_readiness'])
-        if route not in {'execute', 'prepare_and_execute'}:
+        from scripts.feasibility_review import reviewed_package_route
+        verdict,route,scope,baseline_review = reviewed_package_route(ROOT,pid,assessment_path,scope)
+        if verdict != 'ready' or route not in {'execute', 'prepare_and_execute'}:
             raise ValueError('The selected scope has no Ready author-code route')
         if not targets_path:
             raise ValueError('Provide --baseline-targets before the one author-code attempt')
@@ -296,6 +305,23 @@ def initialize_paper(item_path, assessment_path, targets_path=None):
     unit={'package_id':pid,'analysis_scope':scope,'package_root':item['package_root'],
           'source_assessment':{'path':str(assessment_path),'sha256':sha(assessment_path)},
           'source_work_item':{'path':str(item_path),'sha256':sha(item_path)}}
+    expected=assessment.get('provenance',{}).get('work_item_sha256')
+    if expected and unit['source_work_item']['sha256'] != expected:
+        raise ValueError('The package source work item differs from the assessed version')
+    if baseline_review:
+        unit['source_feasibility_review'] = dict(path=str(ROOT/baseline_review['path']),sha256=baseline_review['sha256'])
+        if 'preparation' in baseline_review:
+            binding=baseline_review['preparation']
+            unit['source_preparation']=dict(path=str(ROOT/binding['path']),sha256=binding['sha256'])
+    if item.get('sources'):
+        # The screened reader must be able to verify both the source and its
+        # parsed view against the work item from the original assessment.
+        unit['source_records']=[]
+        for source in item['sources']:
+            if source['kind'] not in ('code','document'):
+                continue
+            unit['source_records'].append({k:source[k] for k in (
+                'path','sha256','original_path','content_path','content_sha256','kind','lines')})
     if targets is not None:
         unit['baseline_targets'] = targets
     proposal=assessment_path.parent/'patch_proposal.md'
@@ -367,6 +393,32 @@ def _latest(state,*,full_only=True):
     return chosen
 
 
+def _prepared_files(unit, policy):
+    """Hand off assigned acquisitions only when the reviewed execution starts."""
+    if 'source_preparation' not in unit:
+        return {}
+    if not policy['raw_data_pipeline'] or policy['sandbox_profiles']!=['bwrap']:
+        raise ValueError('Prepared input files require an isolated full pipeline')
+    from scripts import prepared_reproduction as prep
+    from scripts.preparation_record import staged_paper_id, resolve_input
+    ref=unit['source_preparation']
+    path=assert_file(ref['path'],ref['sha256'])
+    pid=read(path)['paper_id']
+    if path!=ROOT/prep.record_path(pid):
+        raise ValueError('Expected the catalog preparation record')
+    report,digest=prep.current(ROOT,pid,ref['sha256'])
+    if report['cohort']!='jar' or report['package_id']!=unit['package_id']:
+        raise ValueError('Prepared sources belong to another package')
+    prep.handoff(ROOT,report,digest)
+    return {str(resolve_input(ROOT,i,pid)):i['sha256'] for _,i in prep.assigned_inputs(report)
+            if staged_paper_id(i)}
+
+
+def _input_files(item, policy):
+    return {plain(p,file=True) for p in [*policy.get('local_input_files',[]),
+                                        *item.get('prepared_input_files',[])]}
+
+
 def prepare(package_id,phase,case,*,campaign=BASE,policy_path=None):
     campaign,_=resolve(campaign)
     if phase not in {'pilot','full'} or type(case) is not int or case<1:
@@ -413,7 +465,7 @@ def prepare(package_id,phase,case,*,campaign=BASE,policy_path=None):
             shutil.copytree(SKILL,snapshot,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
             frozen=[]
             source_refs={}
-            for key in ('source_assessment','source_work_item','source_proposal'):
+            for key in ('source_assessment','source_work_item','source_proposal','source_feasibility_review','source_preparation'):
                 if key not in unit:continue
                 reference=unit[key];assert_file(reference['path'],reference['sha256'])
                 source_refs[key]=_ref(reference['path'],directory/'frozen'/f'{key}.json')
@@ -430,6 +482,9 @@ def prepare(package_id,phase,case,*,campaign=BASE,policy_path=None):
             policy_file=directory/'frozen/policy.json';write(policy_file,policy,exclusive=True);policy_file.chmod(0o444)
             read_roots=[str(plain(unit['package_root'],directory=True)),
                         *[str(plain(p,directory=True)) for p in policy['allowed_library_roots']]]
+            read_roots.extend(str(plain(p,file=True)) for p in policy.get('local_input_files',[]))
+            prepared=_prepared_files(unit,policy)
+            read_roots.extend(prepared)
             for path in policy.get('stata_ado_paths',[]):
                 path=plain(path,directory=True)
                 if not any(path.is_relative_to(Path(p)) for p in read_roots):
@@ -456,6 +511,8 @@ def prepare(package_id,phase,case,*,campaign=BASE,policy_path=None):
                   'previous_attempts':[{'attempt_id':r['attempt_id'],'directory':r['directory'],'status':r['status']}
                       for r in state['attempts'].values() if r['package_id']==package_id],
                   'report_template':str(directory/'report_template.json'),**source_refs}
+            if prepared:
+                item['prepared_input_files']=prepared
             if host_authorization is not None:
                 item.update(execution_profile='host',host_home=HOST_HOME,host_execution_authorization=host_authorization)
             write(directory/'work_item.json',item,exclusive=True);(directory/'work_item.json').chmod(0o444)
@@ -575,17 +632,25 @@ def _validate_plan(attempt,item,plan):
             raise ValueError('Plan exceeds an approved resource limit')
     allowed=[plain(item['input_root'],directory=True),attempt]
     allowed.extend(plain(p,directory=True) for p in policy['allowed_library_roots'])
+    local=_input_files(item,policy)
+    allowed.extend(local)
+    mounted=set()
     for value in sandbox.get('read_only_paths',[]):
         path=plain(value)
+        if path in local:mounted.add(str(path))
         if not path.exists() or not any(path.is_relative_to(root) for root in allowed):
             raise ValueError('Sandbox mount exceeds the declared inputs and software libraries')
     pins=[];seen=set()
     for reference in plan.get('inputs',[]):
         path=Path(reference['path']);path=plain(path if path.is_absolute() else attempt/path,file=True)
         if not any(path.is_relative_to(root) for root in allowed):raise ValueError('Plan input is outside assigned resources')
+        if item.get('prepared_input_files',{}).get(str(path),reference['sha256']) != reference['sha256']:
+            raise ValueError('Plan input differs from its accepted preparation')
         assert_file(path,reference['sha256'])
         if str(path) in seen:raise ValueError('Duplicate plan input path')
         seen.add(str(path));pins.append({'path':str(path),'sha256':reference['sha256']})
+    if mounted!={str(p) for p in local if str(p) in seen}:
+        raise ValueError('Mount and hash each local source file used by the plan')
     stages=plan.get('stages')
     if not isinstance(stages,list) or not stages:raise ValueError('An executable plan needs native stages')
     ids=set()
@@ -628,6 +693,23 @@ def _validate_plan(attempt,item,plan):
     return _plan_coverage(item,plan),pins
 
 
+def _sas_preflight(attempt,item,plan):
+    """Check prospective Unix SAS runs without invalidating historical receipts."""
+    scripts=[entry['script'] for entry in plan['stages'] if entry['language']=='sas']
+    if not scripts:return
+    allowed={plain(p,file=True) for p in _policy(item['policy']['path']).get('local_input_files',[])}
+    mounted=allowed.intersection(plain(p) for p in plan['sandbox'].get('read_only_paths',[]))
+    validate_sas_members(mounted,require_indexes=True)
+    for filename in scripts:
+        code=inside(attempt,filename,file=True).read_text(encoding='utf-8',errors='replace')
+        # Quoted text, block comments and statement comments are not active OPTIONS.
+        code=re.sub(r'''(?s)/\*.*?\*/|'(?:''|[^'])*'|"(?:""|[^"])*"''',' ',code)
+        for statement in code.split(';'):
+            if (re.match(r'(?i)^\s*options\b',statement)
+                    and re.search(r'(?i)\b(?:no)?x(?:wait|sync)\b',statement)):
+                raise ValueError('Remove Windows-only XWAIT/XSYNC options before Unix SAS launch')
+
+
 def approve_plan(attempt,plan_path,reviewer,*,source_reviewed=False):
     attempt,campaign,_,_,_=_attempt(attempt)
     with locked(campaign):
@@ -638,6 +720,7 @@ def approve_plan(attempt,plan_path,reviewer,*,source_reviewed=False):
             raise ValueError('A separate coordinator must review the native source and plan')
         source=inside(attempt,plan_path,file=True);plan=read(source)
         coverage,pins=_validate_plan(attempt,item,plan)
+        _sas_preflight(attempt,item,plan)
         number=len(record['plan_reviews'])+1;directory=attempt/'frozen/plans'/f'plan_{number:03d}'
         directory.mkdir()
         frozen=_ref(source,directory/'plan.json')
@@ -690,6 +773,7 @@ def execute(attempt,plan_path=None):
         if record['status'] not in {'assigned','preflight_blocked','finalization_failed'} or _has_launch(attempt):
             raise ValueError('Native execution cannot be repeated in this assignment')
         review,plan=_approved(attempt,record,item)
+        _sas_preflight(attempt,item,plan)
         if plan_path is not None and sha(inside(attempt,plan_path,file=True))!=review['plan']['sha256']:
             raise ValueError('Execution input differs from the approved plan')
         record.update(status='running',execution_started_at=now());_save(campaign,state)
@@ -796,6 +880,8 @@ def _validate_report(attempt,item,record,draft):
     for entry in draft['inputs']:
         original=plain(entry['original']['path'],file=True)
         permitted=[root]
+        if entry['role'] in {'data','reference'}:
+            permitted.extend(_input_files(item,policy))
         if entry['role'] in {'code','dependency'}:
             permitted.extend([attempt,*[plain(p,directory=True) for p in policy['allowed_library_roots']]])
         if not any(original.is_relative_to(p) for p in permitted):raise ValueError('Report original input exceeds its assigned resources')
@@ -1089,10 +1175,10 @@ def review(attempt,reviewer,note_path):
                   'outcome':draft['outcome'],'execution_verified':draft['execution_verified'],
                   'publish_files':publish_files}
         if 'baseline_targets' in item['unit']:
-            if item['analysis_scope'].get('execution_readiness') == 'preparation_required':
-                accepted['handoff'] = handoff
-            else:
-                accepted['baseline_coverage'] = handoff['coverage']
+            # Both author-code routes get one attempt. The original scope can
+            # still say "undetermined" after a signed setup review. Numerical
+            # coverage, rather than that old label, determines the fallback.
+            accepted['handoff'] = handoff
         path=attempt/'output/review.json';write(path,accepted,exclusive=True);path.chmod(0o444)
         record.update(status='accepted',accepted_at=now(),review={'path':str(path),'sha256':sha(path)})
         _save(campaign,state)

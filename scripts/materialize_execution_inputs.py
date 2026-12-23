@@ -8,10 +8,13 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import sys
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.preparation_paths import HANDOFF_DATA
 
 
 def sha(path):
@@ -56,6 +59,73 @@ def copy_member(stack, archive, entry, target):
         raise ValueError(f'Archive member checksum mismatch: {info.filename}')
 
 
+def sas_root():
+    configured = os.environ.get('ACCTREPL_SAS_ROOT')
+    if not configured or not Path(configured).is_absolute() or not Path(configured).is_dir():
+        raise ValueError('Set ACCTREPL_SAS_ROOT to the authorized local SAS library root')
+    root = Path(configured).resolve()
+    if root == Path(root.anchor) or any(c in str(root) for c in ('"', "'", '\n', '\r', '`', '$', '\\', '%', '&')):
+        raise ValueError('Unsafe local SAS library root')
+    return root
+
+
+SAS_SUFFIXES = {'.sas7bdat', '.sas7bndx'}
+
+
+def validate_sas_members(files, *, require_indexes=False):
+    """Allow only explicitly named tables and their exact per-table indexes."""
+    paths = {Path(p) for p in files}
+    tables = {p for p in paths if p.suffix.lower() == '.sas7bdat'}
+    companions = {p.with_suffix('.sas7bndx') for p in tables}
+    if paths - tables - companions:
+        raise ValueError('A SAS index requires its matching authorized dataset in the same directory')
+    if require_indexes:
+        for index in companions:
+            if index.is_symlink():
+                raise ValueError('A SAS index cannot be a symbolic link')
+            if index.exists() and (index not in paths or not index.is_file()):
+                raise ValueError(f'Mount and hash the companion SAS index for {index.stem}')
+
+
+def local_sources(recipe, root=ROOT):
+    """Verify consumed licensed or prepared files at their assigned locations."""
+    bindings = {}
+    for ref in recipe.get('local_input_files', []):
+        if set(ref) != {'input_id', 'relative_path', 'sha256', 'bytes'}:
+            raise ValueError('A local source needs only its ID, relative path, digest and size')
+        name = ref['relative_path']
+        path = inside(sas_root(), name)
+        if (path.suffix.lower() not in SAS_SUFFIXES or path.as_posix() in bindings or not path.is_file()
+                or path.stat().st_size != ref['bytes'] or sha(path) != ref['sha256']):
+            raise ValueError(f'Unexpected, duplicate or changed SAS dataset: {name}')
+        bindings[path.as_posix()] = ref
+    validate_sas_members(bindings)
+    if recipe.get('prepared_input_files'):
+        from scripts import prepared_reproduction as prep
+        from scripts.preparation_record import load_prepared, staged_paper_id
+        binding = recipe['preparation']
+        pid = binding['paper_id']
+        path = inside(root, prep.record_path(pid))
+        if (recipe.get('scope_id') != 'full_pipeline' or not path.is_file()
+                or sha(path) != binding['sha256']):
+            raise ValueError('Replay requires the matching full-pipeline preparation')
+        record = load_prepared(root, pid, with_data=False)
+        if record['package_id'] != recipe['package_id'] or record['cohort'] != 'jar':
+            raise ValueError('Preparation belongs to another package')
+        sources = {item['id']:item for _,item in prep.assigned_inputs(record) if staged_paper_id(item)}
+        for ref in recipe['prepared_input_files']:
+            if set(ref) != {'input_id','source_id','bytes','sha256'} or ref['source_id'] not in sources:
+                raise ValueError('Select a verified preparation input assigned to the baseline')
+            item = sources[ref['source_id']]
+            path = inside(root, item['locator']['path'])
+            if (not path.is_relative_to(root / HANDOFF_DATA / pid) or str(path) in bindings
+                    or not path.is_file() or path.stat().st_size != ref['bytes'] or item['bytes'] != ref['bytes']
+                    or item['sha256'] != ref['sha256'] or sha(path) != ref['sha256']):
+                raise ValueError(f"Missing, duplicate or changed prepared input: {item['id']}")
+            bindings[str(path)] = ref
+    return bindings
+
+
 def rendered(root, package, entry, destination=None):
     template = inside(package, entry['template'])
     if not template.is_relative_to(package / 'code') or sha(template) != entry['template_sha256']:
@@ -66,7 +136,11 @@ def rendered(root, package, entry, destination=None):
     for path in (work, resources):
         if any(ch in str(path) for ch in ('"', "'", '\n', '\r', '`', '$', '\\')):
             raise ValueError(f'Unsupported quote or expansion character in checkout path: {path}')
-    return template.read_bytes().replace(b'@@ACCTREPL_WORK@@', os.fsencode(work)).replace(
+    body = template.read_bytes()
+    if b'@@ACCTREPL_SAS_ROOT@@' in body:
+        body = body.replace(b'@@ACCTREPL_SAS_ROOT@@', os.fsencode(sas_root()))
+    body = body.replace(b'@@ACCTREPL_PREPARED@@', os.fsencode(root / HANDOFF_DATA))
+    return body.replace(b'@@ACCTREPL_WORK@@', os.fsencode(work)).replace(
         b'@@ACCTREPL_RESOURCES@@', os.fsencode(resources))
 
 
@@ -81,6 +155,7 @@ def prepare_package(root, package, package_id, *, archive_path=None, check=False
     recipe = json.loads(inside(package, 'local_inputs.json').read_bytes())
     if recipe.get('schema_version', '2.0') != '2.0' or recipe['package_id'] != package_id:
         raise ValueError('Recipe ID mismatch')
+    local_sources(recipe, root)
     targets = set()
     with ExitStack() as outer:
         archive = None

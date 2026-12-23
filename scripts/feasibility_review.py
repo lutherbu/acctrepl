@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import publication as pub
 from scripts.feasibility_verdict import execution_verdict, reproduction_verdict
-from scripts.preparation_record import catalog_row, check_public_text, clean_url, read
+from scripts.preparation_record import catalog_row, check_public_text, clean_url, expected_pairs, read
 from scripts.update_paper_catalog import _atomic_write
 
 # Order matters. A single missing mandatory observation source stops a paper.
@@ -125,6 +125,43 @@ def text(value):
     if not isinstance(value, str) or not value.strip():
         raise ValueError('Provide a nonempty explanation or definition')
     return ' '.join(value.casefold().split())
+
+
+def check_recommendation(root, paper, package, note):
+    """Check a private post-attempt recommendation without changing any verdict."""
+    keys = {'paper_id', 'package_id', 'recommended_verdict', 'basis', 'affected_targets',
+            'finding', 'alternatives_checked', 'evidence', 'next_step'}
+    if not isinstance(note, dict) or set(note) != keys:
+        raise ValueError('Expected the private post-attempt fields only')
+    if (note['paper_id'], note['package_id']) != (paper, package):
+        raise ValueError('Recommendation does not match the assigned paper and package')
+    if (note['recommended_verdict'] not in ('blocked', 'preparation_required')
+            or note['basis'] not in ('best_effort', 'definitive')):
+        raise ValueError('Expected a supported downgrade and decision basis')
+    for key in ('finding', 'next_step'):
+        text(note[key])
+    for key in ('affected_targets', 'alternatives_checked', 'evidence'):
+        values = note[key]
+        if not isinstance(values, list) or not values or len(set(map(text, values))) != len(values):
+            raise ValueError(f'Provide distinct nonempty entries for {key}')
+    check_public_text(note)
+    row = catalog_row(root, paper)
+    if package is not None and package not in {p['package_id'] for p in row['jar_packages']}:
+        raise ValueError('The package belongs to another paper')
+    path = locations(paper, package)[0]
+    assessment = read(pub.inside(root, path))
+    key, expected = ('package_id', package) if package is not None else ('paper_id', paper)
+    if assessment.get(key) != expected or assessment.get('classification') == 'not_applicable':
+        raise ValueError('Expected an applicable assessment for this route')
+    model = read(pub.inside(root, row['model_path']))
+    if model.get('paper_id') != paper:
+        raise ValueError('The model record belongs to another paper')
+    pairs = expected_pairs(model['models'])
+    targets = {model_id for model_id, _ in pairs}
+    targets.update(f'{model_id}__{result_id}' for model_id, result_id in pairs if result_id)
+    if set(note['affected_targets']) - targets:
+        raise ValueError('Use the assigned baseline model IDs or model_id__result_set_id')
+    return {k: note[k] for k in ('paper_id', 'package_id', 'recommended_verdict', 'basis', 'affected_targets')}
 
 
 def baseline_readiness(check, expected, status):
@@ -244,6 +281,41 @@ def load(root, paper, package=None):
     return value
 
 
+def reviewed_package_route(root, package, assessment_path, scope, paper=None):
+    """Use a linked baseline review only for the matching retained assessment."""
+    _, name = locations(paper or package, package)
+    path = pub.inside(root, name)
+    if not path.exists():
+        verdict, route = execution_verdict(scope['data_status'], scope['execution_readiness'])
+        return verdict, route, scope, None
+    before = pub.sha(pub.safe_regular(path))
+    paper = paper or read(path)['paper_id']
+    review = load(root, paper, package)
+    evidence = review['evidence']
+    if (pub.inside(root, evidence['assessment']) != Path(assessment_path).resolve()
+            or scope['id'] != evidence['execution_scope'] or pub.sha(path) != before):
+        raise ValueError('The package review does not match the assigned assessment and scope')
+    baseline = review.get('setup_review', {}).get('baseline_source_scope', scope['id'])
+    source = read(assessment_path)
+    branch, = [item for item in source['scopes'] if item['id'] == baseline]
+    ref = {'path': name, 'sha256': before}
+    verdict, route = review['classification'], review['route']
+    if verdict == 'preparation_required' and evidence.get('preparation'):
+        # Preserve the signed pre-acquisition assessment. A subsequent accepted
+        # handoff can resolve data availability only for that reviewed scope.
+        path = pub.inside(root, evidence['preparation'])
+        digest = pub.sha(path)
+        if read(path).get('status') == 'prepared':
+            from scripts.preparation_record import load_prepared
+            report = load_prepared(root, paper, with_data=False)
+            if (report['package_id'] != package or report['cohort'] != 'jar'
+                    or pub.sha(path) != digest):
+                raise ValueError('Prepared report changed or belongs to another package')
+            verdict, route = execution_verdict('local_available', review['execution_readiness'])
+            ref['preparation'] = {'path': evidence['preparation'], 'sha256': digest}
+    return verdict, route, branch, ref
+
+
 def check_all(root):
     counts = Counter()
     for folder in ('feasibility_reproduction', 'feasibility_execution'):
@@ -273,6 +345,10 @@ def main():
     finish = commands.add_parser('finalize')
     finish.add_argument('draft', type=Path)
     finish.add_argument('--write', action='store_true', help='Save the review alongside the assessment.')
+    advisory = commands.add_parser('recommendation', help='Validate a private verdict without applying it.')
+    advisory.add_argument('note', type=Path)
+    advisory.add_argument('--paper', required=True)
+    advisory.add_argument('--package')
     commands.add_parser('check')
     args = parser.parse_args()
     try:
@@ -283,6 +359,8 @@ def main():
             if args.write:
                 rel = locations(result['paper_id'], result['package_id'])[1]
                 _atomic_write(pub.inside(ROOT, rel), pub.encode(result))
+        elif args.command == 'recommendation':
+            result = check_recommendation(ROOT, args.paper, args.package, read(args.note))
         else:
             result = check_all(ROOT)
         print(json.dumps(result, indent=2, ensure_ascii=False))

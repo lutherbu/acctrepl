@@ -66,6 +66,36 @@ def update(case,code=None):
     save(case['path'],case['plan'])
 
 
+def test_sas_isolated_invocation_and_output_guards(case):
+    # Build an argument vector without invoking a native interpreter.
+    plan=case['plan']
+    entry=plan['stages'][0]
+    policy=json.loads(case['policy'].read_text())
+    policy['runtime_paths']['sas']=[entry['executable']]
+    save(case['policy'],policy)
+    save(case['attempt']/'work_item.json',{'runtime_policy':{
+        'path':str(case['policy']),'sha256':digest(case['policy'])}})
+    script=case['script'].with_suffix('.sas')
+    script.write_text('proc means data=sashelp.class; run;')
+    entry.update(language='sas',script='work/'+script.name,script_sha256=digest(script),
+                 expected_outputs=['work/analysis__author_sas.lst'])
+    update(case)
+    attempt,_,_,stages,_,_,limits=r.validate_plan(case['attempt'],case['path'])
+    command,log,launcher=r._native_command(stages[0],attempt,attempt/'runtime',limits)
+    assert {'-noautoexec','-noxcmd','-rsasuser'} <= set(command)
+    assert command[command.index('-sysin') + 1]==str(script)
+    assert log.name=='analysis__author_sas.log' and launcher is None
+    assert command[command.index('-print')+1].endswith('analysis__author_sas.lst')
+    entry.update(args=['-autoexec','some.sas'])
+    update(case)
+    with pytest.raises(ValueError,match='startup arguments'):
+        r.validate_plan(case['attempt'],case['path'])
+    entry.update(args=[],expected_outputs=['work/analysis__author_sas.log'])
+    update(case)
+    with pytest.raises(ValueError,match='diagnostic log'):
+        r.validate_plan(case['attempt'],case['path'])
+
+
 def test_complete_fixture_records_native_command_streams_fresh_outputs(case):
     report=r.run(case['attempt'],case['path'])
     assert report['status']=='completed' and report['execution_verified']

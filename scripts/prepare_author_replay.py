@@ -28,7 +28,26 @@ def write(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + '\n')
 
 
-def stage(package, attempt, *, authorization=None):
+def stata_libraries(resources, attempt, additional):
+    """Allow the operator to opt into narrowly scoped, read-only ado roots."""
+    roots = []
+    builtin = resources / 'stata/plus'
+    if builtin.is_dir():
+        roots.append(str(builtin))
+    for folder in additional:
+        folder = Path(folder).expanduser().absolute()
+        if folder.resolve() != folder or not folder.is_dir():
+            raise ValueError('Choose an existing Stata library directory without links')
+        if (any(path.is_relative_to(folder) for path in (ROOT, Path.home(), attempt))
+                or folder.is_relative_to(attempt) or folder.is_relative_to(ROOT / '.local')
+                or folder.name.lower() not in ('ado', 'plus', 'personal')):
+            raise ValueError('Use a dedicated ado, plus or personal library outside private runs')
+        if str(folder) not in roots:
+            roots.append(str(folder))
+    return roots
+
+
+def stage(package, attempt, *, authorization=None, stata_ado=()):
     recipe = json.loads((package / 'local_inputs.json').read_bytes())
     if (attempt / 'work_item.json').exists() or (attempt / 'frozen').exists():
         raise ValueError('Use a fresh attempt directory')
@@ -45,12 +64,19 @@ def stage(package, attempt, *, authorization=None):
     executables = {lang: runtime_executable(lang) for lang in languages}
     resources = ROOT / 'output/executions/resources'
     mounts = [] if host else [str(resources)]
+    local = inputs.local_sources(recipe, ROOT)
+    if local and (host or recipe.get('scope_id') != 'full_pipeline'):
+        raise ValueError('External data files require an isolated full pipeline')
+    mounts.extend(local)
     policy = {'schema_version':'1.0','sandbox_profile':'host' if host else 'bwrap',
               'allowed_read_only_roots':mounts,'limits':recipe['limits'],
               'runtime_paths':{key:[value] for key,value in executables.items()}}
-    ado = resources / 'stata/plus'
-    if 'stata' in languages and ado.is_dir():
-        policy['stata_ado_paths'] = [str(ado)]
+    if stata_ado and 'stata' not in languages:
+        raise ValueError('Extra Stata libraries require a Stata stage')
+    if 'stata' in languages:
+        libraries = stata_libraries(resources, attempt, stata_ado)
+        policy['stata_ado_paths'] = libraries
+        mounts.extend(path for path in libraries if not Path(path).is_relative_to(resources))
     if host:
         if not authorization:
             raise ValueError('Set --matlab-authorization to explicit approval from the current operator')
@@ -61,7 +87,7 @@ def stage(package, attempt, *, authorization=None):
     freezes = frozen / 'runtime_policy.json'
     write(freezes, policy)
     write(attempt / 'work_item.json', {'runtime_policy':{'path':str(freezes),'sha256':inputs.sha(freezes)}})
-    bound = []
+    bound = [{'path':name,'sha256':ref['sha256']} for name,ref in local.items()]
     for entry in recipe['files']:
         target = inputs.inside(attempt, entry['path'])
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -99,13 +125,15 @@ def main():
     ap.add_argument('package_id')
     ap.add_argument('--attempt', type=Path)
     ap.add_argument('--matlab-authorization', type=Path)
+    ap.add_argument('--stata-ado', action='append', type=Path, default=[],
+                    help='Additional dedicated Stata ado, plus or personal directory to mount read-only (repeatable)')
     args = ap.parse_args()
     package = inputs.inside(ROOT, f'output/executions/packages/{args.package_id}')
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     attempt = (args.attempt or ROOT / '.local/author_replays' / args.package_id / stamp).resolve()
     try:
         inputs.prepare(ROOT,args.package_id)
-        print(stage(package,attempt,authorization=args.matlab_authorization))
+        print(stage(package,attempt,authorization=args.matlab_authorization,stata_ado=args.stata_ado))
     except (ValueError,OSError) as error:
         ap.exit(1,str(error)+'\n')
 

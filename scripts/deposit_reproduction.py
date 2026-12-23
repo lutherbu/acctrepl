@@ -152,20 +152,22 @@ def freeze(root, package_id, execution_review=None):
     scope = scopes.get('analysis_only', scopes.get('full_pipeline'))
     if record['package_id'] != package_id or not scope:
         raise ValueError('The deposit and feasibility assessment must describe the same package')
-    verdict, route = execution_verdict(scope['data_status'], scope['execution_readiness'])
+    from scripts.feasibility_review import reviewed_package_route
+    verdict, route, scope, review = reviewed_package_route(root, package_id, assessment, scope, paper['paper_id'])
     handoff = None
     if verdict != 'ready':
         raise ValueError('The reviewed package is outside the Ready class')
     if execution_review is not None:
-        if route != 'prepare_and_execute':
-            raise ValueError('Execution fallback requires the prepare-and-execute route')
+        if route not in {'execute', 'prepare_and_execute'}:
+            raise ValueError('Execution fallback requires a reviewed author-code route')
         handoff = accepted_handoff(root, execution_review, package_id, scope['id'])
     elif route != 'reproduce':
         raise ValueError('This package needs a reviewed author-code attempt before reproduction')
     return {'version': 1, 'route': ROUTE, 'paper_id': paper['paper_id'], 'package_id': package_id,
             'title': paper['title'], 'doi': paper['doi'], 'scope_id': scope['id'],
             'assessment_path': assessment_path, 'assessment_sha256': pub.sha(assessment),
-            'deposit_path': unit['package_path'], 'input_hashes': input_hashes(root, deposit), 'handoff': handoff}
+            'deposit_path': unit['package_path'], 'input_hashes': input_hashes(root, deposit), 'handoff': handoff,
+            **({'feasibility_review': review} if review else {})}
 
 
 def prepare(root, package_id, work_dir, execution_review=None):
@@ -207,11 +209,20 @@ def verify_work(root, work, with_data):
     record = read(assessment)
     selected = {s['id']: s for s in record['scopes']}
     scope = selected.get('analysis_only', selected.get('full_pipeline'))
-    if not scope or record['package_id'] != pid or scope['id'] != work['scope_id']:
+    if not scope or record['package_id'] != pid:
         raise ValueError('The assigned feasibility scope differs from the retained assessment')
-    verdict, route = execution_verdict(scope['data_status'], scope['execution_readiness'])
+    if 'feasibility_review' in work:
+        from scripts.feasibility_review import reviewed_package_route
+        verdict, route, scope, ref = reviewed_package_route(root, pid, assessment, scope, paper['paper_id'])
+        if not ref or ref != work['feasibility_review']:
+            raise ValueError('The assigned feasibility review differs from its retained source')
+    else:
+        verdict, route = execution_verdict(scope['data_status'], scope['execution_readiness'])
+    if scope['id'] != work['scope_id']:
+        raise ValueError('The assigned feasibility scope differs from the retained assessment')
     handoff = work['handoff']
-    if verdict != 'ready' or route != ('prepare_and_execute' if handoff else 'reproduce'):
+    expected_routes = {'execute', 'prepare_and_execute'} if handoff else {'reproduce'}
+    if verdict != 'ready' or route not in expected_routes:
         raise ValueError('The assignment differs from the assessed route')
     if handoff and (not handoff.get('uncovered_baselines') or any(not re.fullmatch('[a-f0-9]{64}', handoff[key])
                     for key in ('review_sha256', 'report_sha256'))):

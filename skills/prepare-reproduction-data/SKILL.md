@@ -13,7 +13,7 @@ Run `python skills/prepare-reproduction-data/scripts/acquire.py locations --pape
 
 Keep working files in the assigned scratch directory. The downloader stores pilots and partial transfers in `transfers/` and verified files in `accepted/<paper_id>/` under scratch. A `fetch` receipt’s `path` opens the staged bytes. In an `accept` receipt, `local_path` opens the verified bytes and `path` is the portable value to enter in the report’s `locator.path`, alongside the size and SHA-256. To open a file from an existing report, pass its locator to `acquire.py locations --paper PAPER_ID --path LOCATOR`.
 
-The final preparation output is `output/preparations/records/<paper_id>.json`. Accepting a report leaves the bytes in scratch. When reproduction starts from an accepted `prepared` report, its runner moves the verified inputs linked to the assigned fits into Git-ignored reproduction storage. If a regression needs a reference file, link its input ID to the corresponding requirement.
+The final preparation output is `output/preparations/records/<paper_id>.json`. Accepting a report leaves the bytes in scratch. When reconstruction or a reviewed author-code workflow starts from an accepted `prepared` report, its runner moves the verified inputs linked to the assigned fits into Git-ignored reproduction storage. If a regression needs a reference file, link its input ID to the corresponding requirement.
 
 ## Identify mandatory inputs
 
@@ -29,11 +29,19 @@ Report what each check establishes. A bounded sample can demonstrate that fields
 
 For a cataloged local holding, run `python skills/check-replication-feasibility/scripts/feasibility.py probe --catalog output/feasibility_reproduction/resources/catalog.json --request LOCAL.json --output RECEIPT.json` from the repository root. Place both JSON files in the assigned private work directory. Use the configured resource roots or their entries in the private prefix map. The helper checks named SAS tables, database tables and documented file locations. [Probe request fields and bounds](../check-replication-feasibility/references/assessment_rules.md#probe-requests-and-bounds)
 
+For a filing collection, identify a dated accession index and check exact named filings across the required years and forms. Include the index and checked files in the applicable requirements. Use the private prefixes `ACCTREPL_SEC_RAW`, `ACCTREPL_SEC_PARSED` or `ACCTREPL_LM10X` and actual relative filenames. Document how to construct each path. Count distinct accessions separately from issuer paths. Report tested coverage separately from the full index count. Avoid directory searches.
+
+Check each measure against what the files preserve. For example, a cleaned filing can retain the original submission's `GrossFileSize` in its header. Verify accession and form, compare that field with independent original sizes and document differences. Never use the byte length of cleaned text as the original size. Inspect exhibit contents and boundaries for measures that use them. Obtain originals where a transformation removed necessary markup, spacing or text. Record any change in parser version or usable coverage.
+
 If any mandatory input requires a new subscription, payment or private agreement and no authorized equivalent exists, stop this paper immediately. Record the evidence and a Blocked recommendation. Prune its new pilot staging even if a different source passed. An existing licensed local holding can satisfy the requirement after its fields, coverage and keys are verified.
 
 ## Pilot and acquire
 
 Use [acquire.py](scripts/acquire.py) for paper-specific public downloads. Run its `--help` and the relevant subcommand's help for the plan format and staging paths. Identify authoritative endpoints from the assessment or verified provider documentation. Save a private acquisition plan covering the required files, queries and date partitions. Public sources have a clean source URL and a reproducible retrieval recipe in the result. Temporary links, raw observations, private paths, credentials and proxy settings belong outside public records.
+
+For an identical file already accepted for another paper, supply its `sha256` and `reuse_from` with the donor's `paper_id` and `source_id`. A complete file can serve as both the local pilot and the bulk input. Keep the same provider request and relative filename, set the pilot size bound to the verified file size, and use `fetch --offline` for both phases. Inspect the file for this paper and record its own acceptance. Offline mode stops on a missing or mismatched receipt without contacting the provider.
+
+To resume a transfer interrupted mid-batch, first try the original plan. The broker rechecks completed responses and retrieves missing files. If a different plan needs some of the same public files, put them in a separate offline batch. For each complete GET, supply its `sha256` and `cached_bulk_from` with the original `paper_id`, `source_id` and normalized `plan_sha256`. Use the same request and relative filename as the original bulk receipt. The broker requires a recorded pilot review, matching request, size and checksum. Run both phases with `fetch --offline`. Inspect the new pilot, check every required file and record the new batch's own acceptance. Keep the original ledger and files intact. A cached response alone never establishes coverage or source approval.
 
 The coordinator accepts HTTP(S) acquisition plans with a `sources` list and per-source `requests`. Put the `sha256sum` of the saved plan file in the request envelope. The ledger separately identifies the plan by its normalized JSON digest. If a submission fails validation, read the coordinator's feedback, correct the submission and reuse verified receipts.
 
@@ -43,7 +51,13 @@ Estimate the full required acquisition for the paper. Add previously metered byt
 
 After all mandatory sources pass their pilots, acquire and verify the needed observations for the usable window. If the available vintage shortens the period, record the original target, verified dates, gaps and support for each affected fit. Retain required lags, leads and both sides of any comparison. Record accepted paths, byte counts and SHA-256 values. Source data stay local and Git-ignored. For partial batches, assign distinct source IDs and select a pilot from the new batch that can be reused within it. A rejected duplicate request can be corrected before any transfer. When a mandatory pilot fails after a bounded retry or documented alternative, stop acquisition and prune pilot staging. Preserve previously completed bulk files and the budget ledger.
 
+When verified local reuse changes the remaining download, update the whole-paper `scope` with the evidence and all prior metered use. Run `acquire.py estimate` again on the current plan before reading `acquire.py budget`. The budget retains the last plan projection until it is recalculated. Record why the estimate changed and preserve the original meter and approvals.
+
 ## Record the outcome
+
+Preparation can downgrade a paper to **Blocked** after best effort or a definitive finding under the [post-attempt rules](../check-replication-feasibility/references/assessment_rules.md#post-attempt-decisions). Stop an unnecessary acquisition immediately when a mandatory input is conclusively unavailable. Use the existing report's `access_barrier`, affected requirement IDs, evidence and `recommended_verdict`. No second verdict file is needed. A temporary technical failure or a pending user setup decision leaves the recommendation null.
+
+Before choosing a status, ask which **required observation** is still missing. When every required construct has verified inputs and the dates and keys support a usable overlap, mark those requirements verified and return `prepared`. Keep the limits in `design_note`. State the first usable years, an explicit treatment of unmatched or ambiguous keys, the preferred definition and feasible alternatives. Partial early coverage, differences in historical codes, undocumented tie-breaking and multiple computable formulas belong in these notes. The next skill applies the screens, measures attrition and runs the variants. Reserve `evidence_gap` for a material question that actually prevents identifying or verifying an input.
 
 | Status | Condition and recommendation |
 |---|---|

@@ -48,6 +48,34 @@ def complete(draft):
     return draft
 
 
+@pytest.mark.parametrize('package', [None, 'jar-abc'])
+def test_post_attempt_recommendation_checks_route_and_targets_only(project, package):
+    catalog = project / 'docs/papers.jsonl'
+    rows = [json.loads(line) for line in catalog.read_text().splitlines()]
+    rows[0]['model_path'] = 'output/models/records/W1.json'
+    catalog.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+    save(project, rows[0]['model_path'], {'paper_id': 'W1', 'models': [
+        {'model_id': 'm', 'model_role': 'baseline', 'result_sets': [{'result_set_id': 'a'}]},
+        {'model_id': 's', 'model_role': 'supporting'}]})
+    before = {p: pub.sha(p) for p in project.rglob('*') if p.is_file()}
+    note = dict(paper_id='W1', package_id=package, recommended_verdict='blocked', basis='definitive',
+                finding='The issuer crosswalk is restricted.', alternatives_checked=['No dated public key.'],
+                evidence=['Appendix A, linkage requirements'], affected_targets=['m__a'],
+                next_step='Obtain the historical crosswalk from the authors.')
+    check = lambda value: review.check_recommendation(project, 'W1', package, value)
+    assert check(note)['recommended_verdict'] == 'blocked'
+    other = dict(note, recommended_verdict='preparation_required', basis='best_effort', affected_targets=['m'],
+                 finding='Public filing keys can be linked.', next_step='Build a dated match from public identifiers.')
+    assert check(other)['recommended_verdict'] == 'preparation_required'
+    for change in (dict(paper_id='W2'), dict(package_id='other'), dict(affected_targets=['s']),
+                   dict(affected_targets=['m__b']), dict(affected_targets=['m','m']),
+                   dict(recommended_verdict='ready'), dict(basis='timeout'), dict(evidence=[]),
+                   dict(finding=' '), dict(alternatives_checked=[]), dict(evidence=['/storage/private'])):
+        with pytest.raises(ValueError):
+            check(dict(note, **change))
+    assert before == {p: pub.sha(p) for p in project.rglob('*') if p.is_file()}
+
+
 def test_available_variants_and_partial_history_preserve_original(project):
     original, path = review.locations('W1')
     fingerprint = pub.sha(project/original)
@@ -208,6 +236,15 @@ def test_setup_recheck_uses_empirical_branch_and_preserves_assessment(project):
     save(project, name, doc)
     assert review.load(project, 'W1', 'jar-abc') == doc
     assert pub.sha(project / original) == doc['evidence']['assessment_sha256']
+    branches = {s['id']:s for s in json.loads((project/original).read_text())['scopes']}
+    verdict, route, source, ref = review.reviewed_package_route(
+        project, 'jar-abc', project/original, branches['analysis_only'])
+    assert (verdict, route, source) == ('ready', 'prepare_and_execute', branches['full_pipeline'])
+    assert ref == {'path': name, 'sha256': pub.sha(project/name)}
+    with pytest.raises(ValueError, match='assigned assessment and scope'):
+        review.reviewed_package_route(project, 'jar-abc', project/original, branches['full_pipeline'])
+    with pytest.raises(ValueError, match='assigned assessment and scope'):
+        review.reviewed_package_route(project, 'jar-abc', project/name, branches['analysis_only'])
     draft['checks'][0]['status'] = 'public_acquisition_required'
     with pytest.raises(ValueError, match='public sources'):
         review.finalize(project, draft)

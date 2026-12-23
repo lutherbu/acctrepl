@@ -44,6 +44,27 @@ class DepositReproductionTests(unittest.TestCase):
         save(self.assessment, {'package_id': self.pid, 'scopes': [
             {'id': 'full_pipeline', 'data_status': 'local_available', 'execution_readiness': readiness}]})
 
+    def test_ready_review_supersedes_an_unresolved_assessment_and_is_pinned(self):
+        from scripts import feasibility_review as checks
+        old=deposit.read(self.assessment)
+        old['scopes'][0].update(data_status='undetermined',requirement_ids=['prices'])
+        old['requirements']=[{'id':'prices'}]
+        save(self.assessment,old)
+        with self.assertRaisesRegex(ValueError,'outside the Ready class'):
+            deposit.freeze(self.root,self.pid)
+        draft=checks.template(self.root,self.paper,self.pid)
+        draft['coverage_check']='A dated security match is present.'
+        draft['checks'][0].update(status='local_available',finding='Verified the deposit file.')
+        note=self.root/checks.locations(self.paper,self.pid)[1]
+        save(note,checks.finalize(self.root,draft))
+        work=deposit.freeze(self.root,self.pid)
+        self.assertEqual(work['feasibility_review']['sha256'],pub.sha(note))
+        deposit.verify_work(self.root,work,True)
+        draft['coverage_check']='Check the security link in every available year.'
+        save(note,checks.finalize(self.root,draft))
+        with self.assertRaisesRegex(ValueError,'assigned feasibility review'):
+            deposit.verify_work(self.root,work,True)
+
     def results(self):
         (self.case / 'analysis.do').write_text('version 18\nregress y x\n')
         tables = self.case / 'tables'
@@ -213,7 +234,13 @@ class DepositReproductionTests(unittest.TestCase):
             deposit.publish(self.root, self.case, self.review_file)
 
     def test_fallback_requires_review_and_limits_work_to_uncovered_targets(self):
-        self.scope('preparation_required')
+        self.check_fallback('preparation_required')
+
+    def test_ready_to_attempt_also_reconstructs_only_uncovered_targets(self):
+        self.check_fallback('ready_to_attempt')
+
+    def check_fallback(self, readiness):
+        self.scope(readiness)
         with self.assertRaisesRegex(ValueError, 'needs a reviewed'):
             deposit.prepare(self.root, self.pid, self.case)
         history = self.root / f'output/executions/packages/{self.pid}'

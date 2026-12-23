@@ -42,6 +42,20 @@ def check_plan(recipe, plan, attempt, report, resources):
             raise ValueError('Omitted input needs a unique reviewed ID and a reason')
         omitted.add(key)
     selected = set()
+    root = resources.parents[2]
+    local = inputs.local_sources(recipe, root)
+    for path, ref in local.items():
+        key = ref['input_id']
+        row = consumed.get(key, {})
+        if (key in selected or key in omitted or row.get('role') not in ('data','reference')
+                or row['original'] != {'path':path,'sha256':ref['sha256']}
+                or staged.get(path) != ref['sha256']):
+            raise ValueError('Local input differs from the reviewed plan or report')
+        selected.add(key)
+    if {p for p in staged if (Path(p).suffix.lower() in inputs.SAS_SUFFIXES
+            or Path(p).is_relative_to(root / inputs.HANDOFF_DATA))
+            and not Path(p).is_relative_to(attempt)} != set(local):
+        raise ValueError('The recipe must retain every externally mounted SAS dataset or prepared input')
     for entry in recipe['files']:
         target = public.inside(attempt, entry['path'])
         if not target.is_relative_to(attempt/'work'):
@@ -132,7 +146,10 @@ def install(root, attempt, record, report, review, reviewed_files, recipe_path):
             binding = ((base/name).as_posix(), public.sha(stage/name))
             refs[str(path)] = refs[path.relative_to(attempt).as_posix()] = binding
         recipe_out = policy.document(recipe)
-        if recipe_out['files'] != recipe['files'] or recipe_out['archive'] != recipe['archive']:
+        if (recipe_out['files'] != recipe['files'] or recipe_out['archive'] != recipe['archive']
+                or recipe_out.get('local_input_files') != recipe.get('local_input_files')
+                or recipe_out.get('preparation') != recipe.get('preparation')
+                or recipe_out.get('prepared_input_files') != recipe.get('prepared_input_files')):
             raise ValueError('Archive locators or replay targets require a portable recipe')
         (stage/'local_inputs.json').write_bytes(public.encode(recipe_out))
         inputs.prepare_package(root, stage, pid, archive_path=archive, verify_archive=True, destination=dest)

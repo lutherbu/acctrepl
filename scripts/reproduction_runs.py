@@ -286,9 +286,7 @@ def assign(paper_id, role):
                 raise ValueError('Preparation changed while freezing the assignment')
             work.update(route=prepared_reproduction.ROUTE, package_id=p['package_id'],
                         preparation_path=p['preparation_path'], preparation_sha256=fingerprint)
-            work['prepared_file_variables'] = {
-                item['id']: f'ACCTREPL_INPUT_{i}' for i, item in prepared_reproduction.assigned_inputs(report)
-                if item['locator'] and 'resource_id' not in item['locator']}
+            work.update(prepared_reproduction.file_bindings(report))
             (RUNS / 'heavy.lock').touch(exist_ok=True)
         write(attempt / "work_item.json", work)
         if predecessor:
@@ -445,6 +443,25 @@ def sas_diagnostic_warnings(code):
     return warnings
 
 
+def sas_log_warnings(log):
+    """Surface native diagnostics that can silently change the analysis sample."""
+    warnings = []
+    names = re.findall(
+        r"^[ \t]*NOTE:[ \t]+Variable[ \t]+([a-z_]\w*)[ \t]+is uninitialized\.",
+        log, re.MULTILINE | re.IGNORECASE,
+    )
+    if names:
+        warnings.append("Uninitialized SAS variables: " + ", ".join(dict.fromkeys(names)))
+    if re.search(r"^[ \t]*NOTE: MERGE statement has more than one data set with repeats of BY values", log, re.M | re.I):
+        warnings.append("Repeated BY keys on multiple sides of a SAS merge. Check the intended row count.")
+    if re.search(r"^[ \t]*NOTE:\s+The query requires remerging summary statistics\s+back with the original data\b",
+                 log, re.M | re.I):
+        warnings.append("SAS SQL remerged group statistics onto detail rows. Verify the row count and distinct keys before the next join.")
+    if re.search(r"^[ \t]*WARNING:\s+Function MISSING requires at most 1 argument\b", log, re.M | re.I):
+        warnings.append("SAS MISSING ignored additional variables. Check the full list with NMISS or CMISS.")
+    return warnings
+
+
 def sas_source_path_warnings(code, declared_sources, catalog):
     # Compare literal declarations to the catalog without probing source folders.
     text = re.sub(r"/\*[\s\S]*?\*/|(?m:^\s*\*[^;]*;)", " ", code)
@@ -463,12 +480,16 @@ def sas_source_path_warnings(code, declared_sources, catalog):
         lib, name = lib.lower(), name.lower()
         if lib in libraries and name in expected:
             path = libraries[lib] / (name + ".sas7bdat")
-            if path not in expected[name]:
+            # A directory computed from a prepared-file variable does not
+            # provide a literal path until SAS expands the macro.
+            if re.search(r'&\w|%\w+\(', str(libraries[lib])):
+                warnings.add(f"Dynamic SAS source {lib}.{name}: verify the physical library in the native log against the catalog")
+            elif path not in expected[name]:
                 warnings.add(f"SAS source {lib}.{name} resolves to {path}, not its declared catalog path")
     return sorted(warnings)
 
 
-def validate(attempt, verify_sources=True):
+def validate(attempt, verify_sources=True, with_results=False):
     attempt = Path(attempt).resolve()
     work = read(attempt / "work_item.json")
     sub = read(attempt / "submission.json")
@@ -491,6 +512,8 @@ def validate(attempt, verify_sources=True):
             report = prepared_reproduction.verify_snapshot(PROJECT, attempt, work, with_data=verify_sources)
             if verify_sources and sha(PROJECT / work['preparation_path']) != work['preparation_sha256']:
                 raise ValueError('The current preparation differs from the assigned record')
+            if verify_sources:
+                prepared_reproduction.sas_root(PROJECT, report)
             prepared_reproduction.validate_fit_inputs(sub['fits'], report)
         except (OSError, ValueError, KeyError) as exc:
             errors.append(str(exc))
@@ -572,9 +595,22 @@ def validate(attempt, verify_sources=True):
         if sub.get("source_datasets") and work.get("catalog_path"):
             warnings.extend(sas_source_path_warnings(sas, sub["source_datasets"], read(work["catalog_path"])))
         if (attempt / "sas.ipynb").exists():
-            codes = "".join(source(c) for c in read(attempt / "sas.ipynb")["cells"] if c["cell_type"] == "code")
+            sas_cells = read(attempt / "sas.ipynb")["cells"]
+            codes = "".join(source(c) for c in sas_cells if c["cell_type"] == "code")
             if codes != sas:
                 errors.append("SAS notebook is not synchronized to build.sas")
+            # sync() also embeds the design. A review can change the sample notes
+            # while leaving the executable code and its signature unchanged.
+            notes = [source(c) for c in sas_cells
+                     if c.get("id") == "construction-notes" and c["cell_type"] == "markdown"]
+            if notes or any(c.get("id") == "sas-construction" for c in sas_cells):
+                design = attempt / "design.md"
+                if not design.is_file() or notes != [design.read_text()]:
+                    errors.append("SAS notebook notes differ from design.md. Run sync again.")
+    if with_results and not errors:
+        for fit in execution_outcomes(attempt, sub):
+            if fit["execution_status"] == "failed":
+                errors.append(f"{fit['cell_id']}: {fit['execution_detail']}")
     return {"valid": not errors, "errors": errors, "warnings": warnings,
             "paper_id": work["paper_id"], "attempt": work["attempt"],
             "scopes": len(fits), "blocked_scopes": sum(bool(f.get("blocked_reason")) for f in fits)}
@@ -615,10 +651,16 @@ def outputs_fingerprint(attempt, names):
 def construction_signature(attempt, sub):
     work = read(Path(attempt) / "work_item.json")
     resources = {}
+    sas_root = None
     if work.get('preparation_path'):
         resources['preparation_sha256'] = work['preparation_sha256']
-        _, versions = prepared_reproduction.file_resources(PROJECT, read(Path(attempt)/'preparation.json'))
+        report = read(Path(attempt)/'preparation.json')
+        sas_root = prepared_reproduction.sas_root(PROJECT, report)
+        _, versions = prepared_reproduction.file_resources(PROJECT, report)
         resources['prepared_local_files'] = versions
+        prefixes = prepared_reproduction.filing_roots(PROJECT, report)
+        if prefixes:
+            resources['filing_roots'] = prefixes
     elif work.get("feasibility_path"):
         assessment = read(work["feasibility_path"])
         for requirement in assessment["requirements"]:
@@ -636,7 +678,10 @@ def construction_signature(attempt, sub):
         for name in sub["source_datasets"]:
             if name not in paths:
                 raise ValueError(f"Unlisted source dataset: {name}")
-            p = Path(os.path.expandvars(paths[name]))
+            source = paths[name]
+            if sas_root:
+                source = source.replace('${ACCTREPL_SAS_ROOT}', sas_root)
+            p = Path(os.path.expandvars(source))
             try:
                 stat = p.stat()
                 resources[str(p)] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
@@ -727,7 +772,12 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                        "-log", str(logfile), "-print", str(rt / "build.lst")]
                 if (attempt / 'preparation.json').is_file():
                     cmd.extend(['-set', 'ACCTREPL_PROJECT_ROOT', str(PROJECT)])
-                    variables, _ = prepared_reproduction.file_resources(PROJECT, read(attempt/'preparation.json'))
+                    report = read(attempt/'preparation.json')
+                    sas_root = prepared_reproduction.sas_root(PROJECT, report)
+                    if sas_root:
+                        cmd.extend(['-set', 'ACCTREPL_SAS_ROOT', sas_root])
+                    variables = prepared_reproduction.sas_file_arguments(PROJECT, report, rt)
+                    variables.update(prepared_reproduction.filing_roots(PROJECT, report))
                     for name, path in variables.items():
                         cmd.extend(['-set', name, path])
                 t = time.monotonic()
@@ -740,6 +790,10 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                       all(inside(attempt, s["sas_file"]).exists() for s in sub["samples"]))
                 sas_state = {"ok": ok, "signature": signature, "log": str(logfile),
                              "returncode": result.returncode, "seconds": round(time.monotonic()-t, 3)}
+                warnings = sas_log_warnings(log)
+                if warnings:
+                    sas_state["warnings"] = warnings
+                    print(json.dumps({"event": "sas_diagnostics", "warnings": warnings}), flush=True)
                 if ok:
                     ado = layout.active_path('ado', PROJECT)
                     bootstrap = ["version 18", "set more off", f'adopath ++ "{ado}"']
@@ -832,20 +886,17 @@ def publish_attempt(attempt):
 
 
 
-def finish(attempt, accept=False):
-    layout.writable_path(attempt,PROJECT)
-    attempt = Path(attempt).resolve()
-    checked = validate(attempt)
-    if not checked["valid"]:
-        raise ValueError("Validation failed: " + "; ".join(checked["errors"]))
-    work, sub = read(attempt / "work_item.json"), read(attempt / "submission.json")
+def execution_outcomes(attempt, sub):
+    """Check native results against the current submission without closing the assignment."""
     state_path = attempt / "runtime/latest.json"
     state = read(state_path) if state_path.exists() else {"cells": {}}
     outcomes = []
     cells = {c["id"]: c for c in read(attempt / "stata.ipynb")["cells"] if c["cell_type"] == "code"} if (attempt / "stata.ipynb").exists() else {}
     data_hashes = outputs_fingerprint(attempt, [s["dta_file"] for s in sub["samples"]])
     dataset_names = [s[k] for s in sub["samples"] for k in ["sas_file", "dta_file"]]
-    current_sas = cache_valid(attempt, state.get("sas"), construction_signature(attempt, sub), dataset_names) if sub["samples"] else False
+    sas = state.get("sas") or {}
+    signature = construction_signature(attempt, sub) if sub["samples"] else None
+    current_sas = bool(sub["samples"]) and cache_valid(attempt, sas, signature, dataset_names)
     for fit in sub["fits"]:
         status = "blocked"
         detail = fit.get("blocked_reason")
@@ -854,12 +905,33 @@ def finish(attempt, accept=False):
             output_paths = [fit["table_basename"] + "." + ext for ext in FORMATS]
             executed_code = layout.executed_cell_source(attempt, fit['cell_id'], source(cells[fit['cell_id']]), PROJECT)
             current_signature = digest([executed_code, data_hashes])
-            ok = current_sas and cell.get("ok") and cell_log_valid(cell) and cell.get("signature") == current_signature and all(name in cell.get("outputs", {}) and
-                 inside(attempt, name).is_file() and sha(inside(attempt, name)) == cell["outputs"][name]
-                 for name in output_paths)
-            status = "executed" if ok else "failed"
-            detail = None if ok else "No current successful execution with all four table files"
+            if not sas.get("ok"):
+                detail = "No successful SAS construction"
+            elif sas.get("signature") != signature:
+                detail = "SAS code, sample declarations or input resources changed since construction"
+            elif not current_sas:
+                detail = "SAS or Stata dataset missing or changed since construction"
+            elif not cell.get("ok") or not cell_log_valid(cell):
+                detail = "No successful Stata run with a valid log"
+            elif cell.get("signature") != current_signature:
+                detail = "Stata code or input data changed since estimation"
+            else:
+                missing = [name for name in output_paths if name not in cell.get("outputs", {}) or
+                           not inside(attempt, name).is_file() or sha(inside(attempt, name)) != cell["outputs"][name]]
+                detail = "Missing or changed tables: " + ", ".join(missing) if missing else None
+            status = "failed" if detail else "executed"
         outcomes.append(fit | {"execution_status": status, "execution_detail": detail})
+    return outcomes
+
+
+def finish(attempt, accept=False):
+    layout.writable_path(attempt,PROJECT)
+    attempt = Path(attempt).resolve()
+    checked = validate(attempt)
+    if not checked["valid"]:
+        raise ValueError("Validation failed: " + "; ".join(checked["errors"]))
+    work, sub = read(attempt / "work_item.json"), read(attempt / "submission.json")
+    outcomes = execution_outcomes(attempt, sub)
     n = sum(f["execution_status"] == "executed" for f in outcomes)
     result = {"paper_id": work["paper_id"], "attempt": work["attempt"], "finished_at": now(),
               "status": "executed" if n == len(outcomes) else "partial" if n else "blocked",
@@ -1018,6 +1090,9 @@ def main():
         if name == "run":
             a.add_argument("--stage", choices=["sas", "stata", "all"], default="all")
             a.add_argument("--cell"); a.add_argument("--timeout", type=int, default=21600)
+        if name == "validate":
+            a.add_argument("--with-results", action="store_true",
+                           help="Check current SAS and Stata results for all unblocked fits without finishing")
         if name == "finish": a.add_argument("--accept", action="store_true")
         if name == "reuse": a.add_argument("--from-attempt", required=True)
     args = ap.parse_args()
@@ -1039,7 +1114,7 @@ def main():
         elif args.command == "register": result = register(args.attempt, args.agent)
         elif args.command == "abandon": result = abandon(args.attempt, args.reason)
         elif args.command == "sync": result = sync(args.attempt)
-        elif args.command == "validate": result = validate(args.attempt)
+        elif args.command == "validate": result = validate(args.attempt, with_results=args.with_results)
         elif args.command == "run": result = run(args.attempt, args.stage, args.cell, args.timeout)
         elif args.command == "reuse": result = reuse_data(args.attempt, args.from_attempt)
         elif args.command == "finish": result = finish(args.attempt, args.accept)

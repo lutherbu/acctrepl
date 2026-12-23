@@ -32,7 +32,7 @@ EXPORT_NAMES = {'samples':'samples','sample':'samples','sample-author':'samples'
 
 
 def runtime_executable(language, *, required=True):
-    default = {'stata': 'stata', 'r': 'Rscript', 'matlab': 'matlab'}[language]
+    default = {'stata': 'stata', 'r': 'Rscript', 'matlab': 'matlab', 'sas': 'sas_u8'}[language]
     variable = 'ACCTREPL_' + language.upper()
     name = os.environ.get(variable, default)
     location = shutil.which(name)

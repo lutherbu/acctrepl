@@ -11,6 +11,8 @@ from scripts import publication as pub
 
 
 ROUTE = 'prepared_reconstruction'
+MAX_FILE_ARGUMENTS = 256
+INPUT_LIST = 'ACCTREPL_INPUT_LIST'
 
 
 def record_path(paper_id):
@@ -204,6 +206,35 @@ def handoff(root, record, fingerprint):
             legacy.unlink(missing_ok=True)
 
 
+def _assigned_root(root, record, name):
+    """Verify a named operator prefix against its assigned, reviewed file."""
+    from scripts.preparation_record import read, resolve_input
+    for _, item in assigned_inputs(record):
+        if (item.get('locator') or {}).get('prefix') != name:
+            continue
+        file = resolve_input(root, item, record['paper_id'])
+        configured = Path(read(paths.prefix_map(root))[name]).resolve()
+        if not configured.is_dir() or configured == Path(configured.anchor):
+            raise ValueError(f'{name} must identify an existing data directory')
+        if name != 'ACCTREPL_SAS_ROOT' and not file.is_file():
+            raise ValueError(f'Missing assigned filing for {name}')
+        supplied = os.environ.get(name)
+        if supplied and Path(supplied).resolve() != configured:
+            raise ValueError(f'{name} differs from the reviewed preparation prefix map')
+        return str(configured)
+    return None
+
+
+def sas_root(root, record):
+    return _assigned_root(root, record, 'ACCTREPL_SAS_ROOT')
+
+
+def filing_roots(root, record):
+    """Resolve only recognized filing prefixes represented by actual assigned inputs."""
+    names = ('ACCTREPL_LM10X', 'ACCTREPL_SEC_RAW', 'ACCTREPL_SEC_PARSED')
+    return {name: path for name in names if (path := _assigned_root(root, record, name))}
+
+
 def file_resources(root, record):
     """Expose only assigned resources. Staged inputs must be at their handoff destination."""
     from scripts.preparation_record import resolve_input, staged_paper_id
@@ -223,6 +254,42 @@ def file_resources(root, record):
             stat = file.stat()
             local_versions[item['id']] = {'size': stat.st_size, 'mtime_ns': stat.st_mtime_ns}
     return variables, local_versions
+
+
+def file_bindings(record):
+    """Describe the SAS interface without putting a path to each filing on the command line."""
+    files = [(i, item) for i, item in assigned_inputs(record)
+             if item['locator'] and 'resource_id' not in item['locator']]
+    result = {}
+    direct = files
+    if len(files) > MAX_FILE_ARGUMENTS:
+        result['prepared_file_list'] = dict(variable=INPUT_LIST, count=len(files),
+                                            columns=['ordinal', 'input_id', 'filename'])
+        direct = [(i, item) for i, item in files if item['kind'] != 'public_download'][:MAX_FILE_ARGUMENTS]
+    result['prepared_file_variables'] = {item['id']: f'ACCTREPL_INPUT_{i}' for i, item in direct}
+    return result
+
+
+def sas_file_arguments(root, record, runtime):
+    """Materialize the verified input list in the private runtime only for large assignments."""
+    variables, _ = file_resources(root, record)
+    bindings = file_bindings(record)
+    if 'prepared_file_list' not in bindings:
+        return variables
+    direct = {name: variables[name] for name in bindings['prepared_file_variables'].values()}
+    listing = pub.inside(runtime, 'prepared-files.tsv')
+    with listing.open('x', encoding='utf-8', newline='') as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        stream.write('\t'.join(bindings['prepared_file_list']['columns']) + '\n')
+        for i, item in assigned_inputs(record):
+            name = f'ACCTREPL_INPUT_{i}'
+            if name in variables:
+                path = variables[name]
+                if any(ch in path for ch in ('\t', '\r', '\n')):
+                    raise ValueError(f"Unsupported control character in filename for {item['id']}")
+                stream.write(f"{i}\t{item['id']}\t{path}\n")
+    direct[INPUT_LIST] = str(listing)
+    return direct
 
 
 def verify_snapshot(root, folder, work, *, with_data=False, outcome=None):
