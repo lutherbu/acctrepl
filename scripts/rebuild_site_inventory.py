@@ -18,9 +18,10 @@ def inventory(root):
                     if subdir == 'packages']
     docs = ['README.md', 'LICENSE', 'docs/requirements.txt', 'skills/*/SKILL.md',
             'skills/*/references/*', 'skills/*/scripts/*.py']
+    review_dirs = ['output/feasibility_reproduction/reviews/', 'output/feasibility_execution/reviews/']
     tracked = subprocess.check_output(
-        ['git', 'ls-files', '--stage', '-z', '--', *package_dirs, *docs], cwd=root)
-    packages, documents = {}, []
+        ['git', 'ls-files', '--stage', '-z', '--', *package_dirs, *review_dirs, *docs], cwd=root)
+    packages, documents, reviews = {}, [], []
     for entry in tracked.decode('utf-8').split('\0'):
         if not entry:
             continue
@@ -32,11 +33,14 @@ def inventory(root):
             documents.append(path)
             continue
         parts = path.split('/')
+        if len(parts) == 4 and parts[2] == 'reviews' and path.endswith('.json'):
+            reviews.append(path)
+            continue
         if len(parts) < 5 or parts[-1] == '.gitkeep':
             continue
         package = '/'.join(parts[:4])
         packages.setdefault(package, []).append('/'.join(parts[4:]))
-    return {'documents': documents, 'packages': packages}
+    return {'documents': documents, 'packages': packages, 'reviews': reviews}
 
 
 def main():

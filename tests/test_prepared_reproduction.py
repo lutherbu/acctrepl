@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from scripts import feasibility_review
 from scripts import prepared_reproduction as binding
 from scripts import preparation_paths as paths
 from scripts import preparation_record
@@ -89,6 +90,46 @@ class PreparedReproductionTests(unittest.TestCase):
     def start(self):
         runs.prepare(self.pid)
         return Path(runs.assign(self.pid, 'build')['path'])
+
+    def add_availability_review(self):
+        name, note = feasibility_review.locations(self.pid, 'jar-123')
+        original = runs.read(self.root/name)
+        original['scopes'] = [dict(id='full_pipeline', requirement_ids=['R1'],
+                                   execution_readiness='no_runnable_code')]
+        runs.write(self.root/name, original)
+        self.report['provenance']['feasibility']['sha256'] = runs.sha(self.root/name)
+        runs.write(self.report_path, self.report)
+        draft = feasibility_review.template(self.root, self.pid, 'jar-123', 'preparation')
+        draft['checks'][0].update(status='local_available', finding='Dated source available.')
+        draft['coverage_check'] = 'Report lost years and unmatched issuers.'
+        draft['definition_checks'] = [dict(choice='Price', options=['Report date', 'Fiscal close'])]
+        runs.write(self.root/note, feasibility_review.finalize(self.root, draft))
+        return note
+
+    def test_review_preserves_scope_and_reaches_the_reproduction_worker(self):
+        note = self.add_availability_review()
+        frozen = self.report_path.read_bytes()
+        draft = preparation_record.template(self.root, self.pid, 'jar')
+        self.assertEqual(draft['fits'], self.report['fits'])
+        self.assertEqual(draft['issues'][-1]['evidence'], [note])
+        self.assertIn('lost years', draft['issues'][-1]['description'])
+        self.assertEqual(draft['requirements'][0]['status'], 'unresolved')
+        self.assertEqual(draft['requirements'][0]['input_ids'], [])
+        self.assertFalse(draft['inputs'])
+        self.assertEqual(self.report_path.read_bytes(), frozen)
+        work = runs.read(self.start()/'work_item.json')
+        self.assertEqual(work['feasibility_review_path'], note)
+        self.assertEqual(work['source_hashes'][str(self.root/note)], runs.sha(self.root/note))
+        self.assertEqual(runs.read(self.campaign)['inputs'][note], runs.sha(self.root/note))
+
+    def test_review_drift_after_freezing_is_rejected(self):
+        note = self.add_availability_review()
+        runs.prepare(self.pid)
+        changed = runs.read(self.root/note)
+        changed['coverage_check'] = 'A different plan.'
+        runs.write(self.root/note, changed)
+        with self.assertRaisesRegex(ValueError, 'Frozen campaign input changed'):
+            runs.assign(self.pid, 'build')
 
     def second_download(self, *, required):
         name = (paths.HANDOFF_DATA / self.pid / 'supplement/second.csv').as_posix()

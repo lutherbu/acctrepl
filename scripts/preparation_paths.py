@@ -8,6 +8,7 @@ from scripts.publication import inside, relative
 
 ENV = 'ACCTREPL_PREPARATION_SCRATCH'
 CONFIG = '.local/preparation-scratch.json'
+LEGACY_CAMPAIGN = '.local/preparation_campaign'  # Spelling in older private receipts.
 LEGACY_DATA = Path('output/preparations/data')
 HANDOFF_DATA = Path('output/reproductions/resources/prepared_inputs')
 
@@ -33,7 +34,7 @@ def campaign(root):
 def campaign_file(root, path):
     """Resolve a private campaign filename, including a historical pre-migration spelling."""
     base = campaign(root)
-    old = Path(root).resolve() / '.local/preparation_campaign'
+    old = Path(root).resolve() / LEGACY_CAMPAIGN
     path = Path(path).absolute()
     for prefix in (base, old):
         if path != prefix and path.is_relative_to(prefix):

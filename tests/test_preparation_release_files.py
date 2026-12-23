@@ -47,7 +47,7 @@ class PublicationFileChecks(unittest.TestCase):
                      PREFIX + '/../../stashed/data.json', BASE + '/work/source.json',
                      BASE + '/data.dta', BASE + '/tables/.hidden.csv', BASE + '/runtime/x.log',
                      BASE + '/tables/data.json', BASE + '/tables/../work_item.json', BASE + '//build.sas',
-                     '.local/preparation_campaign/queue.json', BASE + '/foo.json',
+                     'campaign/queue.json', 'candidate_search/preparations/transfers/raw.csv', BASE + '/foo.json',
                      'output/preparations/records/.local/W104.json'):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.check(name, b'{}')

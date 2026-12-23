@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview and explicitly approve a reviewed preparation release to origin/main."""
+"""Preview preparation releases and publish approved changes to origin/main."""
 import argparse
 import contextlib
 from copy import deepcopy
@@ -20,11 +20,13 @@ from zoneinfo import ZoneInfo
 
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
-from scripts import preparation_paths, publication, rebuild_indexes, rebuild_site_inventory, site_progress, update_paper_catalog
+from scripts import (feasibility_review, preparation_paths, publication, rebuild_indexes,
+                     rebuild_site_inventory, site_progress, update_paper_catalog)
 from scripts.update_paper_catalog import _atomic_write as write
 
-QUEUE = '.local/preparation_campaign/queue.json'
-PRIVATE = '.local/preparation_campaign/publication'
+# In manifests, private inputs are relative to preparation scratch; public inputs are relative to Git.
+QUEUE = 'campaign/queue.json'
+PRIVATE = 'campaign/publication'
 RETAIN_VERDICTS = PRIVATE + '/retain_verdicts.json'
 SCHEMA = 'skills/prepare-reproduction-data/references/output.schema.json'
 MANUAL = 'site/progress_overrides.json'
@@ -45,11 +47,7 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def location(root, relative):
-    prefix = '.local/preparation_campaign/'
-    if relative.startswith(prefix):
-        return publication.inside(preparation_paths.campaign(root), relative[len(prefix):])
-    return publication.inside(root, relative)
+location = publication.inside
 
 
 def read(root, relative):
@@ -121,8 +119,9 @@ def bootstrap_files(repo, original, parent):
 
 
 @contextlib.contextmanager
-def candidate(root, remote, private, expected=None, include=None):
-    with tempfile.TemporaryDirectory(prefix='candidate-', dir=private) as tmp:
+def candidate(root, remote, expected=None, include=None):
+    # A Git checkout can materialize a tracked symlink. Keep the disposable working tree outside Dropbox.
+    with tempfile.TemporaryDirectory(prefix='acctrepl-release-', dir='/tmp') as tmp:
         tree = Path(tmp) / 'git'
         git(root, 'clone', '--quiet', '--no-checkout', '--local', '--shared', '--', str(root), str(tree))
         git(tree, 'remote', 'set-url', 'origin', remote)
@@ -150,7 +149,7 @@ def candidate(root, remote, private, expected=None, include=None):
 
 @contextlib.contextmanager
 def locked(root):
-    private = location(root, PRIVATE)
+    private = location(preparation_paths.scratch(root), PRIVATE)
     private.mkdir(exist_ok=True, parents=True, mode=0o700)
     with location(private, 'publish.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -158,7 +157,7 @@ def locked(root):
 
 
 def queue_rows(root, tree, parent):
-    raw = read(root, QUEUE)
+    raw = read(preparation_paths.scratch(root), QUEUE)
     job = json.loads(raw)
     commit = job.get('selection_commit', '')
     if not COMMIT.fullmatch(commit) or not ancestor(tree, commit, parent):
@@ -200,6 +199,15 @@ def set_verdict(settings, cohort, identity, verdict):
     groups[verdict].sort()
 
 
+def reviewed_decision(tree, paper, path, raw, verdict):
+    """A later baseline review may deliberately restore the selection-day class."""
+    if not location(tree, path).is_file() or read(tree, path) != raw:
+        return False
+    review = feasibility_review.load(tree, paper['paper_id'], paper.get('package_id'))
+    return (review is not None and review['evidence'].get('preparation') == path
+            and review['classification'] == verdict)
+
+
 def collect(root, tree, parent, *, included=None):
     from scripts.preparation_record import validate_record
     from scripts.preparation_release_files import reviewed_reproduction, validate_public_file
@@ -209,9 +217,11 @@ def collect(root, tree, parent, *, included=None):
     local = json.loads(local_bytes)
     manual = deepcopy(starting)
     sources = {QUEUE: qhash, MANUAL: digest(local_bytes)}
+    scratch = preparation_paths.scratch(root)
+    campaign = preparation_paths.campaign(root)
     retained = set()
-    if location(root, RETAIN_VERDICTS).is_file():
-        raw_ids = read(root, RETAIN_VERDICTS)
+    if location(scratch, RETAIN_VERDICTS).is_file():
+        raw_ids = read(scratch, RETAIN_VERDICTS)
         ids = json.loads(raw_ids)
         if (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)
                 or len(set(ids)) != len(ids) or set(ids) - {p['paper_id'] for p in papers}):
@@ -231,10 +241,10 @@ def collect(root, tree, parent, *, included=None):
         raw = read(root, path)
         doc = json.loads(raw)
         # Only the coordinator's acceptance binds the exact bytes an independent reviewer saw.
-        job_path = f'.local/preparation_campaign/jobs/{pid}/state.json'
-        if not location(root, job_path).exists():
+        job_path = f'jobs/{pid}/state.json'
+        if not location(campaign, job_path).exists():
             continue
-        state = json.loads(read(root, job_path))
+        state = json.loads(read(campaign, job_path))
         if not state.get('preparation_sha256'):
             continue
         # During a recheck the job tracks the new work while its hash still identifies
@@ -257,6 +267,8 @@ def collect(root, tree, parent, *, included=None):
                 holds.append({'paper_id': pid, 'reason': 'The operator retained the current manual verdict'})
             elif original != decision(starting, cohort, identity) or original != decision(local, cohort, identity):
                 holds.append({'paper_id': pid, 'reason': 'A newer manual decision takes precedence'})
+            elif reviewed_decision(tree, paper, path, raw, individual(starting, cohort, identity)):
+                holds.append({'paper_id': pid, 'reason': 'The published baseline review supersedes this unchanged preparation'})
             else:
                 set_verdict(manual, cohort, identity, recommendation)
                 changes.append({'paper_id': pid, 'cohort': cohort, 'identity': identity,
@@ -265,9 +277,9 @@ def collect(root, tree, parent, *, included=None):
         proof_path = f'{PRIVATE}/reviews/{pid}.json'
         if included is not None and proof_path not in included:
             continue
-        if not location(root, proof_path).exists():
+        if not location(scratch, proof_path).exists():
             continue
-        proof_raw = read(root, proof_path)
+        proof_raw = read(scratch, proof_path)
         proof = json.loads(proof_raw)
         if proof.get('status') != 'accepted':
             continue
@@ -313,6 +325,16 @@ def load_manifest(private, token):
     return json.loads(raw)
 
 
+def manifest_sources(manifest):
+    # Historical digests cover the original key spelling. Translate only after reading the signed bytes.
+    legacy = preparation_paths.LEGACY_CAMPAIGN + '/'
+    sources = {('campaign/' + key[len(legacy):] if key.startswith(legacy) else key): sha
+               for key, sha in manifest['sources'].items()}
+    if len(sources) != len(manifest['sources']):
+        raise ValueError('Duplicate private source in preparation preview')
+    return sources
+
+
 def derive(root, tree, private, parent, original, bootstrap, remote, instant):
     from scripts.preparation_record import validate_record
     sources, selected, removals, manual, changes, holds = collect(root, tree, parent)
@@ -341,16 +363,18 @@ def derive(root, tree, private, parent, original, bootstrap, remote, instant):
     stage(tree, DERIVED - {PROGRESS})
     day = instant.astimezone(SGT).date().isoformat()
     stamp = instant.isoformat(timespec='seconds').replace('+00:00', 'Z')
-    before = json.loads(read(tree, PROGRESS))
+    before = read(tree, PROGRESS)
+    previous_snapshot = json.loads(before)
     current = site_progress.cohort_progress(tree, manual)
-    daily_owed = datetime.fromisoformat(before['updated_at']).astimezone(SGT).date().isoformat() != day
+    previous_stamp = site_progress._current_timestamp(tree / PROGRESS, current)
+    daily_owed = datetime.fromisoformat(previous_snapshot['updated_at']).astimezone(SGT).date().isoformat() != day
     signature = digest(encoded({'day': day, 'parent': parent, 'original': original, 'source_hashes': sources,
                                 'initial_tree': git(tree, 'write-tree').stdout.decode().strip()}))
     if location(private, 'latest.json').is_file():
         previous = load_manifest(private, json.loads(read(private, 'latest.json'))['preview'])
         if previous['signature'] == signature:
             stamp = previous['timestamp']
-    if files_changed(tree) or daily_owed or site_progress._current_timestamp(tree / PROGRESS, current) is None:
+    if files_changed(tree) or daily_owed or previous_stamp is None:
         write(tree / PROGRESS, rebuild_indexes.encoded({'updated_at': stamp, **current}))
         stage(tree, {PROGRESS})
     changed = sorted(files_changed(tree))
@@ -369,6 +393,13 @@ def derive(root, tree, private, parent, original, bootstrap, remote, instant):
                 raise ValueError('Private preview blob changed')
             write(target, raw)
             blobs[path] = sha
+    # Compare the frozen candidate bytes with the published snapshot at the new time.
+    # A JSON reformat or a change of file mode also goes to manual review.
+    timestamp_only = (parent == original and changed == [PROGRESS] and not changes
+                      and previous_stamp is not None and stamp.endswith('Z') and previous_stamp < stamp
+                      and before == rebuild_indexes.encoded(previous_snapshot)
+                      and blobs[PROGRESS] == digest(rebuild_indexes.encoded({**previous_snapshot, 'updated_at': stamp}))
+                      and not git(tree, 'diff', '--cached', '--summary', original, '--', PROGRESS).stdout)
     difference = git(tree, 'diff', '--cached', '--no-ext-diff', '--no-textconv', '--no-renames', original).stdout
     diff_sha = digest(difference)
     write(location(private, f'diffs/{diff_sha}.patch'), difference)
@@ -386,7 +417,7 @@ def derive(root, tree, private, parent, original, bootstrap, remote, instant):
     manifest = {'version': 1, 'parent': parent, 'origin_main': original, 'destination': digest(remote.encode()),
                 'bootstrap_files': bootstrap, 'release_day': day, 'timestamp': stamp, 'signature': signature,
                 'tree': git(tree, 'write-tree').stdout.decode().strip(), 'files': blobs, 'sources': sources,
-                'diff_sha256': diff_sha, 'preparations': reviewed,
+                'diff_sha256': diff_sha, 'preparations': reviewed, 'timestamp_only': timestamp_only,
                 'verdict_changes': changes, 'preserved_manual_decisions': holds,
                 'counts': {'project': current['project'], **{
                     name: {key: values['executed'] + values['unexecuted']
@@ -397,7 +428,7 @@ def derive(root, tree, private, parent, original, bootstrap, remote, instant):
 def preview(root, include=None, now=None):
     instant = now or datetime.now(timezone.utc)
     remote = remote_for(root)
-    with locked(root) as private, candidate(root, remote, private, include=include) as (tree, original, parent, bootstrap):
+    with locked(root) as private, candidate(root, remote, include=include) as (tree, original, parent, bootstrap):
         return derive(root, tree, private, parent, original, bootstrap, remote, instant)
 
 
@@ -473,27 +504,29 @@ def approve(root, token, sync=True):
         actual = remote_main(root, remote)
         if actual != manifest['origin_main']:
             if prior and COMMIT.fullmatch(prior.get('commit', '')) and prior.get('preview') == token:
-                with candidate(root, remote, private, expected=actual) as (tree, _, _, _):
+                with candidate(root, remote, expected=actual) as (tree, _, _, _):
                     prior_id = prior['commit']
                     # Recover from a successful push with a delayed or lost response.
                     if (ancestor(tree, prior_id, actual) and git(tree, 'rev-parse', prior_id+'^{tree}').stdout.decode().strip() == manifest['tree']
                             and (prior_id == manifest['parent'] or
                                  git(tree, 'rev-list', '-1', '--parents', prior_id).stdout.decode().split() == [prior_id, manifest['parent']])):
+                        write(location(private, completed_path), encoded({**prior, 'pushed': True}))
                         return prior_id, sync_checkout(root, remote, actual) if sync else 'Already published.'
             raise ValueError('Origin main advanced after preview. Generate a new preview.')
-        with candidate(root, remote, private, actual, manifest['parent']) as (tree, original, parent, bootstrap):
+        with candidate(root, remote, actual, manifest['parent']) as (tree, original, parent, bootstrap):
             if parent != manifest['parent'] or bootstrap != manifest['bootstrap_files']:
                 raise ValueError('Infrastructure base changed')
-            sources, selected, removals, _, _, _ = collect(root, tree, parent, included=manifest['sources'])
+            pinned_sources = manifest_sources(manifest)
+            sources, selected, removals, _, _, _ = collect(root, tree, parent, included=pinned_sources)
             # A later review of an already-published hold belongs to the next release.
             # Require the exact parent bytes and exclude any paper used in this release.
             affected = {row['paper_id'] for row in manifest['verdict_changes']}
             for path, current in list(sources.items()):
-                pinned = manifest['sources'].get(path)
+                pinned = pinned_sources.get(path)
                 if current == pinned or path in manifest['files'] or not path.startswith('output/preparations/records/'):
                     continue
                 pid = Path(path).stem
-                if (not pinned or pid in affected or f'{PRIVATE}/reviews/{pid}.json' in manifest['sources']
+                if (not pinned or pid in affected or f'{PRIVATE}/reviews/{pid}.json' in pinned_sources
                         or not location(tree, path).is_file()):
                     continue
                 prior_bytes = read(tree, path)
@@ -503,7 +536,7 @@ def approve(root, token, sync=True):
                         and prior_record.get('recommended_verdict') is None
                         and prior_record.get('review', {}).get('status') == 'accepted'):
                     sources[path] = pinned
-            if sources != manifest['sources']:
+            if sources != pinned_sources:
                 raise ValueError('Reviewed sources, campaign, or manual decisions changed. Generate a new preview.')
             if not manifest['files'].keys() <= (selected.keys() | removals | DERIVED):
                 raise ValueError('Unexpected release manifest paths')
@@ -533,8 +566,10 @@ def approve(root, token, sync=True):
                     if commit != prior['commit']:
                         raise ValueError('Stored commit mismatches the approval receipt')
                 else:
+                    subject = ('Refresh Pages progress timestamp' if manifest.get('timestamp_only')
+                               else 'Publish reviewed preparation results')
                     commit = git(tree, 'commit-tree', manifest['tree'], '-p', parent,
-                                 '-m', f"Publish reviewed preparation results for {manifest['release_day']}").stdout.decode().strip()
+                                 '-m', f"{subject} for {manifest['release_day']}").stdout.decode().strip()
                     commit_raw = git(tree, 'cat-file', 'commit', commit).stdout
                     write(location(private, f'commit_objects/{token}'), commit_raw)
                 if (git(tree, 'rev-parse', commit + '^{tree}').stdout.decode().strip() != manifest['tree']
@@ -549,6 +584,7 @@ def approve(root, token, sync=True):
                 remote, commit + ':refs/heads/main')
             if remote_main(tree, remote) != commit:
                 raise ValueError('GitHub main changed after push; inspect the branch before retrying')
+            write(location(private, completed_path), encoded({'commit': commit, 'preview': token, 'pushed': True}))
     return commit, sync_checkout(root, remote, commit) if sync else 'Published.'
 
 
@@ -556,8 +592,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=PROJECT, help='Research checkout (default: this repository)')
     sub = parser.add_subparsers(dest='command', required=True)
-    start = sub.add_parser('preview', help='Build an isolated preview without committing or pushing')
+    start = sub.add_parser('preview', help='Build an isolated preview of the daily release')
     start.add_argument('--notify', action='store_true', help='Notify the local desktop when an approval is pending')
+    start.add_argument('--publish-timestamp-only', action='store_true',
+                       help='Publish when the only change is a later updated_at in site/progress.json')
     sub.add_parser('pending', help='Read the latest saved preview, including resulting cohort counts, offline')
     start.add_argument('--include-commit', help='Full reviewed bootstrap commit directly above origin/main')
     release = sub.add_parser('approve', help='Approve the exact preview and push it to origin/main')
@@ -567,19 +605,25 @@ def main():
     try:
         root = args.root.resolve()
         if args.command in ('preview', 'pending'):
-            private = location(root, PRIVATE)
+            private = location(preparation_paths.scratch(root), PRIVATE)
             if args.command == 'preview':
                 token, p = preview(root, args.include_commit)
+                if args.publish_timestamp_only and p['timestamp_only']:
+                    approve(root, token)
             else:
                 token = json.loads(read(private, 'latest.json'))['preview']
                 p = load_manifest(private, token)
+            receipt_path = f'commits/{token}.json'
+            receipt = json.loads(read(private, receipt_path)) if location(private, receipt_path).is_file() else {}
+            published = receipt.get('commit') if receipt.get('pushed') else None
             print(json.dumps({'preview': token, 'date': p['release_day'], 'origin_main': p['origin_main'],
+                              'published_commit': published, 'timestamp_only': p.get('timestamp_only'),
                               'bootstrap_files': p['bootstrap_files'], 'files': sorted(p['files']),
                               'preparations': p['preparations'], 'diff': str(location(private, f"diffs/{p['diff_sha256']}.patch")),
                               'verdict_changes': p['verdict_changes'], 'preserved_manual_decisions': p['preserved_manual_decisions'],
                               'resulting_counts': p.get('counts'),
                               'receipt': str(location(private, f'previews/{token}.json'))}, indent=2))
-            if args.command == 'preview' and args.notify and (p['files'] or p['bootstrap_files']):
+            if args.command == 'preview' and args.notify and not published and (p['files'] or p['bootstrap_files']):
                 notify = shutil.which('notify-send')
                 if notify and os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
                     try:

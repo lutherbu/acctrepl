@@ -243,3 +243,49 @@ the wrapper sets the project root correctly for archived relative evidence paths
 The current helper validates schema 1.2. A recorded schema conversion is a
 coordinator review of existing outputs, not another independent Luna sweep;
 preserve the original aggregate, work items, review decisions and converter hashes.
+
+## Available-data review
+
+Use this procedure in both feasibility skills. The assessment records what the evidence establishes. The accompanying review records what the researcher can try with the available data. A shorter history can support an attempt even though complete original coverage is unverified. Preserve the native `data_status`, `attempt_ready` and code-readiness evidence. Report the review’s `classification` as the proposed decision for the next attempt, alongside any difference from the native assessment.
+
+### Review the baseline
+
+1. Start with the mandatory inputs of each assigned baseline fit, including supporting estimates, sample selection, reference populations, identifiers, leads and lags. Use the accepted preparation’s fit links when available. Check the paper’s definitions and table notes, then any relevant deposit code. An unrelated appendix, optional sensitivity test or unused vendor file cannot block a baseline.
+2. Identify the measured quantity, unit, frequency, population, date and joining keys. Check the actual product, fields, link files and current holding. Use the authorized catalog, bounded probes, reviewed downloads and the assigned deposit. A database name, an index page or a zero count in a short slice does not settle availability.
+3. If the source is available but the definition is ambiguous, put the conflict and source locations in the assessment’s review notes and the relevant fit issue or package action. In the review, record each choice and its plausible alternatives. Check the paper, cited definitions, data dictionary and code for sign, scale, timing, numerator, denominator, sample screen and links. Keep genuinely different constructs distinct. An unobserved treatment, proprietary score or hand-coded label has to be sourced or independently reconstructed.
+4. Use the available vintage within the original sample period. Retain required lags and leads. Specify how to measure the first and last usable years, internal gaps, unmatched identifiers, nonmissing values, sample attrition and remaining variation for each affected fit. Keep the original coverage flag unverified unless the evidence meets the assessment rules. Do not extend dates, fill missing values with zero, apply today's status retrospectively or infer a missing panel from a failed probe.
+5. If a mandatory input is missing, check the relevant companion files, aliases, dated crosswalks, current releases and accessible public or local equivalents. Require the same economic quantity and usable keys. A public series can replace a delivery channel. A field is usable only when its definition, units and linking keys support the intended construction. A present-day category is usable for a historical observation only when the paper specifies that convention or a dated source supports it. A different outcome, coarser unit or unrelated universe cannot replace a required variable. If the authors selected records from public documents, check whether the published criteria and dated identifiers allow independent reconstruction. If an author-specific link or irrecoverable historical classification is essential, record the failed alternatives and mark the affected source Blocked.
+
+### Record the decision
+
+| Input finding | Use when |
+|---|---|
+| `local_available` | Identified, accessible sources support a concrete construction. A variable choice, unknown vintage equivalence or uncertain length of history can remain. Specify how to check usable overlap. |
+| `public_acquisition_required` | An identified public file, series, table or archive still needs collection or transcription. Give the source, needed fields and identifiers, dates and next step. A temporary outage can leave an established public route in this class. |
+| `access_blocked` | The required observations, label, identifier, license or usable history could not be found after checking plausible routes. Include the missing item and alternatives checked. This is a decision for the current installation. No claim of global unavailability or provider denial is needed. |
+| `undetermined` | A specific unresolved question about the target, source identity or an incomplete access check still prevents a decision. Name the evidence that would resolve it. A timeout alone does not show the input is missing. |
+
+Where no usable intersection remains after all supported constructions and sources have been checked, change the review to Blocked. If a partial intersection remains estimable, use it and report how its population and dates differ. Verify the required pre/post, treatment/control and lag or lead observations. A shorter window with no identifying variation cannot support the same test. Never remove a mandatory variable to make a fit run. Stop after identifying a mandatory blocker. Otherwise cover every linked requirement exactly once, grouping inputs that share a finding.
+
+The helper takes the most restrictive finding in the order Blocked, Undetermined, Preparation required, Ready. For JAR it applies the original scope's code readiness through the shared matrix unless a documented [baseline setup recheck](../../check-execution-feasibility/SKILL.md#recheck-unresolved-baseline-code) resolves previously undetermined code. A data solution can leave the package Undetermined. Preserve N/A and separate manual exclusions. A planning verdict cannot grant access, certify a prepared handoff, change a prior execution or trigger a download.
+
+### Save the check
+
+After the native assessment is finalized and installed, run from the repository root. For JAR append `--package PACKAGE_ID` to the template command. If a reviewed preparation maps the actual baseline, append `--basis preparation`. Otherwise the template uses the assessment’s fit or selected scope IDs.
+
+For a subsequent JAR setup recheck with that preparation, also append `--setup`. Fill `setup_review` using the package skill. Preserve the original scope evidence, the source branch selected for the fits and all relevant issue IDs. Record one disposition and finding per issue. The helper keeps any remaining user setup or unresolved issue pending. With a documented preparation step and all issues accounted for, it applies the matrix with baseline code readiness `preparation_required`.
+
+```sh
+python3 scripts/feasibility_review.py template --paper PAPER_ID > DRAFT.json
+python3 scripts/feasibility_review.py finalize DRAFT.json
+python3 scripts/feasibility_review.py finalize DRAFT.json --write
+python3 scripts/feasibility_review.py check
+```
+
+Keep the draft private. Preserve the identity and evidence fields. Split `checks` by finding and fill each `status`, `requirement_ids` and `finding`. For a missing input add `alternatives_checked`. Cite named tables, fields, source documents or the linked requirement evidence. Fill `coverage_check` with the overlap or recovery test. For each ambiguity add a `definition_checks` entry with a `choice` and at least two distinct `options`. State which options are diagnostics. Leave the list empty when there is no defensible alternative. Use relative paths and public references only.
+
+Check the preview before saving. The helper writes one JSON under `output/feasibility_reproduction/reviews/` by paper ID or `output/feasibility_execution/reviews/` by package ID. It binds the assessment bytes and the requirement-to-fit links. A preparation-based review also binds the sample and model hashes. A package review identifies the execution scope and points to the recorded issues when code still prevents an attempt. If the scope changes, review those links again. Leave signed assessments, preparation reports and manual verdicts unchanged when running the helper.
+
+### Hand off the choices
+
+Preparation verifies real observations and inputs under the selected construction. Reproduction specifies the primary interpretation before viewing estimates, tries each defensible alternative on common support when possible, and reports choices that failed or were inapplicable. Vary one choice at a time unless definitions must move together to preserve units or timing. Record each difference in sample size and coverage along with the results. Do not select a specification for its agreement with the paper.

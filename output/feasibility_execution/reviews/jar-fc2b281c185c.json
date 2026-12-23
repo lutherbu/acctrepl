@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "paper_id": "jar-fc2b281c185c",
+  "package_id": "jar-fc2b281c185c",
+  "basis": "preparation",
+  "evidence": {
+    "assessment": "output/feasibility_execution/packages/jar-fc2b281c185c/assessment.json",
+    "assessment_sha256": "d2e9d89e02826cdf0b55733b441de2e3a8ab6f8cd9c541c9aef0c127974cd7b4",
+    "execution_scope": "full_pipeline",
+    "execution_issue_ids": [
+      "I_ANNUAL_FIELDS",
+      "I_FORMAT_HANDOFFS",
+      "I_HISTORY",
+      "I_SAS_RUNTIME",
+      "I_SAS_SORT"
+    ],
+    "preparation": "output/preparations/records/jar-fc2b281c185c.json",
+    "sample_sha256": "1b08390a5094918ca8adeafcf8ab9a7d4a74d7ca44efcd2737f516a53ceca7de",
+    "model_sha256": "af0db96885751cc8781be0106b9ec53df3801e8498a44c30374cd56a1137bc7c",
+    "scope_sha256": "c6bec6c096df4b845163d2346e5a388a5577a4c3a3eb34c3da3ab79600174821"
+  },
+  "checks": [
+    {
+      "status": "local_available",
+      "requirement_ids": [
+        "R_ANNUAL",
+        "R_QUARTERLY"
+      ],
+      "finding": "COMP.FUNDA and FUNDQ supply annual and quarterly measures. Use historical SICH from the annual panel or COMP.CO_INDUSTRY before considering the SIC fallback. Union elections do not enter the selected Table 3 fits."
+    }
+  ],
+  "coverage_check": "Verify fiscal-year and quarter alignment, persistence and rolling cost estimates including the pre-1978 lookback. Test temporal SIC assignment separately from the company fallback. Report usable years, missing industry codes and overlap after linking the intermediate estimates.",
+  "definition_checks": [
+    {
+      "choice": "Leverage",
+      "options": [
+        "DLTT divided by AT per the appendix",
+        "sum of DLTT and DLC divided by AT per code"
+      ]
+    },
+    {
+      "choice": "Industry",
+      "options": [
+        "dated SICH only",
+        "include documented historical SIC fallback when SICH is missing"
+      ]
+    },
+    {
+      "choice": "Industry fallback source",
+      "options": [
+        "Use the company SIC fallback in the deposit after its SICH fill steps",
+        "Use the dated CRSP SICCD only where a valid security link can be established"
+      ]
+    }
+  ],
+  "setup_review": {
+    "baseline_source_scope": "full_pipeline",
+    "original_execution_readiness": "undetermined",
+    "checked_on": "2026-12-23",
+    "runtime_check": "Host SAS 9.4 TS1M8 reports SAS/STAT 15.3. Stata 18 resolves winsor, ftools and reghdfe, with asreg and its Mata library present in the reproduction resources. Annual and quarterly Compustat fields, COMPANY and CO_INDUSTRY opened read-only.",
+    "public_sources": [],
+    "issue_checks": [
+      {
+        "disposition": "verified",
+        "issue_ids": [
+          "I_SAS_RUNTIME"
+        ],
+        "finding": "SAS starts on the host with the STAT product available for PROC REG. No study regressions were run."
+      },
+      {
+        "disposition": "verified",
+        "issue_ids": [
+          "I_ANNUAL_FIELDS"
+        ],
+        "finding": "Use FUNDA.SICH and dated CO_INDUSTRY.SICH. COMPANY exposes the SIC fallback and STATE kept at import. Code using present-day SIC must flag those substitutions."
+      },
+      {
+        "disposition": "preparation_required",
+        "issue_ids": [
+          "I_HISTORY"
+        ],
+        "finding": "Probes found annual ingredients in 1977–84 and 1985–2016 and quarterly sales and SG&A in 1974–2016. Earlier SICH coverage is thinner. CRSP.STOCKNAMES contains period-valid SICCD records overlapping 1978–84. Test the dated CCM fallback separately and report its match rate."
+      },
+      {
+        "disposition": "preparation_required",
+        "issue_ids": [
+          "I_FORMAT_HANDOFFS",
+          "I_SAS_SORT"
+        ],
+        "finding": "Codes for JAR.do lines 141–228 exchange compa_q, compa_q1 and b_dec_16. Use typed transfers preserving GVKEY padding, dates, order and row counts. Correct desending to descending at 207 and check the selected quarters before PROC REG."
+      }
+    ],
+    "next_step": "Separate the interleaved SAS and Stata stages, add the project ado path for the session and reconcile the handoffs and rolling windows before attempting the two Table 3 fits."
+  },
+  "data_status": "local_available",
+  "execution_readiness": "preparation_required",
+  "classification": "ready",
+  "route": "prepare_and_execute"
+}

@@ -485,8 +485,11 @@ class AcquisitionTests(unittest.TestCase):
     def test_server_ignores_range_and_truncated_body(self):
         self.source['requests'][0]['byte_range'] = [0, 3]
         self.write_plan()
-        with self.assertRaisesRegex(acquire.Stop, 'bounded range'):
+        with self.assertRaisesRegex(acquire.Stop, 'bounded range') as rejected:
             self.run_command('fetch', phase='pilot')
+        self.assertIn('HTTP 200',str(rejected.exception))
+        self.assertIn(f'{len(self.data)} bytes in Content-Length',str(rejected.exception))
+        self.assertEqual(self.run_command('estimate')['used_bytes'],0)
         self.remote.side_effect = lambda *args: Response(b'ab', 206, declared=4, content_range=
                                                          'bytes 0-3/22')
         with self.assertRaisesRegex(acquire.Stop, 'incomplete response'):
@@ -664,6 +667,51 @@ class AcquisitionTests(unittest.TestCase):
                     OPEN_REMOTE(self.source, self.source['requests'][0])
             self.assertEqual(make.return_value.open.call_count, 1)
 
+    def test_sec_bulk_gateway_retries_are_bounded_and_completed_files_resume(self):
+        first, second = ('https://www.sec.gov/Archives/' + name for name in ('first.txt', 'second.txt'))
+        self.source['requests'][1].update(url=first, path='first.txt')
+        self.source['requests'].append({**self.source['requests'][1], 'url':second, 'path':'second.txt'})
+        self.write_plan()
+        self.run_command('fetch', phase='pilot')
+        self.run_command('pilot-ok', source='archive', note='Verified the pilot')
+        self.remote.side_effect = OPEN_REMOTE
+        with (patch.dict(os.environ, {'ACCTREPL_US_DATA_PROXY':'http://proxy.invalid:3128'}),
+              patch.object(acquire.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]),
+              patch.object(acquire, 'build_opener') as make, patch.object(acquire.time, 'sleep') as sleep):
+            gateway = make.return_value.open
+            def error(url, code):
+                return acquire.HTTPError(url, code, 'Gateway error', Message(), BytesIO())
+            gateway.side_effect = [error(first, 502), error(first, 504), Response(self.data),
+                                   error(second, 504), error(second, 502), error(second, 504)]
+            with self.assertRaisesRegex(acquire.Stop, 'HTTP 504'):
+                self.run_command('fetch', phase='bulk')
+            self.assertEqual([call.args[0].full_url for call in gateway.call_args_list], [first]*3 + [second]*3)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 20, 5, 20])
+            gateway.side_effect = [Response(self.data)]
+            files = self.run_command('fetch', phase='bulk')['files']
+            self.assertEqual([f['cached'] for f in files], [True, False])
+            self.assertEqual(gateway.call_count, 7)
+            self.assertEqual(gateway.call_args.args[0].full_url, second)
+        self.assertEqual(self.run_command('estimate')['used_bytes'], len(self.data)*3)
+
+    def test_gateway_retry_respects_source_phase_method_and_provider_directives(self):
+        cases = [('sec.gov','bulk','GET',502,'120'), ('sec.gov','bulk','GET',429,None),
+                 ('sec.gov','bulk','GET',403,None), ('sec.gov','pilot','GET',502,None),
+                 ('sec.gov','bulk','POST',502,None), ('example.gov','bulk','GET',504,None)]
+        with (patch.dict(os.environ, {'ACCTREPL_US_DATA_PROXY':'http://proxy.invalid:3128'}),
+              patch.object(acquire.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]),
+              patch.object(acquire, 'build_opener') as make):
+            for host, phase, method, code, after in cases:
+                with self.subTest(host=host, phase=phase, method=method, code=code, after=after):
+                    url = f'https://{host}/filing'
+                    headers = Message()
+                    if after:
+                        headers['Retry-After'] = after
+                    make.return_value.open.side_effect = acquire.HTTPError(url, code, 'HTTP error', headers, BytesIO())
+                    with self.assertRaises(acquire.Stop) as caught:
+                        OPEN_REMOTE(self.source, {'url':url, 'phase':phase, 'method':method})
+                    self.assertNotIsInstance(caught.exception, acquire.RetryableSecGatewayError)
+
     def test_sec_contact_is_scoped_to_https_sec_hosts(self):
         urls = ['https://www.sec.gov/Archives/edgar/full-index/',
                 'https://data.sec.gov/submissions/',
@@ -700,6 +748,10 @@ class AcquisitionTests(unittest.TestCase):
         self.source['requests'][0]['estimated_bytes'] = 7
         self.source['requests'][0]['url'] = 'https://example.gov/oneyear'
         self.write_plan()
+        with self.assertRaisesRegex(acquire.Stop, 'approved per-request') as rejected:
+            self.run_command('fetch', phase='pilot')
+        self.assertIn(f'{len(self.data)} bytes in Content-Length against a 7-byte cap',str(rejected.exception))
+        self.assertEqual(self.run_command('estimate')['used_bytes'],0)
         self.remote.side_effect = lambda *args: Response(self.data, declared=False)
         with self.assertRaisesRegex(acquire.Stop, 'declared upper bound'):
             self.run_command('fetch', phase='pilot')

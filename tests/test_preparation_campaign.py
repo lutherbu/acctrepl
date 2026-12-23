@@ -119,10 +119,12 @@ class PreparationCampaignTests(unittest.TestCase):
         self.assertEqual(self.store, self.root.parent/'private-data/campaign')
         job = self.store_returned_draft(self.pid)
         revision = c.read(job/'revision.json')
-        historic = self.root/'.local/preparation_campaign'/job.relative_to(self.store)/'rejection.json'
+        old_root = self.root / c.preparation_paths.LEGACY_CAMPAIGN
+        historic = old_root / job.relative_to(self.store) / 'rejection.json'
         c.write(job/'revision.json', {**revision, 'review':str(historic)})
         self.assertEqual(c.correction_draft(job, c.REVIEW_CORRECTION, root=self.root), revision['draft_sha256'])
-        self.assertFalse((self.root/'.local/preparation_campaign').exists())
+        self.assertEqual(c.preparation_paths.campaign_file(self.root, historic), job/'rejection.json')
+        self.assertFalse(old_root.exists())
         for setting in ('../overridden', '.', '..'):
             with self.subTest(setting=setting), patch.dict(os.environ, {c.preparation_paths.ENV:setting}):
                 if setting == '../overridden':
@@ -392,6 +394,7 @@ class PreparationCampaignTests(unittest.TestCase):
         work.mkdir()
         threads=[]
         settings = {'ACCTREPL_SEC_USER_AGENT': 'Example Institution admin@example.org',
+                    'ACCTREPL_DATA_USER_AGENT': 'Example Institution fallback@example.org',
                     'ACCTREPL_US_DATA_PROXY': 'http://proxy.invalid:3128'}
         with patch.dict(os.environ, settings), patch.object(c.subprocess,'Popen',return_value=proc) as popen:
             self.assertEqual(c.launch(self.root,home,'test','prompt',1,thread_started=threads.append,writable=work),
@@ -404,6 +407,7 @@ class PreparationCampaignTests(unittest.TestCase):
         self.assertEqual(popen.call_args.kwargs['cwd'],work)
         self.assertNotIn('ACCTREPL_US_DATA_PROXY',popen.call_args.kwargs['env'])
         self.assertNotIn('ACCTREPL_SEC_USER_AGENT',popen.call_args.kwargs['env'])
+        self.assertNotIn('ACCTREPL_DATA_USER_AGENT',popen.call_args.kwargs['env'])
         self.assertEqual(threads,['abc'])
         receipt,=home.glob('test-*/receipt.json')
         self.assertEqual(c.read(receipt)['usage'],{'input_tokens':5})
@@ -426,7 +430,10 @@ class PreparationCampaignTests(unittest.TestCase):
         request=dict(plan=plan.name,phase='bulk',source='b',plan_sha256=c.sha(plan))
         c.write(req,request)
         proc = subprocess.CompletedProcess([],2,'',json.dumps({'error':'approval_required'}))
-        with patch.object(c,'launch',return_value=('reviewer','{"accepted":true,"notes":["actual source approved"]}')) as review, \
+        settings = {'ACCTREPL_US_DATA_PROXY':'http://proxy.invalid:3128',
+                    'ACCTREPL_SEC_USER_AGENT':'Example Institution private@example.org'}
+        with patch.dict(os.environ,settings), \
+                patch.object(c,'launch',return_value=('reviewer','{"accepted":true,"notes":["actual source approved"]}')) as review, \
                 patch.object(c.subprocess,'run',return_value=proc) as broker:
             reply=c.review_acquisition(self.root,self.row,job,'builder',1,req)
             prompt=review.call_args.args[3]
@@ -438,7 +445,16 @@ class PreparationCampaignTests(unittest.TestCase):
             cmd=broker.call_args.args[0]
             self.assertEqual(cmd[2],'run')
             self.assertNotIn('approve',cmd)
-            proof=c.read(Path(cmd[cmd.index('--review')+1]))
+            proof_path=Path(cmd[cmd.index('--review')+1])
+            proof=c.read(proof_path)
+            routing=proof_path.with_name('broker-routing.json')
+            evidence=c.read(routing)
+            self.assertIn(str(routing),prompt)
+            self.assertEqual(evidence['plan_sha256'],proof['plan_sha256'])
+            self.assertIs(evidence['us_proxy_configured'],True)
+            self.assertIs(evidence['sec_https_contact_configured'],True)
+            for private_value in settings.values():
+                self.assertNotIn(private_value,prompt+routing.read_text())
             self.assertEqual(proof['sources'],['a','b'])
             self.assertEqual((proof['phase'],proof['source']),('bulk','b'))
             plan.unlink()
