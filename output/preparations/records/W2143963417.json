@@ -3,8 +3,8 @@
   "paper_id": "W2143963417",
   "package_id": null,
   "cohort": "cited",
-  "status": "unresolved",
-  "recommended_verdict": "undetermined",
+  "status": "prepared",
+  "recommended_verdict": null,
   "provenance": {
     "sample": {
       "path": "output/samples/records/W2143963417.json",
@@ -26,18 +26,23 @@
       "path": "papers/pdf/W2143963417.pdf",
       "sha256": "61d55e1452f3891601d4962a0059d765648b00623091beafdacb0ffe7135fa9d"
     },
-    "skill_sha256": "215df8fc089106e064e9509d9dc093532db59d4e3e13716e3ad7ea5febbde824"
+    "skill_sha256": "90c873de2e896148c1630dd6a3288105526a40e3b7dcc1fba9151a60d178cdf5"
   },
   "inputs": [
     {
       "id": "comp_funda_local",
       "kind": "local_resource",
       "role": "observations",
-      "name": "COMP.FUNDA local SAS resource",
+      "name": "COMP.FUNDA local annual Compustat resource",
       "fields": [
         "gvkey",
         "datadate",
         "fyear",
+        "indfmt",
+        "consol",
+        "popsrc",
+        "datafmt",
+        "curcd",
         "ib",
         "at",
         "ceq",
@@ -45,14 +50,16 @@
         "prcc_f",
         "csho",
         "sich",
-        "oiadp"
+        "oibdp",
+        "hiid",
+        "iid"
       ],
       "identifiers": [
         "gvkey",
         "datadate",
         "fyear"
       ],
-      "coverage": "Read 100 rows on 2026-11-27; all requested columns were present and the exact resource was readable. datadate sample ranges 365–12204 SAS days (YYMMDDN8); a 100-row slice only. Probe reports coverage_verified=false; this does not establish the study's required period/population.",
+      "coverage": "Read-only COMP.FUNDA filtered to indfmt=INDL, datafmt=STD, consol=C and popsrc=D. The aggregate has fiscal years 1950–2021; a targeted read covered fiscal years 1950–2006 (377,531 rows, DATADATE 1950-06-30 through 2007-05-31) for first-observed Compustat age and the 1976–2006 baseline window. In 1976–2006, IB, AT, CEQ, SALE, PRCC_F, CSHO, CURCD and OIBDP occur in every year, but not always jointly. No duplicate GVKEY×DATADATE keys were found. SICH is present in the broad aggregate from 1982; in the customer/financial prescreen none of the 1977–1983 rows and only 3, 5 and 5 rows in 1984–1986 have SICH. CURCD is USD or CAD in 1977–2006: 272,862 USD and 25,871 CAD firm-years. Among 298,733 current firm-years, 272,971 have a single prior 12-month record, 208 have a currency switch, and 25,762 have no prior record. Use same-CURCD guards for cross-year ratios and growth. The physical Compustat file also contains HIID and IID; both were read to identify the contemporaneous price issue in COMP.SECM. Monetary accounting fields IB, AT, CEQ and SALE are in millions of the reported currency; PRCC_F is currency per share and CSHO is millions of shares.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -62,31 +69,31 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "output/feasibility_reproduction/records/W2143963417.json#catalog_comp_funda",
-        "probe-comp-funda-receipt.json SHA-256 d361d36c3cd7ec66c7babb4ebc57e349895941ad5d74c107419674dd8ba348c2; checked 2026-11-27; readable=true; rows_read=100; requested fields present; coverage_verified=false."
+        "Local catalog entry COMP.FUNDA; filtered native aggregate comp_funda.csv SHA-256 9e6f51398784701398ebfb4740eed28978c8f2ebecd2080cc8082b687862ab47; currency_customer24b.sas SHA-256 2daea43f783bffa6af011ad23f8d1917d7d820d6745a1954dcec662e9b726f9a; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b.",
+        "The COMP.FUNDA catalog labels IB as Income Before Extraordinary Items, OIBDP as Operating Income Before Depreciation, CURCD as ISO Currency Code, PRCC_F as fiscal annual close price and CSHO as Common Shares Outstanding."
       ]
     },
     {
       "id": "compseg_customer_local",
       "kind": "local_resource",
       "role": "observations",
-      "name": "COMPSEG.WRDS_SEG_CUSTOMER local SAS resource",
+      "name": "COMPSEG.WRDS_SEG_CUSTOMER local customer sales resource",
       "fields": [
         "gvkey",
+        "srcdate",
         "cid",
         "cnms",
         "salecs",
+        "ctype",
         "sid",
-        "stype",
-        "srcdate"
+        "stype"
       ],
       "identifiers": [
         "gvkey",
-        "cid",
-        "sid",
-        "srcdate"
+        "srcdate",
+        "cid"
       ],
-      "coverage": "Read 100 rows on 2026-11-27; all requested columns were present and the exact resource was readable. srcdate sample ranges 7456–20239 SAS days (YYMMDDN8); a 100-row slice only. Probe reports coverage_verified=false; this does not establish the study's required period/population.",
+      "coverage": "Read-only CTYPE=COMPANY rows have actual SRCDate coverage 1977–2007: 200,960 rows from 13,495 suppliers, 173,644 nonmissing SALECS and 173,635 positive SALECS. All nonmissing CID values are unique within GVKEY+SRCDATE and there are no duplicate GVKEY+SRCDATE+CID keys. Exact SRCDATE=COMP.FUNDA DATADATE joins cover 90,072 company supplier-dates for fiscal years 1977–2006. Across those matched dates, 78,207 have all customer sales present and 11,865 have at least one missing value; missing is not zero. 13,056 matched dates have repeated or missing names, so CNMS is not the key. The source has no separate customer currency field; SALECS is paired to the supplier-period SALE/CURCD and concentration is computed as a same-reporter-period ratio.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -96,67 +103,34 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "output/feasibility_reproduction/records/W2143963417.json#catalog_compseg_wrds_seg_customer",
-        "probe-compseg-customer-receipt.json SHA-256 52d07a08303c505964997bb60b6729d5ba9740ddf961729e023132f16f6077f1; checked 2026-11-27; readable=true; rows_read=100; requested fields present; coverage_verified=false."
-      ]
-    },
-    {
-      "id": "seglink_local",
-      "kind": "local_resource",
-      "role": "identifiers",
-      "name": "WRDSAPPS.SEGLINK local SAS resource",
-      "fields": [
-        "gvkey",
-        "cid",
-        "cnms",
-        "cgvkey",
-        "scusip",
-        "ctic",
-        "cconm",
-        "srcdate"
-      ],
-      "identifiers": [
-        "gvkey",
-        "cid",
-        "cgvkey",
-        "srcdate"
-      ],
-      "coverage": "Read 100 rows on 2026-11-27; all requested columns were present and the exact resource was readable. srcdate sample ranges 6878–18535 SAS days (YYMMDD10); a 100-row slice only. Probe reports coverage_verified=false; this does not establish the study's required period/population.",
-      "source_url": null,
-      "locator": {
-        "prefix": "ACCTREPL_SAS_ROOT",
-        "relative_path": "wrdsapps/linking/seglink/seglink.sas7bdat"
-      },
-      "sha256": null,
-      "bytes": null,
-      "recipe": null,
-      "evidence": [
-        "output/feasibility_reproduction/records/W2143963417.json#catalog_wrdsapps_seglink",
-        "probe-wrdsapps-seglink-receipt.json SHA-256 27e8f74d2755026d52087825b9c02e40a3ebdbc92af9cbc2c35dd4630d5e0030; checked 2026-11-27; readable=true; rows_read=100; requested fields present; coverage_verified=false."
+        "Local catalog entry COMPSEG.WRDS_SEG_CUSTOMER; cc_coverage24.lst SHA-256 7fb5ec89ed9503655757b478c9c89eafb77d59ac3ee1336d78b44801b2f66548; cc_company24.lst SHA-256 174986fd0d48ec90b08208e2001c2baa4b61158ab9083246dc50ffbaf6679f89; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b; sales_share24b.lst SHA-256 146ffd85b7bdb9268d1cf12c71cca29862a552db71c5975b9fb9740d7c484c8e.",
+        "The catalog labels CTYPE as Customer Type, CID as Customer Identifier, CNMS as Customer Name, SALECS as Customer Sales and SRCDATE as Source Date - Segment Customer."
       ]
     },
     {
       "id": "compseg_segment_local",
       "kind": "local_resource",
       "role": "observations",
-      "name": "COMPSEG.WRDS_SEGMERGED local SAS resource",
+      "name": "COMPSEG.WRDS_SEGMERGED local segment resource",
       "fields": [
         "gvkey",
+        "datadate",
+        "srcdate",
         "stype",
         "sid",
-        "datadate",
         "sales",
-        "SICS1",
-        "SICS2",
+        "sics1",
+        "sics2",
         "snms"
       ],
       "identifiers": [
         "gvkey",
-        "sid",
+        "datadate",
+        "srcdate",
         "stype",
-        "datadate"
+        "sid"
       ],
-      "coverage": "Read 100 rows on 2026-11-27; all requested columns were present and the exact resource was readable. datadate sample ranges 6209–10988 SAS days (YYMMDDN8); a 100-row slice only. Probe reports coverage_verified=false; this does not establish the study's required period/population.",
+      "coverage": "Read-only segment file has annual datadate support from 1976–2007. In the customer/financial prescreen, using the current reporting vintage DATADATE=SRCDATE and distinct SID, BUSSEG is observed for 1,606/1,606 1970s candidates, 11,786/11,786 1980s candidates, 19,292/19,359 1990s candidates and 9,822/10,450 2000s candidates. OPSEG appears for 616 2000s candidates; 12 have neither BUSSEG nor OPSEG in that prescreen. These are aggregate support counts, not final sample counts.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -166,15 +140,169 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "output/feasibility_reproduction/records/W2143963417.json#catalog_compseg_wrds_segmerged",
-        "probe-compseg-segment-receipt.json SHA-256 a57689b9755848c130a9b0dba0a512ec95476720f85af05e6b8214c9eccd9a1b; checked 2026-11-27; readable=true; rows_read=100; requested fields present; coverage_verified=false."
+        "Local catalog entry COMPSEG.WRDS_SEGMERGED; compseg_wrds_segmerged.csv SHA-256 1bc9492f0d1da466a5b1ec7fc8f1257e366a0d9a158236f6deff88215195c2f5; cc_company24.lst SHA-256 174986fd0d48ec90b08208e2001c2baa4b61158ab9083246dc50ffbaf6679f89.",
+        "The catalog provides STYPE, SID, DATADATE, SRCDATE, SALES, SICS1 and SICS2 in COMPSEG.WRDS_SEGMERGED."
+      ]
+    },
+    {
+      "id": "seglink_local",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "WRDSAPPS.SEGLINK customer mapping candidate resource",
+      "fields": [
+        "gvkey",
+        "srcdate",
+        "cid",
+        "cnms",
+        "cgvkey",
+        "scusip",
+        "ctic",
+        "cconm"
+      ],
+      "identifiers": [
+        "gvkey",
+        "srcdate",
+        "cid",
+        "cgvkey"
+      ],
+      "coverage": "Read-only WRDSAPPS.SEGLINK contains 83,981 rows over 1976–2007 with the candidate name/GVKEY columns present. Historical link validity, mapping accuracy and manual EDGAR correction history are not verified; this input is retained for the paper-level identifiable-customer requirement and is not required by either assigned Panel A fit.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "wrdsapps/linking/seglink/seglink.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": null,
+      "evidence": [
+        "Local catalog entry WRDSAPPS.SEGLINK; wrdsapps_seglink.csv SHA-256 9d0651c8a7d522da0ce84baa2e2613889d5f8f816a97b9c4e895ad17b6a08c46; mapping validity and manual corrections are not established."
+      ]
+    },
+    {
+      "id": "crsp_ccm_local",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "CRSP.CCMXPF_LINKTABLE dated Compustat/CRSP link history",
+      "fields": [
+        "gvkey",
+        "linktype",
+        "linkprim",
+        "linkdt",
+        "linkenddt",
+        "lpermno"
+      ],
+      "identifiers": [
+        "gvkey",
+        "lpermno",
+        "linkdt",
+        "linkenddt"
+      ],
+      "coverage": "The dated link alternative was applied at supplier fiscal DATADATE for 1977–2006, using LC/LU links, primary markers P/C, positive LPERMNO, and effective LINKDT/LINKENDDT bounds. Unique two-digit SIC recovery and gaps are reported in the design note.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "crsp/a_ccm/ccmxpf_linktable.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": null,
+      "evidence": [
+        "Local catalog entries CRSP.CCMXPF_LINKTABLE and CRSP.MSENAMES; cc_link24.lst SHA-256 33a0dbadb49e89f8f8bb62ce414edf22b40814a0e824315d1a4dcb65e2a8a012ff.",
+        "The CRSP.CCMXPF_LINKTABLE catalog entry contains GVKEY, LINKTYPE, LINKPRIM, LINKDT, LINKENDDT and LPERMNO."
+      ]
+    },
+    {
+      "id": "crsp_msenames_local",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "CRSP.MSENAMES dated company SIC history",
+      "fields": [
+        "permno",
+        "namedt",
+        "nameendt",
+        "siccd"
+      ],
+      "identifiers": [
+        "permno",
+        "namedt",
+        "nameendt"
+      ],
+      "coverage": "The dated MSENAMES alternative was joined by linked PERMNO with NAMEDT<=supplier fiscal DATADATE<=NAMEENDT for the 1977–2006 diagnostic. No future/current header SIC was backfilled.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "crsp/a_stock/msenames.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": null,
+      "evidence": [
+        "Local catalog entries CRSP.CCMXPF_LINKTABLE and CRSP.MSENAMES; cc_link24.lst SHA-256 33a0dbadb49e89f8f8bb62ce414edf22b40814a0e824315d1a4dcb65e2a8a012ff.",
+        "The CRSP.MSENAMES catalog entry contains PERMNO, NAMEDT, NAMEENDT and SICCD."
+      ]
+    },
+    {
+      "id": "frb_fx_daily_local",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "FRB.FX_DAILY CAD-to-USD daily exchange rate",
+      "fields": [
+        "date",
+        "dexcaus"
+      ],
+      "identifiers": [
+        "date"
+      ],
+      "coverage": "The local daily series has dates 1971-01-04 through 2025-02-07 and 13,573 nonmissing DEXCAUS observations. DEXCAUS is labelled C$/US$. All 25,871 CAD-denominated Compustat fiscal firm-years have a positive latest same-month rate dated on or before DATADATE; 17,225 have an exact-date rate. The matched FYE rate dates span 1977-06-30 through 2007-05-31.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "frb/fx_daily.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": null,
+      "evidence": [
+        "Local catalog entry FRB.FX_DAILY; fx_currency24.sas SHA-256 49174a5b6f9fd526802f656a50bf3d77e12bdd7e82c8d933b37e605e07dd9706; fx_currency24.lst SHA-256 16663eb87d5bd7ff7cf9facbabb5942a0e6d0a7ac4cca4786b39f58ad1fafd30.",
+        "The FRB.FX_DAILY catalog entry labels DEXCAUS as Exchange Rate for Canada (C$/US$)."
+      ]
+    },
+    {
+      "id": "comp_secm_local",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "COMP.SECM local monthly security price and currency resource",
+      "fields": [
+        "gvkey",
+        "iid",
+        "datadate",
+        "curcdm",
+        "prccm"
+      ],
+      "identifiers": [
+        "gvkey",
+        "iid",
+        "datadate"
+      ],
+      "coverage": "The read-only catalog lists COMP.SECM with 8,509,070 rows and the exact fields GVKEY, IID, DATADATE, CURCDM and PRCCM. Positive monthly prices in the targeted read have 3,855,025 rows dated 1976-01-31 through 2007-12-31; CURCDM is USD on 3,313,879 rows dated 1976-01-31 through 2007-12-31, CAD on 541,143 rows dated 1981-01-31 through 2007-12-31, and blank on 3 rows. PRCCM is a monthly close price per share in CURCDM. On the 43,202-row customer/annual-financial support screen, a contemporaneous GVKEY+DATADATE and PRCC_F≈PRCCM match, prioritized by Funda HIID and then IID fallback, assigns a price currency to 42,916 rows: 42,488 USD and 428 CAD. There were 277 with no price match and 9 matched but unresolved/conflicting issue currency; three of the latter had multiple price currencies. Among resolved pairs, none disagreed with annual accounting CURCD in this support screen. This is a support diagnostic before final segment, SIC and model screens, not a final sample count.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "comp/d_na/secm.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": null,
+      "evidence": [
+        "Local catalog entry COMP.SECM; catalog reports 8,509,070 rows and labels CURCDM as ISO Currency Code - Monthly and PRCCM as Price - Close - Monthly.",
+        "The authorized read-only receipt market_currency24.sas SHA-256 2bd55787026983d3e7cac5554ab80a3d0e66c2848af8d7767ec505e7c6d5a1db; market_currency24.lst SHA-256 b8d2277fc002dcfd69a4f589bb93b76a8be12ca74ba776fe20a96d56a68b0893; market_currency24.log SHA-256 5f4c66cf4843a0495375b8b79f9b837a24c24b96742eb893edb052ba87fc08aa."
       ]
     }
   ],
   "issues": [
     {
       "code": "design_note",
-      "description": "For supplier_roa_full_sample, remove customer_gvkey_link from this fit while retaining it as a paper-level requirement. Equation (1) constructs CC from all reported major-customer sales divided by supplier sales; the paper explicitly says CC includes private customers that cannot be linked to Compustat. Table 2 Panel A is the full-supplier sample; identifiable-customer linkage and customer attributes belong to Panel B.",
+      "description": "For supplier_roa_full_sample, remove customer_gvkey_link from this fit while retaining it as a paper-level requirement. Equation (1) constructs CC from all reported major-customer sales divided by supplier sales; page 6 states CC remains measurable for privately held customers that cannot be linked to Compustat. Table 2 Panel A is the full-supplier sample; identifiable-customer linkage and customer attributes belong to Panel B.",
       "requirement_ids": [
         "customer_gvkey_link"
       ],
@@ -187,7 +315,7 @@
     },
     {
       "code": "design_note",
-      "description": "For supplier_roe_full_sample, remove customer_gvkey_link from this fit while retaining it as a paper-level requirement. Equation (1) constructs CC from all reported major-customer sales divided by supplier sales; the paper explicitly says CC includes private customers that cannot be linked to Compustat. Table 2 Panel A is the full-supplier sample; identifiable-customer linkage and customer attributes belong to Panel B.",
+      "description": "For supplier_roe_full_sample, remove customer_gvkey_link from this fit while retaining it as a paper-level requirement. Equation (1) constructs CC from all reported major-customer sales divided by supplier sales; page 6 states CC remains measurable for privately held customers that cannot be linked to Compustat. Table 2 Panel A is the full-supplier sample; identifiable-customer linkage and customer attributes belong to Panel B.",
       "requirement_ids": [
         "customer_gvkey_link"
       ],
@@ -199,34 +327,62 @@
       ]
     },
     {
-      "code": "evidence_gap",
-      "description": "The five requirements linked to the assigned Table 2 Panel A fits remain unresolved. Local candidate resources were readable and their requested fields were present, so no access failure is evidenced. Their 100-row probes cannot establish required historical populations or full coverage; the paper also leaves firm-age origin/source/unit and the annual sales-growth formula/lookback unspecified. The baseline cannot be marked prepared without those coverage and construction findings.",
+      "code": "design_note",
+      "description": "Correct the annual operating-margin screen mapping from OIADP to OIBDP: Table 2 notes define OM as operating income before depreciation divided by net sales, and the sample excludes negative operating margins. Construct ROA=IB_t/AT_(t−1), ROE=IB_t/CEQ_(t−1), and FLEV=AT_(t−1)/CEQ_(t−1). Use an exact previous-year annual record and require CURCD_t=CURCD_t−1 for cross-year accounting ratios and SG. For market equity, use annual PRCC_F×CSHO in millions of the actual share-price currency. Determine that currency from a same-GVKEY, same-DATADATE COMP.SECM PRCCM match within 0.00001, taking the price currency matched to historical issue HIID first and current IID only as fallback; flag unmatched, ambiguous or conflicting currency cases and do not substitute annual accounting CURCD. The broad D/coverage_extra currency bridge found 8 USD prices on CAD accounting currency and 2 CAD prices on USD accounting currency. In the 43,202-row customer/annual-financial support diagnostic, 42,916 pairs had a resolved currency (42,488 USD, 428 CAD), 277 had no price match, 9 matched records were unresolved or conflicting (three had multiple price currencies), and none of the resolved pairs had a price/accounting currency mismatch. All 428 CAD-price rows had a positive latest same-month DEXCAUS quote dated on or before DATADATE; 103 of 143 CAD-price dates had an exact-date quote. DEXCAUS is C$/US$, so divide CAD market value by the rate. Unmatched or unresolved MVE cases should be recorded in later model attrition; these prescreen numbers are not final fit counts.",
       "requirement_ids": [
         "supplier_annual",
-        "customer_sales_history",
-        "firm_age_definition",
-        "sales_growth_definition",
-        "segment_count"
+        "sales_growth_definition"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2143963417.json#supplier_annual",
-        "output/feasibility_reproduction/records/W2143963417.json#customer_sales_history",
-        "output/feasibility_reproduction/records/W2143963417.json#segment_count",
-        "output/feasibility_reproduction/records/W2143963417.json#sales_growth_definition",
-        "output/feasibility_reproduction/records/W2143963417.json#firm_age_definition",
-        "probe-comp-funda-receipt.json SHA-256 d361d36c3cd7ec66c7babb4ebc57e349895941ad5d74c107419674dd8ba348c2; 100 rows readable, requested columns present, coverage_verified=false.",
-        "probe-compseg-customer-receipt.json SHA-256 52d07a08303c505964997bb60b6729d5ba9740ddf961729e023132f16f6077f1; 100 rows readable, requested columns present, coverage_verified=false.",
-        "probe-compseg-segment-receipt.json SHA-256 a57689b9755848c130a9b0dba0a512ec95476720f85af05e6b8214c9eccd9a1b; 100 rows readable, requested columns present, coverage_verified=false.",
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=6",
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=10",
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12",
+        "Local catalog entry COMP.FUNDA; filtered native aggregate comp_funda.csv SHA-256 9e6f51398784701398ebfb4740eed28978c8f2ebecd2080cc8082b687862ab47; currency_customer24b.sas SHA-256 2daea43f783bffa6af011ad23f8d1917d7d820d6745a1954dcec662e9b726f9a; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b.",
+        "Local catalog entry FRB.FX_DAILY; fx_currency24.sas SHA-256 49174a5b6f9fd526802f656a50bf3d77e12bdd7e82c8d933b37e605e07dd9706; fx_currency24.lst SHA-256 16663eb87d5bd7ff7cf9facbabb5942a0e6d0a7ac4cca4786b39f58ad1fafd30.",
+        "Local catalog entry COMP.SECM and Compustat Funda issue identifiers HIID/IID; reviewed currency_bridge.sas SHA-256 040f5171878d21befd3ed5e10fba4781f98f2a3da36725abfa48e29f3b21bf05; currency_bridge.lst SHA-256 237621362494f6008322cf8eef8b31f515c500f081c773688a7cf49fef4759c7.",
+        "Authorized read-only market_currency24.sas SHA-256 2bd55787026983d3e7cac5554ab80a3d0e66c2848af8d7767ec505e7c6d5a1db; market_currency24.lst SHA-256 b8d2277fc002dcfd69a4f589bb93b76a8be12ca74ba776fe20a96d56a68b0893; market_currency24.log SHA-256 5f4c66cf4843a0495375b8b79f9b837a24c24b96742eb893edb052ba87fc08aa."
+      ]
+    },
+    {
+      "code": "design_note",
+      "description": "For AGE use years since first observed annual Compustat record, plus one year so log(AGE) is defined; this is the feasibility review’s local alternative, not the paper’s disclosed incorporation age. For SG use consecutive annual percent change, with matching CURCD and a positive prior SALE; restated comparative sales is a labelled sensitivity if available. For CONGLO use distinct BUSSEG SID at DATADATE=SRCDATE; inspect OPSEG separately where BUSSEG is absent, and report the 12 prescreen dates with neither. For SIC, use historical SICH when present; for missing SICH use dated LC/LU P/C CCM links and MSENAMES.SICCD valid at supplier DATADATE. In the prescreen the dated route recovered one SIC2 on 1,375/1,606 missing-SICH 1970s firm-years and 6,572/7,439 missing-SICH 1980s firm-years, with no ambiguous SIC2; 2,895/4,211 available 1980s SICH values agree at two digits. Keep a SICH-only sensitivity. Same-period segment SICS1 is only a conditional alternative when all reportable segments have one identifiable SIC2; it is not automatically supplier primary SIC. Do not backfill from a future/current header.",
+      "requirement_ids": [
+        "firm_age_definition",
+        "sales_growth_definition",
+        "segment_count",
+        "supplier_annual"
+      ],
+      "evidence": [
+        "output/feasibility_reproduction/reviews/W2143963417.json",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=8",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=10",
-        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12"
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12",
+        "Local catalog entry COMP.FUNDA; filtered native aggregate comp_funda.csv SHA-256 9e6f51398784701398ebfb4740eed28978c8f2ebecd2080cc8082b687862ab47; currency_customer24b.sas SHA-256 2daea43f783bffa6af011ad23f8d1917d7d820d6745a1954dcec662e9b726f9a; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b.",
+        "Local catalog entry COMPSEG.WRDS_SEGMERGED; compseg_wrds_segmerged.csv SHA-256 1bc9492f0d1da466a5b1ec7fc8f1257e366a0d9a158236f6deff88215195c2f5; cc_company24.lst SHA-256 174986fd0d48ec90b08208e2001c2baa4b61158ab9083246dc50ffbaf6679f89.",
+        "Local catalog entries CRSP.CCMXPF_LINKTABLE and CRSP.MSENAMES; cc_link24.lst SHA-256 33a0dbadb49e89f8f8bb62ce414edf22b40814a0e824315d1a4dcb65e2a8a012ff."
+      ]
+    },
+    {
+      "code": "design_note",
+      "description": "For CC include every reported CTYPE=COMPANY customer regardless of GVKEY linkage and do not impose a 10% floor; the paper notes that companies sometimes disclose customers below 10%. Use CID with supplier GVKEY and SRCDATE as the source-row key, not segment SID or customer name. In the matched aggregate, 50,371 positive customer disclosures are below 10% of supplier SALE and 165,829 positive customer shares are fractional. There are 470 matched supplier-dates where total disclosed company customer sales exceed supplier SALE and 91 where the resulting CC exceeds one; preserve and inspect these disclosed values rather than cap or silently drop them. Thirteen thousand fifty-six matched supplier-dates have repeated or missing names (126 have missing names); 11,865 have at least one missing SALECS. Missing customer sales are not zero. The source-date window is 1977–2007 because 2007 source dates can match fiscal-2006 DATADATE. The customer source has no independent currency code, so use the supplier-year reported sales basis and calculate CC within the same firm-year.",
+      "requirement_ids": [
+        "customer_sales_history",
+        "supplier_annual"
+      ],
+      "evidence": [
+        "output/feasibility_reproduction/records/W2143963417.json#customer_sales_history",
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=5",
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=6",
+        "Local catalog entry COMPSEG.WRDS_SEG_CUSTOMER; cc_coverage24.lst SHA-256 7fb5ec89ed9503655757b478c9c89eafb77d59ac3ee1336d78b44801b2f66548; cc_company24.lst SHA-256 174986fd0d48ec90b08208e2001c2baa4b61158ab9083246dc50ffbaf6679f89; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b; sales_share24b.lst SHA-256 146ffd85b7bdb9268d1cf12c71cca29862a552db71c5975b9fb9740d7c484c8e.",
+        "sales_share24b.sas SHA-256 6683a11d620185d5d787ff864b39dde6cfe06c0d211f6321db0771128b8022ee; sales_share24b.lst SHA-256 146ffd85b7bdb9268d1cf12c71cca29862a552db71c5975b9fb9740d7c484c8e."
       ]
     }
   ],
   "requirements": [
     {
       "id": "supplier_annual",
-      "description": "Annual Compustat supplier fundamentals for ROA/ROE, candidate market value, sales growth, leverage, sample screens and two-digit SIC in the Table 2 Panel A fits. Historical item mapping and the market-value source/date remain unresolved.",
+      "description": "Annual Compustat supplier fundamentals for ROA/ROE, market equity, annual sales growth, leverage, profitability/book-equity screens and two-digit SIC in Table 2 Panel A. Use OIBDP for the negative operating-margin screen; read HIID and IID to match annual price to contemporaneous COMP.SECM CURCDM/PRCCM before assigning market-value currency. The paper leaves the exact market-value date and age/SG definitions unspecified.",
       "fields": [
         "ib",
         "at",
@@ -234,46 +390,56 @@
         "sale",
         "prcc_f",
         "csho",
+        "curcd",
         "sich",
-        "oiadp"
+        "oibdp",
+        "hiid",
+        "iid"
       ],
       "identifiers": [
         "gvkey",
         "datadate",
         "fyear"
       ],
-      "coverage": "1976–2006 annual fiscal firm-years: 1976 provides beginning-year denominators for 1977, and 2006 is the final observation. The probe verified fields in 100 readable rows only; no frozen coverage confirmation establishes the supplier population, required years, or historical item mapping.",
-      "status": "unresolved",
+      "coverage": "Annual fiscal years 1976–2006 for current amounts and beginning-year denominators, plus 1950–1975 Compustat history for the first-observed-firm-age alternative. Each listed annual financial field has observations in every year 1976–2006, but joint completeness and the final screened sample vary. HIID and IID are available on the support screen except for 12 missing HIID values; IID is present on all 43,202 support rows. There are no duplicate GVKEY+DATADATE keys; the 12-month previous-year pairing has no multiple prior matches. CURCD is USD or CAD. Same-currency pairs are required for cross-year ROA/ROE denominators, FLEV and SG. Cross-check PRCC_F price currency against contemporaneous COMP.SECM CURCDM/PRCCM using GVKEY+DATADATE and HIID, with IID fallback; do not infer price currency from Funda CURCD. Every CAD price row on the support screen has a dated positive same-month FRB rate. SICH is sparse before 1987; dated CRSP SIC is a covered alternative with recorded partial recovery and a SICH-only sensitivity.",
+      "status": "verified",
       "input_ids": [
-        "comp_funda_local"
+        "comp_funda_local",
+        "comp_secm_local",
+        "crsp_ccm_local",
+        "crsp_msenames_local",
+        "frb_fx_daily_local"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2143963417.json#supplier_annual",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=6",
-        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=8",
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=10",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12",
-        "probe-comp-funda-receipt.json SHA-256 d361d36c3cd7ec66c7babb4ebc57e349895941ad5d74c107419674dd8ba348c2; exact resource readable and fields present, but bounded sample coverage_verified=false."
+        "Local catalog entry COMP.FUNDA; filtered native aggregate comp_funda.csv SHA-256 9e6f51398784701398ebfb4740eed28978c8f2ebecd2080cc8082b687862ab47; currency_customer24b.sas SHA-256 2daea43f783bffa6af011ad23f8d1917d7d820d6745a1954dcec662e9b726f9a; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b.",
+        "Local catalog entry FRB.FX_DAILY; fx_currency24.sas SHA-256 49174a5b6f9fd526802f656a50bf3d77e12bdd7e82c8d933b37e605e07dd9706; fx_currency24.lst SHA-256 16663eb87d5bd7ff7cf9facbabb5942a0e6d0a7ac4cca4786b39f58ad1fafd30.",
+        "Local catalog entries CRSP.CCMXPF_LINKTABLE and CRSP.MSENAMES; cc_link24.lst SHA-256 33a0dbadb49e89f8f8bb62ce414edf22b40814a0e824315d1a4dcb65e2a8a012ff."
       ]
     },
     {
       "id": "customer_sales_history",
-      "description": "Reported major-customer sales by supplier and source date to form annual customer sales shares and the CC concentration measure.",
+      "description": "Reported company-customer sales by supplier and source date to form CC from all disclosed major customers. Customer GVKEY linkage is unnecessary for Panel A; market, geographic and government codes are not customer firms.",
       "fields": [
+        "gvkey",
         "cid",
         "cnms",
         "salecs",
+        "ctype",
         "sid",
         "stype",
         "srcdate"
       ],
       "identifiers": [
         "gvkey",
-        "cid",
-        "sid",
-        "srcdate"
+        "srcdate",
+        "cid"
       ],
-      "coverage": "Customer-relation/source-date observations aligned to supplier fiscal year for 1977–2006; needs all reported major customers and supplier-year sales denominators. A 100-row local slice verifies readable columns, not full historical or population coverage.",
-      "status": "unresolved",
+      "coverage": "Actual company-customer source dates span 1977–2007; source dates in 2007 are needed to join some fiscal-2006 supplier DATADATE values. The source contains 200,960 CTYPE=COMPANY rows (173,644 nonmissing and 173,635 positive SALECS). CID is unique within GVKEY+SRCDATE. Exact supplier date joins yield 90,072 supplier-dates through fiscal 2006; 78,207 have all company customer sales present, while 11,865 have at least one missing customer sale. Use same supplier-year SALE as the denominator and do not turn missing sales into zero.",
+      "status": "verified",
       "input_ids": [
         "compseg_customer_local"
       ],
@@ -281,7 +447,8 @@
         "output/feasibility_reproduction/records/W2143963417.json#customer_sales_history",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=5",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=6",
-        "probe-compseg-customer-receipt.json SHA-256 52d07a08303c505964997bb60b6729d5ba9740ddf961729e023132f16f6077f1; exact resource readable and fields present, but coverage_verified=false."
+        "Local catalog entry COMPSEG.WRDS_SEG_CUSTOMER; cc_coverage24.lst SHA-256 7fb5ec89ed9503655757b478c9c89eafb77d59ac3ee1336d78b44801b2f66548; cc_company24.lst SHA-256 174986fd0d48ec90b08208e2001c2baa4b61158ab9083246dc50ffbaf6679f89; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b; sales_share24b.lst SHA-256 146ffd85b7bdb9268d1cf12c71cca29862a552db71c5975b9fb9740d7c484c8e.",
+        "sales_share24b.sas SHA-256 6683a11d620185d5d787ff864b39dde6cfe06c0d211f6321db0771128b8022ee; sales_share24b.lst SHA-256 146ffd85b7bdb9268d1cf12c71cca29862a552db71c5975b9fb9740d7c484c8e."
       ]
     },
     {
@@ -302,7 +469,7 @@
         "cgvkey",
         "srcdate"
       ],
-      "coverage": "Candidate name-to-GVKEY link fields were readable in a 100-row sample; historical link validity, coverage, and manual correction history are unverified. This requirement is retained at paper level but omitted from the two assigned Panel A fits.",
+      "coverage": "Candidate WRDSAPPS.SEGLINK columns are present over 1976–2007, but historical name-to-GVKEY validity and the paper-described manual corrections remain unverified. This requirement is retained at paper level and is not linked to either assigned Table 2 Panel A fit.",
       "status": "unresolved",
       "input_ids": [
         "seglink_local"
@@ -311,29 +478,31 @@
         "output/feasibility_reproduction/records/W2143963417.json#customer_gvkey_link",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=6",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12",
-        "probe-wrdsapps-seglink-receipt.json SHA-256 27e8f74d2755026d52087825b9c02e40a3ebdbc92af9cbc2c35dd4630d5e0030; exact resource readable and fields present, but coverage_verified=false."
+        "Local catalog entry WRDSAPPS.SEGLINK; wrdsapps_seglink.csv SHA-256 9d0651c8a7d522da0ce84baa2e2613889d5f8f816a97b9c4e895ad17b6a08c46; mapping validity and manual corrections are not established."
       ]
     },
     {
       "id": "segment_count",
-      "description": "Business-segment records to set CONGLO=1 when a supplier reports at least two business segments.",
+      "description": "Current supplier segment records to identify at least two distinct business segments for CONGLO.",
       "fields": [
         "stype",
         "sid",
         "datadate",
+        "srcdate",
         "sales",
-        "SICS1",
-        "SICS2",
+        "sics1",
+        "sics2",
         "snms"
       ],
       "identifiers": [
         "gvkey",
-        "sid",
+        "datadate",
+        "srcdate",
         "stype",
-        "datadate"
+        "sid"
       ],
-      "coverage": "Annual segment observations aligned to supplier fiscal years for 1977–2006. A 100-row local slice confirms readable fields only; business-segment code mapping and full historical population coverage remain unverified.",
-      "status": "unresolved",
+      "coverage": "The segment file has annual datadate support from 1976–2007. Use current reporting vintage DATADATE=SRCDATE and distinct SID; BUSSEG exists for every 1970s and 1980s candidate in the aggregate prescreen, 19,292/19,359 in the 1990s, and 9,822/10,450 in the 2000s. OPSEG is a possible separately labelled alternative when BUSSEG is missing; 12 2000s candidate dates have neither type. These are prescreen coverage counts, not final sample counts.",
+      "status": "verified",
       "input_ids": [
         "compseg_segment_local"
       ],
@@ -341,46 +510,61 @@
         "output/feasibility_reproduction/records/W2143963417.json#segment_count",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=8",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12",
-        "probe-compseg-segment-receipt.json SHA-256 a57689b9755848c130a9b0dba0a512ec95476720f85af05e6b8214c9eccd9a1b; exact resource readable and fields present, but coverage_verified=false."
+        "Local catalog entry COMPSEG.WRDS_SEGMERGED; compseg_wrds_segmerged.csv SHA-256 1bc9492f0d1da466a5b1ec7fc8f1257e366a0d9a158236f6deff88215195c2f5; cc_company24.lst SHA-256 174986fd0d48ec90b08208e2001c2baa4b61158ab9083246dc50ffbaf6679f89."
       ]
     },
     {
       "id": "firm_age_definition",
-      "description": "Firm-age input for log(AGE); the paper does not identify the age origin date, data source, unit, or formula.",
-      "fields": [],
-      "identifiers": [],
-      "coverage": "Supplier firm-years in 1977–2006, but source, origin date, units and history required to construct age are unspecified in the paper.",
-      "status": "unresolved",
-      "input_ids": [],
+      "description": "Supplier firm age for log(AGE); choose years since first observed annual Compustat record as the available proxy, in years, with a +1 offset for a positive log input.",
+      "fields": [
+        "gvkey",
+        "fyear"
+      ],
+      "identifiers": [
+        "gvkey",
+        "fyear"
+      ],
+      "coverage": "The filtered annual Compustat aggregate contains observations from fiscal 1950 through 2006 in the targeted read, supporting a first-observed Compustat year for 1977–2006 suppliers. Define AGE=1+current FYEAR−first observed FYEAR. This is Compustat tenure, not verified incorporation age; firms first appearing at the 1950 boundary may be left-censored.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda_local"
+      ],
       "evidence": [
         "output/feasibility_reproduction/records/W2143963417.json#firm_age_definition",
+        "output/feasibility_reproduction/reviews/W2143963417.json",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=8",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=10",
-        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12"
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12",
+        "Local catalog entry COMP.FUNDA; filtered native aggregate comp_funda.csv SHA-256 9e6f51398784701398ebfb4740eed28978c8f2ebecd2080cc8082b687862ab47; currency_customer24b.sas SHA-256 2daea43f783bffa6af011ad23f8d1917d7d820d6745a1954dcec662e9b726f9a; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b."
       ]
     },
     {
       "id": "sales_growth_definition",
-      "description": "Annual percentage supplier sales growth (SG); Compustat sale is a candidate input, but the exact numerator, denominator, and t−1 convention are not specified.",
+      "description": "Annual supplier sales growth; select consecutive annual percentage change using current-year SALE and prior-year SALE as the denominator.",
       "fields": [
-        "sale"
+        "sale",
+        "curcd",
+        "datadate",
+        "fyear"
       ],
       "identifiers": [
         "gvkey",
         "datadate",
         "fyear"
       ],
-      "coverage": "Supplier firm-years through 2006 plus an unknown beginning year/lookback because the paper does not fix the percentage-change denominator or exact growth formula. The COMP.FUNDA probe verifies sale field presence only in a bounded sample.",
-      "status": "unresolved",
+      "coverage": "Annual SALE and CURCD are observed in every year from 1976–2006. Define SG=(SALE_t/SALE_(t−1))−1 for an exact 12-month prior fiscal-year record, positive prior-year sales and matching CURCD; omit missing/incompatible pairs rather than treating them as zero. The paper does not define the denominator, restatement vintage or formula; same-change restated comparative sales is a feasible sensitivity if the relevant source field is present.",
+      "status": "verified",
       "input_ids": [
         "comp_funda_local"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2143963417.json#sales_growth_definition",
+        "output/feasibility_reproduction/reviews/W2143963417.json",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=6",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=8",
+        "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=10",
         "papers/parsed/verified/W2143963417_023b6c11f50734fd.json#page=12",
-        "probe-comp-funda-receipt.json SHA-256 d361d36c3cd7ec66c7babb4ebc57e349895941ad5d74c107419674dd8ba348c2; sale present, but probe does not identify the paper's formula or required lookback."
+        "Local catalog entry COMP.FUNDA; filtered native aggregate comp_funda.csv SHA-256 9e6f51398784701398ebfb4740eed28978c8f2ebecd2080cc8082b687862ab47; currency_customer24b.sas SHA-256 2daea43f783bffa6af011ad23f8d1917d7d820d6745a1954dcec662e9b726f9a; currency_customer24b.lst SHA-256 9fe6b62e8440675c751b21cab65595539f112affda49245b06648a599391af2b."
       ]
     }
   ],
@@ -409,24 +593,20 @@
     }
   ],
   "download_budget": {
-    "limit_bytes": 100000000000,
-    "limit_seconds": 43200,
-    "estimated_bytes": null,
-    "estimated_seconds": null,
+    "limit_bytes": 500000000000,
+    "limit_seconds": 0,
+    "estimated_bytes": 0,
+    "estimated_seconds": 0,
     "actual_bytes": 0,
     "actual_seconds": 0,
-    "basis": "acquire.py budget reported zero transfers and no credible public plan has been assessed. No public transfer or provider request was submitted: the assigned assessment identifies only local candidates, while required coverage and construction remain unresolved. Transfer bounds cannot be stated until a necessary public source is identified.",
+    "basis": "Local-only prepared handoff using catalog-listed licensed resources; no public acquisition is required or planned. acquire.py budget reports zero metered bytes and seconds.",
     "approval": null
   },
   "review": {
     "status": "accepted",
-    "reviewer": "01a21a57-1933-77c2-8a8b-a9b2a47a0e45",
+    "reviewer": "coordinator",
     "notes": [
-      "The unresolved status and undetermined recommendation are supported. The four local probes succeeded and found the requested columns, but each read only 100 rows and reports coverage_verified=false. The COMP.FUNDA slice also has missing values in several fields (for example, SICH is nonmissing in 12 of 100 rows); this does not establish population-wide completeness. The evidence does not verify the required 1976–2006 supplier history or 1977–2006 customer and segment histories, historical mappings, or key coverage. The paper leaves AGE’s source, origin, and unit and SG’s formula and lookback unspecified.",
-      "Both fit scopes are consistent with Table 2 Panel A, columns 1 and 2: ROA and ROE require the five listed unresolved inputs. The assignment also retains customer_gvkey_link as a paper-level requirement.",
-      "Omitting customer_gvkey_link from both Panel A fits is supported. Equation (1) forms CC from reported customer sales relative to supplier sales; page 6 explicitly says CC remains measurable for privately held customers that cannot be identified in Compustat. Table 2 identifies Panel A as the full supplier sample and puts identifiable-customer measures in Panel B. I checked the direct panel labels on page 11 and the table continuation on page 12.",
-      "No operational access failure is reported: all local probes succeeded. The zero-byte and zero-second budget, with no approval, is consistent with no public acquisition being attempted while coverage remains unresolved. package_id is null, so no deposit package is assigned; no revision.json was present at the specified path.",
-      "The draft uses prefix-relative locators and contains no row-level observations, credentials, or private absolute storage paths."
+      "Both original supplier-only Table 2 Panel A fit mappings preserved. Independent check confirms 60 fields, contemporaneous customer and segment keys, OIBDP and lag currency screens, and dated CRSP fallback. The price currency bridge resolves 42,916 of 43,202 prescreen cases, with all 428 CAD prices covered by documented exchange rates. Retain unsupported and conflicting keys as explicit attrition. No download."
     ]
   }
 }

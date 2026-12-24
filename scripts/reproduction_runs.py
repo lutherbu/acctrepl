@@ -25,6 +25,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 import project_layout as layout
 from scripts import feasibility_review, prepared_reproduction, publish_reproduction
+from scripts import preparation_release_files as release, publication as pub
 from scripts.feasibility_verdict import matches_frozen_input
 Path = layout.path_class(PROJECT)
 PROJECT = Path(str(PROJECT))
@@ -70,6 +71,31 @@ def digest(value):
 def tree_hash(root):
     return digest({str(p.relative_to(root)): sha(p) for p in sorted(Path(root).rglob("*"))
                    if p.is_file() and "__pycache__" not in p.parts})
+
+
+def construction_files(attempt, sub):
+    """Check explicit source dependencies, never collect a scripts directory wholesale."""
+    root = Path(attempt).resolve()
+    program = root / 'build.sas'
+    sas = program.read_text() if program.is_file() else ''
+    files = {}
+    for name in release.construction_sources(sub, sas):
+        source = pub.safe_regular(pub.inside(root, name))
+        raw = source.read_bytes()
+        paper_id = sub['paper_id']
+        path = f"output/reproductions/packages/{paper_id}/attempt_{sub['attempt']:02d}/{name}"
+        release.validate_public_file(path, raw, paper_id=paper_id)
+        files[name] = pub.byte_hash(raw)
+    return files
+
+
+def copy_construction_files(predecessor, attempt, sub):
+    for name, expected in construction_files(predecessor, sub).items():
+        target = pub.inside(attempt, name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pub.safe_regular(pub.inside(predecessor, name)), target)
+        if sha(target) != expected:
+            raise ValueError(f'Construction source changed during transfer: {name}')
 
 
 @contextlib.contextmanager
@@ -294,6 +320,8 @@ def assign(paper_id, role):
                 if (predecessor / name).exists():
                     shutil.copy2(predecessor / name, attempt / name)
             sub = read(attempt / "submission.json") if (attempt / "submission.json").exists() else None
+            if sub is not None:
+                copy_construction_files(predecessor, attempt, sub)
         else:
             sub = None
         if sub is None:
@@ -386,6 +414,15 @@ def clean_code(code):
 def code_issues(code):
     text = clean_code(code)
     issues = []
+    # The runner fingerprints literal output paths. A second table with a
+    # macro in its filename can otherwise disappear from a successful cell.
+    commands = clean_code(re.sub(r'///[^\n]*\n', ' ', code))
+    for match in re.finditer(
+            r'(?im)^\s*(?:(?:qui(?:etly)?|noi(?:sily)?|cap(?:ture)?)\s+)*esttab\b'
+            r'[^\n,]*?\busing\s+("[^"\n]*"|[^,\s]+)', commands):
+        if '`' in match[1] or '$' in match[1]:
+            issues.append('Use literal esttab output paths without filename macros')
+            break
     banned = [r"(?im)^\s*(?:qui(?:etly)?\s+|cap(?:ture)?\s+)*(?:program\s+(?:define|drop)|mata\b|postfile\b|postclose\b|post\s|file\s+(?:open|write)|ereturn\s+(?:post|repost)|putexcel\b|putdocx\b|python\b|shell\b|!|ssc\s+install|net\s+install|cd\s|do\s|run\s|include\s|save\s|import\s)",
               r"(?i)\b(?:estimates\s+save|svmat|mkmat|statsby)\b", r"(?i)\.ster\b"]
     if any(re.search(p, text) for p in banned):
@@ -427,8 +464,16 @@ def sas_name_warnings(code):
         r"/\*[\s\S]*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|(?m:^\s*\*[^;]*;)",
         " ", code)
     names = sorted(set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]{32,}\b", text)))
-    return (["Possible SAS identifiers exceed 32 characters: " + ", ".join(names)]
-            if names else [])
+    warnings = []
+    if names:
+        warnings.append("Possible SAS identifiers exceed 32 characters: " + ", ".join(names))
+    # SAS has a shorter limit for literal file and library references.
+    refs = sorted(set(re.findall(
+        r"(?:^|;)\s*(?:filename|libname)\s+([a-z_][a-z0-9_]{8,})(?=\s|;)",
+        text, re.I)))
+    if refs:
+        warnings.append("SAS filerefs or librefs exceed 8 characters: " + ", ".join(refs))
+    return warnings
 
 
 def sas_diagnostic_warnings(code):
@@ -460,6 +505,18 @@ def sas_log_warnings(log):
     if re.search(r"^[ \t]*WARNING:\s+Function MISSING requires at most 1 argument\b", log, re.M | re.I):
         warnings.append("SAS MISSING ignored additional variables. Check the full list with NMISS or CMISS.")
     return warnings
+
+
+def source_dataset_paths(names, catalog):
+    """Resolve the exact catalog names used to fingerprint SAS inputs."""
+    if not isinstance(names, list) or any(not isinstance(n, str) or not n.strip() for n in names):
+        raise ValueError("source_datasets must be a list of nonempty catalog names")
+    paths = {d["dataset"]: d["path"] for d in catalog["datasets"]}
+    unknown = sorted(set(names) - paths.keys())
+    if unknown:
+        raise ValueError("Unlisted source dataset: " + ", ".join(unknown)
+                         + ". Use the assigned catalog's qualified names in source_datasets.")
+    return {name: paths[name] for name in names}
 
 
 def sas_source_path_warnings(code, declared_sources, catalog):
@@ -503,6 +560,11 @@ def validate(attempt, verify_sources=True, with_results=False):
             errors.append('This assignment was abandoned')
     if sub.get("paper_id") != work["paper_id"] or sub.get("attempt") != work["attempt"]:
         errors.append("Submission identity mismatch")
+    else:
+        try:
+            construction_files(attempt, sub)
+        except (OSError, ValueError, KeyError) as exc:
+            errors.append(str(exc))
     if tree_hash(attempt / "skill_snapshot") != work["skill_sha256"]:
         errors.append("Assigned skill snapshot changed")
     if sha(attempt / "stata.template.ipynb") != work["template_sha256"]:
@@ -592,8 +654,13 @@ def validate(attempt, verify_sources=True, with_results=False):
         errors.extend(sas_library_issues(sas, attempt))
         warnings.extend(sas_name_warnings(sas))
         warnings.extend(sas_diagnostic_warnings(sas))
-        if sub.get("source_datasets") and work.get("catalog_path"):
-            warnings.extend(sas_source_path_warnings(sas, sub["source_datasets"], read(work["catalog_path"])))
+        if sub.get("source_datasets"):
+            try:
+                catalog = read(work["catalog_path"])
+                sources = source_dataset_paths(sub["source_datasets"], catalog)
+                warnings.extend(sas_source_path_warnings(sas, sources, catalog))
+            except (OSError, ValueError, KeyError) as exc:
+                errors.append(f"Cannot resolve SAS inputs in the assigned catalog: {exc}")
         if (attempt / "sas.ipynb").exists():
             sas_cells = read(attempt / "sas.ipynb")["cells"]
             codes = "".join(source(c) for c in sas_cells if c["cell_type"] == "code")
@@ -651,6 +718,9 @@ def outputs_fingerprint(attempt, names):
 def construction_signature(attempt, sub):
     work = read(Path(attempt) / "work_item.json")
     resources = {}
+    helpers = construction_files(attempt, sub)
+    if helpers:
+        resources['construction_sources'] = helpers
     sas_root = None
     if work.get('preparation_path'):
         resources['preparation_sha256'] = work['preparation_sha256']
@@ -674,11 +744,7 @@ def construction_signature(attempt, sub):
                         resources[str(p)] = None
     if sub.get("source_datasets"):
         catalog = read(work["catalog_path"])
-        paths = {d["dataset"]: d["path"] for d in catalog["datasets"]}
-        for name in sub["source_datasets"]:
-            if name not in paths:
-                raise ValueError(f"Unlisted source dataset: {name}")
-            source = paths[name]
+        for source in source_dataset_paths(sub["source_datasets"], catalog).values():
             if sas_root:
                 source = source.replace('${ACCTREPL_SAS_ROOT}', sas_root)
             p = Path(os.path.expandvars(source))
@@ -699,7 +765,8 @@ def cache_valid(attempt, state, signature, outputs):
 def reuse_data(attempt, predecessor):
     attempt, predecessor = Path(attempt).resolve(), Path(predecessor).resolve()
     sub, prior = read(attempt / "submission.json"), read(predecessor / "submission.json")
-    if sha(attempt / "build.sas") != sha(predecessor / "build.sas") or sub["samples"] != prior["samples"]:
+    if (sha(attempt / "build.sas") != sha(predecessor / "build.sas") or sub["samples"] != prior["samples"]
+            or construction_files(attempt, sub) != construction_files(predecessor, prior)):
         raise ValueError("Construction or sample declarations changed; rebuild instead")
     if (attempt / 'preparation.json').exists() or (predecessor / 'preparation.json').exists():
         checked = validate(attempt)
@@ -764,6 +831,7 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                     (rt / d).mkdir()
                 logfile = rt / "build.log"
                 shutil.copy2(attempt / "build.sas", rt / "build.sas")
+                copy_construction_files(attempt, rt, sub)
                 shutil.copy2(attempt / "design.md", rt / "design.md")
                 write(rt / "submission_snapshot.json", sub)
                 cmd = [SAS, "-nodms", "-noterminal", "-work", str(rt / "work"),
@@ -786,6 +854,7 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                 (rt / "launcher.txt").write_text(result.stdout)
                 log = logfile.read_text(errors="replace") if logfile.exists() else result.stdout
                 ok = (result.returncode == 0 and logfile.exists() and
+                      construction_files(attempt, sub) == construction_files(rt, sub) and
                       not re.search(r"(?m)^\s*ERROR(?:\s+\d+-\d+)?:", log) and
                       all(inside(attempt, s["sas_file"]).exists() for s in sub["samples"]))
                 sas_state = {"ok": ok, "signature": signature, "log": str(logfile),
@@ -939,6 +1008,7 @@ def finish(attempt, accept=False):
               "limitations": sub["limitations"], "skill_sha256": work["skill_sha256"],
               "files": {name: sha(attempt / name) for name in ["build.sas", "sas.ipynb", "stata.ipynb",
                          "design.md", "submission.json", "review.md"] if (attempt / name).exists()}}
+    result['files'].update(construction_files(attempt, sub))
     if work.get('preparation_path'):
         report = read(attempt / 'preparation.json')
         result.update(route=prepared_reproduction.ROUTE, package_id=work['package_id'],

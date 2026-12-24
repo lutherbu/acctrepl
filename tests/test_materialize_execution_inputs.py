@@ -7,6 +7,7 @@ import pytest
 
 from scripts import materialize_execution_inputs as files
 from scripts import prepare_author_replay as replay
+from scripts import promote_author_execution as promote
 
 
 def test_replay_stata_libraries_are_operator_selected(tmp_path, monkeypatch):
@@ -57,6 +58,60 @@ def test_nested_archive_and_relocation(tmp_path):
     assert files.prepare(root,'jar-A',check=True)==2
     (root/'author.zip').unlink()
     assert files.prepare(root,'jar-A')==2
+
+
+def test_author_ado_restores_from_the_zip_at_the_reviewed_relative_path(tmp_path, monkeypatch):
+    package, spec = recipe(tmp_path)
+    original = tmp_path / 'original package'
+    attempt = tmp_path / 'attempt'
+    attempt.mkdir()
+    (attempt / 'work_item.json').write_text(json.dumps({'input_root': str(original)}))
+    source = original / 'ado/example.ado'
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b'* synthetic archive member\n')
+    archive = tmp_path / 'author.zip'
+    with zipfile.ZipFile(archive, 'a') as z:
+        z.writestr('ado/example.ado', source.read_bytes())
+    spec['archive'].update(bytes=archive.stat().st_size, sha256=files.sha(archive))
+    item = dict(role='dependency', input_id='ado', path='work/author/ado/example.ado',
+                members=['ado/example.ado'], sha256=files.sha(source), bytes=source.stat().st_size)
+    code = spec['files'][1]
+    template = package / code['template']
+    template.write_bytes(b'adopath ++ "@@ACCTREPL_AUTHOR@@/ado"\n')
+    code.update(template_sha256=files.sha(template), executed_sha256=hashlib.sha256(
+        f'adopath ++ "{original}/ado"\n'.encode()).hexdigest())
+    spec.update(files=[item, code], stages=[], environment={}, limits={}, scope_gaps=[])
+    pin = dict(path=str(source), sha256=files.sha(source))
+    plan = dict(inputs=[pin], stages=[], limits={})
+    report = dict(inputs=[dict(role='dependency', id='ado', original=pin)])
+    resources = tmp_path / 'output/executions/resources'
+    reviewed = promote.check_plan(spec, plan, attempt, report, resources)
+    body = files.rendered(tmp_path, package, code, attempt, author_root=reviewed)
+    assert hashlib.sha256(body).hexdigest() == code['executed_sha256']
+    (package / 'local_inputs.json').write_text(json.dumps(spec))
+    assert files.prepare(tmp_path, 'jar-A', verify_archive=True) == 2
+    assert (package / item['path']).read_bytes() == source.read_bytes()
+    assert not (package / 'code/example.ado').exists()
+    assert (package / code['path']).read_bytes() == f'adopath ++ "{package}/work/author/ado"\n'.encode()
+    assert str(original).encode() not in (package / 'local_inputs.json').read_bytes()
+    from types import SimpleNamespace
+    monkeypatch.setattr(replay, 'ROOT', tmp_path)
+    monkeypatch.setattr(replay, 'runner', lambda: SimpleNamespace(validate_plan=lambda *_: None))
+    fresh = tmp_path / '.local' / 'fresh attempt'
+    staged = json.loads(replay.stage(package, fresh).read_bytes())
+    assert (fresh / item['path']).read_bytes() == source.read_bytes()
+    assert (fresh / code['path']).read_bytes() == f'adopath ++ "{fresh}/work/author/ado"\n'.encode()
+    assert dict(path=item['path'], sha256=files.sha(source)) in staged['inputs']
+    for bad in ([], [dict(item, role='data')], [dict(item, sha256='0' * 64)],
+                [dict(item, path='work/author/moved.ado')], [dict(item, path='work/other.ado')]):
+        with pytest.raises(ValueError):
+            promote.check_plan(dict(spec, files=[code, *bad]), plan, attempt, report, resources)
+    spec['files'][0]['path'] = 'work/other.ado'
+    (package / 'local_inputs.json').write_text(json.dumps(spec))
+    with pytest.raises(ValueError, match='Archive dependencies'):
+        files.prepare(tmp_path, 'jar-A')
+    with pytest.raises(ValueError, match='Archive dependencies'):
+        replay.stage(package, tmp_path / '.local' / 'misplaced')
 
 
 def test_bind_local_sas_without_copying_into_work(tmp_path, monkeypatch):

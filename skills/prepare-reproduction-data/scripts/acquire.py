@@ -22,7 +22,7 @@ import sys
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -38,6 +38,7 @@ SECOND_LIMIT = 0  # No default elapsed-time ceiling. Socket timeouts still apply
 LEGACY_LIMITS = (100_000_000_000, 43_200)
 CHUNK = 4 * 1024**2
 SOCKET_TIMEOUT = 30
+MAX_SEC_DEFERRALS = 8
 DEFAULT_RATE = 256 * 1024
 PAPER = re.compile(r'(?:W[0-9]+|jar-[a-f0-9]{12})\Z')
 SOURCE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,127}\Z')
@@ -95,6 +96,35 @@ def public_url(value):
     if url.scheme not in ('http',
                           'https') or not url.hostname or url.username or url.password or url.fragment:
         fail('invalid', 'Expected a public HTTP(S) URL without credentials or fragment')
+    if url.hostname.rstrip('.').lower() == 'api.census.gov' and any(
+            name.lower() == 'key' for name, _ in parse_qsl(url.query, keep_blank_values=True)):
+        fail('invalid', 'Keep Census keys out of URLs. Use census_key_from_env instead')
+    return value
+
+
+def census_request(src, req):
+    """Restrict key use to direct public Census table queries with no redirects."""
+    if 'census_key_from_env' not in req:
+        return False
+    url = urlsplit(public_url(req['url']))
+    fields = [name for name, _ in parse_qsl(url.query, keep_blank_values=True)]
+    if (req['census_key_from_env'] is not True or src['region'] != 'us'
+            or url.scheme != 'https' or url.netloc != 'api.census.gov'
+            or not re.fullmatch(r'/data/[0-9]{4}/(?:acs/acs[15]|dec/sf[13])', url.path)
+            or sorted(fields) not in (['for', 'get'], ['for', 'get', 'in'])
+            or req.get('method', 'GET') != 'GET' or 'body' in req
+            or req.get('accept_media_type') != 'application/json'
+            or req.get('http_content_encoding', 'identity') != 'identity'
+            or 'byte_range' in req or 'range_chunk_bytes' in req):
+        fail('invalid', 'Census key use requires a direct US HTTPS Census ACS or SF table GET '
+             'with get, for and optional in, and an uncompressed application/json response')
+    return True
+
+
+def census_key():
+    value = os.environ.get('ACCTREPL_CENSUS_API_KEY', '').strip()
+    if not re.fullmatch(r'[a-zA-Z0-9]{12,128}', value):
+        fail('access_denied', 'Set ACCTREPL_CENSUS_API_KEY privately before contacting Census')
     return value
 
 
@@ -129,6 +159,7 @@ def read_plan(path):
             by_phase[phase].add(name)
             directories[phase].update(parents)
             target = urlsplit(public_url(req['url']))
+            census_request(src, req)
             if target.hostname.lower().rstrip('.').endswith(('.gov', '.mil')) and src['region'] != 'us':
                 fail('proxy_required',
                      'US government sources require region us and the configured proxy')
@@ -146,16 +177,26 @@ def read_plan(path):
             method = req.get('method', 'GET')
             if method not in ('GET', 'POST') or (method == 'POST') != ('body' in req):
                 fail('invalid', 'Use GET, or POST with a JSON body for a public read-only query')
+            if 'accept_media_type' in req and (method != 'GET' or req['accept_media_type'] not in (
+                    'text/html', 'text/csv', 'application/json', 'application/pdf')):
+                fail('invalid', 'Use an approved media type on a GET request')
             interval = req.get('byte_range')
             encoding = req.get('http_content_encoding', 'identity')
             if encoding not in ('identity', 'gzip') or (
                     encoding == 'gzip' and (method != 'GET' or interval is not None)):
                 fail('invalid', 'Request identity, or gzip for a complete GET')
-            if interval is not None and (phase != 'pilot' or method != 'GET'
+            if 'byte_range' in req and (phase != 'pilot' or method != 'GET'
                                          or not isinstance(interval, list) or len(interval) != 2 or any(
                                              type(x) is not int
                                              for x in interval) or not 0 <= interval[0] <= interval[1]):
                 fail('invalid', 'A byte_range is an inclusive pair for a pilot GET')
+            if 'range_chunk_bytes' in req:
+                chunk = req['range_chunk_bytes']
+                if (target.scheme != 'https' or method != 'GET' or interval is not None
+                        or encoding != 'identity' or not positive(size) or not positive(chunk)
+                        or not 1024**2 <= chunk <= 64 * 1024**2 or size <= chunk or size > 10000 * chunk):
+                    fail('invalid', 'A segmented download needs an exact whole-file size and 1–64 MiB '
+                         'chunks for a complete identity-encoded HTTPS GET (2–10000 parts)')
             if 'sha256' in req and not re.fullmatch('[0-9a-f]{64}', req['sha256']):
                 fail('invalid', 'Invalid expected SHA-256')
             if 'reuse_from' in req:
@@ -189,6 +230,9 @@ def request_key(req):
     }
     if req.get('http_content_encoding') == 'gzip':
         identity['http_content_encoding'] = 'gzip'
+    if 'accept_media_type' in req:
+        identity['accept_media_type'] = req['accept_media_type']
+    # Segmentation changes transport only. The receipt identifies a whole file.
     return digest(identity)
 
 
@@ -407,15 +451,16 @@ def estimate(root, plan, db, folder):
                 continue
             if r['phase'] == 'pilot':
                 pilots[request_id] = r['estimated_bytes']
-            requests += 1
             size = r.get('estimated_bytes')
+            parts = math.ceil(size / r['range_chunk_bytes']) if 'range_chunk_bytes' in r else 1
+            requests += parts
             if size is None:
                 unknown_size = True
                 unknown_time |= r.get('estimated_seconds') is None
                 size = 0
             new_bytes += size
-            new_seconds += max(1, math.ceil(size / rate),
-                               r.get('estimated_seconds') or 0) + src.get('pace_seconds', 1)
+            transfer_seconds = max(1, math.ceil(size / rate), r.get('estimated_seconds') or 0)
+            new_seconds += transfer_seconds + parts * src.get('pace_seconds', 1) + (parts - 1)
     max_bytes, max_seconds = limits(db, key)
     approval = db.execute('SELECT 1 FROM approvals WHERE plan=?', (key, )).fetchone()
     scope = (db.execute('SELECT bytes,seconds FROM paper_scope WHERE id=1').fetchone()
@@ -673,17 +718,29 @@ def open_remote(src, req, check_pause=None):
     method = req.get('method', 'GET')
     body = json.dumps(req['body'], allow_nan=False).encode() if 'body' in req else None
     headers = {'User-Agent': agent, 'Accept-Encoding': req.get('http_content_encoding', 'identity')}
+    if 'accept_media_type' in req:
+        headers['Accept'] = req['accept_media_type']
     if body is not None:
         headers['Content-Type'] = 'application/json'
     if 'byte_range' in req:
         left, right = req['byte_range']
         headers['Range'] = f'bytes={left}-{right}'
     url = req['url']
+    use_census_key = census_request(src, req)
     opener = build_opener(ProxyHandler({}), NoRedirect())
     for _ in range(6):
         if check_pause:
             check_pause()
         target = public_destination(url)
+        if use_census_key:
+            # Only the in-memory origin request includes the key. Do not mutate
+            # the plan, the cache identity or the public URL in a receipt.
+            wire_url = url + '&key=' + census_key()
+            target = urlsplit(wire_url)
+        else:
+            wire_url = url
+        if 'range_chunk_bytes' in req and target.scheme != 'https':
+            fail('invalid', 'Segmented transfers require HTTPS on every redirect')
         host = target.hostname.lower().rstrip('.')
         if not proxy and host.endswith(('.gov', '.mil')):
             fail('proxy_required', 'US redirect requires a reviewed US-proxy source plan')
@@ -693,7 +750,7 @@ def open_remote(src, req, check_pause=None):
             if not all(' ' <= character <= '~' for character in sec_agent):
                 fail('invalid_contact', 'ACCTREPL_SEC_USER_AGENT must contain printable ASCII on one line')
             request_headers = {**headers, 'User-Agent': sec_agent}
-        request = Request(url, data=body, method=method, headers=request_headers)
+        request = Request(wire_url, data=body, method=method, headers=request_headers)
         authorization = None
         if proxy:
             # urllib derives Host from request.host, which set_proxy replaces.
@@ -709,13 +766,19 @@ def open_remote(src, req, check_pause=None):
                 response = tls_proxy_request(proxy, target, method, request_headers, body, authorization)
                 if response.status >= 300:
                     raise HTTPError(url, response.status, 'HTTP error', response.headers, response)
-                return response
-            return opener.open(request, timeout=SOCKET_TIMEOUT)
+            else:
+                response = opener.open(request, timeout=SOCKET_TIMEOUT)
+            if 'range_chunk_bytes' in req:
+                # Pin the final resource as well as its strong validator, without logging either.
+                response.segment_resource = url
+            return response
         except HTTPError as err:
             code = err.code
             location = err.headers.get('Location')
             retry_after = err.headers.get('Retry-After')
             err.close()
+            if use_census_key and 300 <= code < 400:
+                fail('access_denied', 'Census table query redirected. Verify access and the API endpoint')
             if code in (301, 302, 303, 307, 308) and location and (method == 'GET'
                                                                    or code in (307, 308)):
                 url = public_url(urljoin(url, location))
@@ -770,6 +833,138 @@ def open_metered(db, key, src, req, check_pause):
             metered(db, key, 0, delay + 1, lambda: time.sleep(delay))
 
 
+def response_size(response, req):
+    range_total = None
+    if 'accept_media_type' in req:
+        media_type = response.headers.get('Content-Type', '').partition(';')[0].strip().lower()
+        if media_type != req['accept_media_type']:
+            fail('unusable', 'Provider did not serve the requested media type')
+    if req.get('http_content_encoding') == 'gzip' and response.headers.get(
+            'Content-Encoding', '').strip().lower() != 'gzip':
+        fail('unusable', 'Provider did not serve the requested gzip representation')
+    length = response.headers.get('Content-Length')
+    expected = int(length) if length is not None and length.isdecimal() else None
+    if length is not None and expected is None:
+        fail('unusable', 'Invalid Content-Length')
+    if req.get('byte_range') is not None:
+        left, right = req['byte_range']
+        m = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+|\*)',
+                         response.headers.get('Content-Range', ''))
+        if response.status != 206 or not m or (int(m[1]), int(m[2])) != (left, right):
+            detail = f'Provider did not honor the requested bounded range (HTTP {response.status}).'
+            if response.status == 200 and expected is not None:
+                detail += f' The full response declared {expected} bytes in Content-Length.'
+            fail('unusable', detail + ' No response body was read.')
+        if m[3] != '*':
+            range_total = int(m[3])
+            if range_total <= right or range_total > 2**63-1:
+                fail('unusable', 'Invalid complete representation size in Content-Range')
+        if expected is not None and expected != right - left + 1:
+            fail('unusable', 'Range response length disagrees with its boundaries')
+        expected = right - left + 1
+    elif response.status != 200:
+        fail('unusable', f'Expected a full HTTP 200 response; received {response.status}')
+    return expected, range_total
+
+
+def request_parts(req):
+    chunk = req.get('range_chunk_bytes')
+    if not chunk:
+        yield req
+        return
+    total = req['estimated_bytes']
+    for start in range(0, total, chunk):
+        yield {**req, 'byte_range': [start, min(start + chunk, total) - 1]}
+
+
+def segment_identity(response, req, total):
+    """Accept strictly framed pieces of the same version at the same final URL."""
+    headers = response.headers
+    if (total != req['estimated_bytes'] or 'Transfer-Encoding' in headers
+            or any(len(headers.get_all(field, [])) != 1
+                   for field in ('Content-Length', 'Content-Range', 'ETag'))
+            or any(value.strip().lower() != 'identity' for value in headers.get_all('Content-Encoding', []))):
+        fail('unusable', 'Segment size, identity encoding or response framing changed')
+    tag = headers['ETag'].strip()
+    if not re.fullmatch(r'"[!#-~]{1,256}"', tag):
+        fail('unusable', 'Segmented downloads require a strong ETag')
+    return response.segment_resource, tag
+
+
+def download_file(db, key, src, req, dest, check_pause, b, direct_ceiling):
+    """One receipt per complete file. Discard any partial data on failure."""
+    phase = req['phase']
+    pace = src.get('pace_seconds', 1)
+    segmented = 'range_chunk_bytes' in req
+    secret = census_key().encode('ascii') if census_request(src, req) else None
+    tail = b''
+    identity = None
+    total_size = 0
+    hasher = hashlib.sha256()
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, prefix='.partial-') as out:
+        temp = Path(out.name)
+        try:
+            for part in request_parts(req):
+                check_pause()
+                if pace:
+                    metered(db, key, 0, pace + 1, lambda: time.sleep(pace))
+                with open_metered(db, key, src, part, check_pause) as response:
+                    expected, range_total = response_size(response, part)
+                    if segmented:
+                        current = segment_identity(response, part, range_total)
+                        if identity is not None and current != identity:
+                            fail('unusable', 'Segmented download changed resource or ETag')
+                        identity = current
+                    u, _ = usage(db)
+                    if phase == 'pilot' and expected is not None and expected > req['estimated_bytes']:
+                        fail('estimate_exceeded',
+                             f'Pilot response exceeds its approved per-request byte estimate. HTTP {response.status} '
+                             f'declared {expected} bytes in Content-Length against a {req["estimated_bytes"]}-byte cap. '
+                             'No response body was read.')
+                    if direct_ceiling and expected is not None and expected + u > b:
+                        fail('estimate_exceeded', 'The observed response reaches the shared-queue threshold. Re-estimate and submit the larger scope.')
+                    if expected is not None and expected + u > b:
+                        fail('approval_required', 'Declared response length exceeds remaining per-paper bytes')
+                    size = 0
+                    while expected is None or size < expected:
+                        check_pause()
+                        available = b - usage(db)[0]
+                        n = min(CHUNK, expected - size if expected is not None else CHUNK, available)
+                        if phase == 'pilot':
+                            n = min(n, req['estimated_bytes'] - total_size - size + 1)
+                        if n <= 0:
+                            if direct_ceiling:
+                                fail('estimate_exceeded', 'The stream reached the shared-queue threshold. Re-estimate before retrying.')
+                            fail('approval_required', 'Stream reached the per-paper byte limit')
+                        data = metered(db, key, n, SOCKET_TIMEOUT + 1, lambda: response.read1(n))
+                        check_pause()
+                        if not data: break
+                        if phase == 'pilot' and total_size + size + len(data) > req['estimated_bytes']:
+                            fail('estimate_exceeded',
+                                 'Streaming pilot exceeded its declared upper bound')
+                        if secret:
+                            if secret in tail + data:
+                                fail('unusable', 'Census response included a private value')
+                            tail = (tail + data)[1 - len(secret):]
+                        out.write(data)
+                        hasher.update(data)
+                        size += len(data)
+                    if not size or (expected is not None and size != expected):
+                        fail('unusable', 'Empty or incomplete response body')
+                    total_size += size
+            if segmented and total_size != req['estimated_bytes']:
+                fail('unusable', 'Incomplete segmented download')
+            h = hasher.hexdigest()
+            if 'sha256' in req and h != req['sha256']:
+                fail('unusable', 'Checksum disagrees with the source plan')
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(temp, dest)
+        finally:
+            temp.unlink(missing_ok=True)
+    return total_size, h, range_total if not segmented else None
+
+
 def transfer(root, key, src, req, db, folder, *, serialized, offline=False):
     sid, phase, name = src['id'], req['phase'], req['path']
     existing = asset(db, key, folder, sid, phase, req)
@@ -796,6 +991,8 @@ def transfer(root, key, src, req, db, folder, *, serialized, offline=False):
     range_total = None
     if reuse and file_sha(reuse[0]) == reuse[1]:
         path, h, size = reuse
+        if 'range_chunk_bytes' in req and size != req['estimated_bytes']:
+            fail('unusable', 'Reused file differs from the exact segmented file size')
         if phase == 'pilot' and size > req['estimated_bytes']:
             fail('estimate_exceeded', 'Local file exceeds the pilot size bound')
         if req.get('sha256') is not None and h != req['sha256']:
@@ -828,81 +1025,10 @@ def transfer(root, key, src, req, db, folder, *, serialized, offline=False):
         if (req.get('estimated_bytes') or 0) + u > b or (t and spent + src.get(
                 'pace_seconds', 1) + (req.get('estimated_seconds') or 1) > t):
             fail('approval_required', 'This request estimate exceeds the remaining per-paper budget')
-        pace = src.get('pace_seconds', 1)
-        if pace:
-            metered(db, key, 0, pace + 1, lambda: time.sleep(pace))
         def check_pause():
             check_operator_pause(root, folder.name)
 
-        with open_metered(db, key, src, req, check_pause) as response:
-            if req.get('http_content_encoding') == 'gzip' and response.headers.get(
-                    'Content-Encoding', '').strip().lower() != 'gzip':
-                fail('unusable', 'Provider did not serve the requested gzip representation')
-            length = response.headers.get('Content-Length')
-            expected = int(length) if length is not None and length.isdecimal() else None
-            if length is not None and expected is None:
-                fail('unusable', 'Invalid Content-Length')
-            if req.get('byte_range') is not None:
-                left, right = req['byte_range']
-                m = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+|\*)',
-                                 response.headers.get('Content-Range', ''))
-                if response.status != 206 or not m or (int(m[1]), int(m[2])) != (left, right):
-                    detail = f'Provider did not honor the requested bounded range (HTTP {response.status}).'
-                    if response.status == 200 and expected is not None:
-                        detail += f' The full response declared {expected} bytes in Content-Length.'
-                    fail('unusable', detail + ' No response body was read.')
-                if m[3] != '*':
-                    range_total = int(m[3])
-                    if range_total <= right or range_total > 2**63-1:
-                        fail('unusable', 'Invalid complete representation size in Content-Range')
-                if expected is not None and expected != right - left + 1:
-                    fail('unusable', 'Range response length disagrees with its boundaries')
-                expected = right - left + 1
-            elif response.status != 200:
-                fail('unusable', f'Expected a full HTTP 200 response; received {response.status}')
-            if phase == 'pilot' and expected is not None and expected > req['estimated_bytes']:
-                fail('estimate_exceeded',
-                     f'Pilot response exceeds its approved per-request byte estimate. HTTP {response.status} '
-                     f'declared {expected} bytes in Content-Length against a {req["estimated_bytes"]}-byte cap. '
-                     'No response body was read.')
-            if direct_ceiling and expected is not None and expected + u > b:
-                fail('estimate_exceeded', 'The observed response reaches the shared-queue threshold. Re-estimate and submit the larger scope.')
-            if expected is not None and expected + u > b:
-                fail('approval_required', 'Declared response length exceeds remaining per-paper bytes')
-            size = 0
-            hasher = hashlib.sha256()
-            with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, prefix='.partial-') as out:
-                temp = Path(out.name)
-                try:
-                    while expected is None or size < expected:
-                        check_pause()
-                        available = b - usage(db)[0]
-                        n = min(CHUNK, expected - size if expected is not None else CHUNK, available)
-                        if phase == 'pilot':
-                            n = min(n, req['estimated_bytes'] - size + 1)
-                        if n <= 0:
-                            if direct_ceiling:
-                                fail('estimate_exceeded', 'The stream reached the shared-queue threshold. Re-estimate before retrying.')
-                            fail('approval_required', 'Stream reached the per-paper byte limit')
-                        data = metered(db, key, n, SOCKET_TIMEOUT + 1, lambda: response.read1(n))
-                        check_pause()
-                        if not data: break
-                        if phase == 'pilot' and size + len(data) > req['estimated_bytes']:
-                            fail('estimate_exceeded',
-                                 'Streaming pilot exceeded its declared upper bound')
-                        out.write(data)
-                        hasher.update(data)
-                        size += len(data)
-                    if not size or (expected is not None and size != expected):
-                        fail('unusable', 'Empty or incomplete response body')
-                    h = hasher.hexdigest()
-                    if 'sha256' in req and h != req['sha256']:
-                        fail('unusable', 'Checksum disagrees with the source plan')
-                    out.flush()
-                    os.fsync(out.fileno())
-                    os.replace(temp, dest)
-                finally:
-                    temp.unlink(missing_ok=True)
+        size, h, range_total = download_file(db, key, src, req, dest, check_pause, b, direct_ceiling)
         duration = time.monotonic() - start
     with db:
         db.execute('INSERT OR REPLACE INTO assets VALUES (?,?,?,?,?,?,?,?)',
@@ -1164,6 +1290,14 @@ def check_operator_pause(root, pid):
         fail('operator_paused', 'Preparation paused by the operator for this paper')
 
 
+def sec_filing_get(req):
+    target = urlsplit(req['url'])
+    return (target.scheme == 'https' and target.hostname in ('www.sec.gov', 'sec.gov')
+            and target.path.startswith('/Archives/edgar/data/')
+            and req.get('method', 'GET') == 'GET' and 'byte_range' not in req
+            and 'range_chunk_bytes' not in req)
+
+
 def plan_command(args, root, plan, key, folder, db):
     if args.action == 'approve':
         b, t = args.max_bytes, args.max_seconds
@@ -1177,6 +1311,11 @@ def plan_command(args, root, plan, key, folder, db):
     if not sources: fail('invalid', 'Unknown source ID')
     if args.action == 'fetch':
         check_operator_pause(root, plan['paper_id'])
+        defer = getattr(args, 'defer_sec_gateway_errors', False)
+        if defer and (args.phase != 'bulk' or getattr(args, 'offline', False)
+                      or len(sources) != 1 or sources[0]['region'] != 'us'
+                      or any(not sec_filing_get(r) for r in sources[0]['requests'] if r['phase'] == 'bulk')):
+            fail('invalid', 'Deferral requires one online bulk source of complete SEC filing GETs')
         if not getattr(args, 'offline', False) and any(
                 'cached_bulk_from' in r for s in sources for r in s['requests']):
             fail('invalid', 'Acquiring from a prior bulk cache requires fetch --offline')
@@ -1210,12 +1349,16 @@ def plan_command(args, root, plan, key, folder, db):
                               lambda: check_operator_pause(root, plan['paper_id']))
                 if serialized else nullcontext())
         outputs = []
+        deferred = 0
+        last_failed = False
         with lane:
             for src, req in requests:
                 check_operator_pause(root, plan['paper_id'])
                 try:
                     outputs.append(transfer(root, key, src, req, db, folder, serialized=serialized,
                                             offline=getattr(args, 'offline', False)))
+                    if not outputs[-1]['cached']:
+                        last_failed = False
                 except (http.client.HTTPException, OSError) as exc:
                     event(db, key, src['id'], args.phase, 'interrupted', type(exc).__name__)
                     fail(
@@ -1223,8 +1366,19 @@ def plan_command(args, root, plan, key, folder, db):
                         'Transfer or storage failed; inspect local capacity, permissions and connectivity'
                     )
                 except Stop as exc:
+                    # Only isolated HTTP 502/504 responses without Retry-After and
+                    # before the first body byte qualify. Never issue a partial receipt.
+                    if (defer and isinstance(exc, RetryableSecGatewayError) and exc.reason == 'transient'
+                            and not last_failed and deferred < MAX_SEC_DEFERRALS):
+                        deferred += 1
+                        last_failed = True
+                        event(db, key, src['id'], args.phase, 'gateway_deferred', req['path'])
+                        continue
                     event(db, key, src['id'], args.phase, exc.reason, str(exc))
                     raise
+        if deferred:
+            fail('transient', f'{deferred} SEC filing(s) deferred. Inspect gateway_deferred events, '
+                 'then resume the same plan to retrieve missing files before acceptance.')
         return {'paper_id': plan['paper_id'], 'plan_sha256': key, 'files': outputs}
     src, = sources
     if not args.note.strip(): fail('invalid', 'Record the source-specific semantic validation')
@@ -1266,21 +1420,31 @@ export the preparation record download_budget, or add --local-only for a verifie
 local/deposit-only paper. Use null estimated_bytes for unknown bulk size; estimated
 sizes for bulk need an evidence-backed size_basis on that request or source.
 Commands for transfers take --plan PLAN. Use identical full GET
-requests for small files to reuse pilot bytes. List the exact pages/partitions for
+requests for small files to reuse pilot bytes. For a complete identity HTTPS GET,
+range_chunk_bytes splits an exact estimated_bytes into 2–10000 sequential parts
+of 1–64 MiB, except for a short last part. Every range must return a consistent
+strong ETag, resource URL, size and boundaries. Only a complete file is saved.
+Use byte_range instead for a partial pilot. List the exact pages/partitions for
 bulk. A complete request can supply sha256 and reuse_from with paper_id and source_id
 for an accepted file at the same relative path. Matching request identity and bytes
 are verified before local reuse. A donor pilot is always local. Use fetch --offline
 to prevent network fallback for the entire selected phase. An interrupted batch's
 complete GET responses can supply sha256 and cached_bulk_from with paper_id,
 source_id and normalized plan_sha256. This requires --offline and a new pilot
-review and acceptance. Public POST queries may add method POST and a JSON body. Set
+review and acceptance. A GET may specify accept_media_type (text/html, text/csv,
+application/json or application/pdf). It sends Accept, requires a matching
+Content-Type and keeps representations separate for reuse. Public POST queries
+may add method POST and a JSON body. Set
 http_content_encoding to "gzip" on a complete GET to request, meter and store the
 compressed response. The provider must return Content-Encoding gzip. Inspect
 the decompressed payload and verify its integrity before accepting the source.
 Set provider pacing with pace_seconds on each source. Export ACCTREPL_US_DATA_PROXY
 for us and ACCTREPL_DATA_USER_AGENT for contact-aware providers. Set
 ACCTREPL_SEC_USER_AGENT privately to your organization and contact email for
-HTTPS requests to sec.gov. Budget approvals require a prior explicit user decision.
+HTTPS requests to sec.gov. For an authorized Census ACS or decennial SF table
+query, set census_key_from_env to true and accept_media_type to application/json.
+Supply ACCTREPL_CENSUS_API_KEY privately for that command. Omit the key from all
+URLs, plans and receipts. Budget approvals require a prior explicit user decision.
 """)
     cli.add_argument('--root', type=Path, default=ROOT)
     sub = cli.add_subparsers(dest='action', required=True)
@@ -1312,6 +1476,9 @@ HTTPS requests to sec.gov. Budget approvals require a prior explicit user decisi
             p.add_argument('--source')
             p.add_argument('--offline', action='store_true',
                            help='Only use verified local receipts, bulk cache files or accepted donors. Never contact a provider.')
+            p.add_argument('--defer-sec-gateway-errors', action='store_true',
+                           help=f'Continue past up to {MAX_SEC_DEFERRALS} isolated SEC filing gateway errors '
+                                'in one bulk source. An incomplete transfer still exits with an error.')
         elif name in ('pilot-ok', 'accept'):
             p.add_argument('--source', required=True)
             p.add_argument('--note', required=True)

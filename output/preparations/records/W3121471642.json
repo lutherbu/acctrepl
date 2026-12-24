@@ -3,8 +3,8 @@
   "paper_id": "W3121471642",
   "package_id": null,
   "cohort": "cited",
-  "status": "unresolved",
-  "recommended_verdict": "undetermined",
+  "status": "prepared",
+  "recommended_verdict": null,
   "provenance": {
     "sample": {
       "path": "output/samples/records/W3121471642.json",
@@ -26,29 +26,38 @@
       "path": "papers/pdf/W3121471642.pdf",
       "sha256": "bd15a9f16b4e12c17f2587cb26bd3a69d873c57f36f8a8706bef35189eb01266"
     },
-    "skill_sha256": "215df8fc089106e064e9509d9dc093532db59d4e3e13716e3ad7ea5febbde824"
+    "skill_sha256": "215e52a305240fe9904e67c69aeac85215c1d1c787370d57eb531d1f8b2b8cae"
   },
   "inputs": [
     {
-      "id": "local_ibes",
+      "id": "ibes_summary",
       "kind": "local_resource",
       "role": "observations",
-      "name": "WRDS I/B/E/S International Summary Statistics (IBES.STATSUM_EPSINT)",
+      "name": "I/B/E/S International EPS Summary (STATSUM_EPSINT)",
       "fields": [
         "TICKER",
+        "CUSIP",
         "STATPERS",
-        "MEASURE",
+        "FPEDATS",
         "FISCALP",
+        "MEASURE",
         "FPI",
+        "ESTFLAG",
+        "USFIRM",
         "NUMEST",
         "MEDEST",
         "ACTUAL",
-        "FPEDATS"
+        "CURCODE",
+        "CURR_ACT",
+        "MEANEST"
       ],
       "identifiers": [
-        "TICKER (I/B/E/S ticker)"
+        "TICKER",
+        "CUSIP",
+        "STATPERS",
+        "FPEDATS"
       ],
-      "coverage": "Local file is readable and the requested columns are present. The helper read one row only; its sample does not establish month-11 FY1996 or 1993–1996 coverage for the selected 4,452-firm population. Adjusted versus unadjusted EPS mapping remains unresolved.",
+      "coverage": "8,786 primary non-US annual FY1996 month-11 records with an eight-character international identifier, positive analyst count and nonmissing median and actual EPS before linking. CURCODE and CURR_ACT checked separately.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -56,30 +65,137 @@
       },
       "sha256": null,
       "bytes": null,
-      "recipe": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
       "evidence": [
-        "work/probe-ibes-refreshed-receipt.json (SHA-256 7e9ac438db4a9ef90bdfbe4b76249c7fd8fafa5a298adc3c79b924457b61528c; checked 2026-11-27T15:57:26.630076+00:00)",
-        "output/feasibility_reproduction/records/W3121471642.json#ibes_int",
-        "output/feasibility_reproduction/records/W3121471642.json#q_ibes"
+        "I/B/E/S International EPS Summary (STATSUM_EPSINT). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
       ]
     },
     {
-      "id": "local_worldscope",
+      "id": "ibes_actual_adj",
       "kind": "local_resource",
       "role": "observations",
-      "name": "WRDS Worldscope Annual Fundamentals (TRWS.WRDS_WS_FUNDA)",
+      "name": "I/B/E/S International Adjusted Actual EPS (ACT_EPSINT)",
       "fields": [
-        "code",
-        "year_",
-        "freq",
-        "seq",
-        "ITEM2999",
-        "ITEM7230"
+        "TICKER",
+        "CUSIP",
+        "MEASURE",
+        "PDICITY",
+        "USFIRM",
+        "PENDS",
+        "ANNDATS",
+        "ACTDATS",
+        "VALUE",
+        "CURR_ACT"
       ],
       "identifiers": [
-        "code (Worldscope company code)"
+        "TICKER",
+        "PENDS",
+        "ANNDATS"
       ],
-      "coverage": "Local file is readable and the requested columns are present. The helper read one row only, and both candidate total-assets fields were missing in that sampled row. This does not establish FY1996 coverage or the selected 4,452-firm population; source mapping and units remain unresolved.",
+      "coverage": "International annual prior-year EPS via the dated 1995 fiscal month and SEDOL stem. Require known announcement by forecast date, unique lag and aligned currency, ticker and activation date. The currency variable is CURR_ACT.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "ibes/act_epsint.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "I/B/E/S International Adjusted Actual EPS (ACT_EPSINT). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "ibes_actual_unadj",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "I/B/E/S International Unadjusted Actual EPS (ACTU_EPSINT)",
+      "fields": [
+        "TICKER",
+        "CUSIP",
+        "MEASURE",
+        "PDICITY",
+        "USFIRM",
+        "PENDS",
+        "ANNDATS",
+        "ACTDATS",
+        "VALUE",
+        "CURR_ACT"
+      ],
+      "identifiers": [
+        "TICKER",
+        "PENDS",
+        "ANNDATS"
+      ],
+      "coverage": "Current-year and prior-year unadjusted EPS from ACTU_EPSINT. Exactly one joint unadjusted summary and actuals combination in the 1,007-candidate diagnostic. Check intervening splits before combining years.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "ibes/actu_epsint.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "I/B/E/S International Unadjusted Actual EPS (ACTU_EPSINT). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "ws_company",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "Worldscope Company Master (WRDS_WS_COMPANY)",
+      "fields": [
+        "CODE",
+        "ITEM6001",
+        "ITEM6006",
+        "ITEM6008",
+        "ITEM6026",
+        "ITEM6027",
+        "ITEM7021"
+      ],
+      "identifiers": [
+        "CODE",
+        "ITEM6006",
+        "ITEM6008"
+      ],
+      "coverage": "Company domicile and issuer names for the home-market crosswalk. ITEM7021 SIC divided into two-digit groups is a substitute for the historical I/B/E/S industry indicators.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "tfn/worldscope/wrds_ws_company.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "Worldscope Company Master (WRDS_WS_COMPANY). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "ws_funda",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "Worldscope Annual Fundamentals (WRDS_WS_FUNDA)",
+      "fields": [
+        "CODE",
+        "YEAR_",
+        "FREQ",
+        "SEQ",
+        "ITEM5350",
+        "ITEM2999",
+        "ITEM7230",
+        "ITEM6006",
+        "ITEM6008",
+        "ITEM6038"
+      ],
+      "identifiers": [
+        "CODE",
+        "YEAR_",
+        "ITEM5350",
+        "ITEM6006"
+      ],
+      "coverage": "Annual 1993–96 fiscal period ends, contemporaneous identifiers and FY1996 positive ITEM7230 (USD assets). Require distinct CODE and aligned fiscal months. Comparisons of ITEM6038 or ITEM6008 alone do not confer identity.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -87,36 +203,66 @@
       },
       "sha256": null,
       "bytes": null,
-      "recipe": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
       "evidence": [
-        "work/probe-worldscope-refreshed-receipt.json (SHA-256 f08d6dec01fbe256dded8c9dd09ac589c2550ed0b6c39d8e7f6af8bc43dcb10e; checked 2026-11-27T15:57:26.635283+00:00)",
-        "output/feasibility_reproduction/records/W3121471642.json#worldscope_funda",
-        "output/feasibility_reproduction/records/W3121471642.json#q_ws"
+        "Worldscope Annual Fundamentals (WRDS_WS_FUNDA). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
       ]
     },
     {
-      "id": "local_gsecd",
+      "id": "ws_stock",
       "kind": "local_resource",
       "role": "observations",
-      "name": "Compustat Global Daily Security (COMP.G_SECD)",
+      "name": "Worldscope Annual Stock History (WRDS_WS_STOCK)",
       "fields": [
-        "gvkey",
-        "iid",
-        "datadate",
-        "prccd",
-        "trfd",
-        "curcdd",
-        "exchg",
-        "ISIN",
-        "SEDOL"
+        "CODE",
+        "YEAR_",
+        "DATE_",
+        "ITEM5201",
+        "ITEM5202",
+        "ITEM5192",
+        "ITEM5085",
+        "FREQ"
       ],
       "identifiers": [
-        "gvkey",
-        "iid",
-        "ISIN",
-        "SEDOL"
+        "CODE",
+        "YEAR_",
+        "DATE_"
       ],
-      "coverage": "Local file is readable and the requested columns are present. The helper read one row only; sampled dates and file size do not establish 1993–1996 daily-price or return coverage for the selected non-U.S. firms. Exact price date and return series remain unresolved.",
+      "coverage": "One annual ITEM5202 observation for each fiscal year 1993–95, with nonzero variation over time. DATE_ between each fiscal year end and the forecast date is a timing check, not proof of a vintage free of revisions. ITEM5201 is a sensitivity.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "tfn/worldscope/wrds_ws_stock.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "Worldscope Annual Stock History (WRDS_WS_STOCK). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "global_security_daily",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "Compustat Global Security Daily (G_SECD)",
+      "fields": [
+        "GVKEY",
+        "IID",
+        "DATADATE",
+        "PRCCD",
+        "TRFD",
+        "CURCDD",
+        "AJEXDI",
+        "QUNIT",
+        "MONTHEND"
+      ],
+      "identifiers": [
+        "GVKEY",
+        "IID",
+        "DATADATE"
+      ],
+      "coverage": "Home GVKEY/IID with positive price, split and total-return factors. Require positive quote unit and stable currency and quote unit over 37 month-ends generating 36 monthly returns and three annual returns, plus an exact same-month price dated no later than STATPERS.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -124,41 +270,32 @@
       },
       "sha256": null,
       "bytes": null,
-      "recipe": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
       "evidence": [
-        "work/probe-gsecd-refreshed-receipt.json (SHA-256 db69569e522a4506ab0daad64a6a907508ec7b787488db81e1aba81d7dcc7909; checked 2026-11-27T15:57:26.630861+00:00)",
-        "output/feasibility_reproduction/records/W3121471642.json#global_security",
-        "output/feasibility_reproduction/records/W3121471642.json#return_history",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsec"
+        "Compustat Global Security Daily (G_SECD). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
       ]
     },
     {
-      "id": "local_gsecurity",
+      "id": "global_security_master",
       "kind": "local_resource",
       "role": "identifiers",
-      "name": "Compustat Global Security identifiers (COMP.G_SECURITY)",
+      "name": "Compustat Global Security Master (G_SECURITY)",
       "fields": [
-        "tic",
-        "gvkey",
-        "iid",
-        "CUSIP",
-        "exchg",
-        "excntry",
-        "ibtic",
+        "GVKEY",
+        "IID",
         "ISIN",
         "SEDOL",
-        "dldtei"
+        "EXCNTRY",
+        "DLDTEI",
+        "TPCI"
       ],
       "identifiers": [
-        "tic",
-        "gvkey",
-        "iid",
-        "CUSIP",
-        "ibtic",
+        "GVKEY",
+        "IID",
         "ISIN",
         "SEDOL"
       ],
-      "coverage": "Local file is readable and the requested columns are present. The one-row probe and current exchange/ticker fields do not establish historical 1996 identity links, ADR status, or the U.S.-GAAP-reconciliation condition for the selected population.",
+      "coverage": "Require a foreign security still active at fiscal year-end and an ISIN or SEDOL cross-check. The master serves as corroboration of the historical link, which is dated in SEC_IDHIST.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -166,178 +303,354 @@
       },
       "sha256": null,
       "bytes": null,
-      "recipe": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
       "evidence": [
-        "work/probe-gsecurity-refreshed-receipt.json (SHA-256 49f0292765be5d56898524a6a5432604613ad80a46eb6905ea835b93fab38872; checked 2026-11-27T15:57:26.629803+00:00)",
-        "output/feasibility_reproduction/records/W3121471642.json#identifier_link",
-        "output/feasibility_reproduction/records/W3121471642.json#adr_reconciliation",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsecurity"
+        "Compustat Global Security Master (G_SECURITY). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "security_id_history",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "Compustat Global Historical Security Identifiers (SEC_IDHIST)",
+      "fields": [
+        "GVKEY",
+        "IID",
+        "ITEM",
+        "ITEMVALUE",
+        "EFFFROM",
+        "EFFTHRU"
+      ],
+      "identifiers": [
+        "ITEM",
+        "ITEMVALUE",
+        "EFFFROM",
+        "EFFTHRU",
+        "GVKEY",
+        "IID"
+      ],
+      "coverage": "Home SEDOL interval covers STATPERS through FPEDATS. Match the first eight CUSIP digits for active U.S. issues to CRSP NCUSIP as of 31 December 1996. A foreign firm and its U.S. issue may share GVKEY while using different IIDs.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "comp/d_na/security/sec_idhist.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "Compustat Global Historical Security Identifiers (SEC_IDHIST). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "crsp_names",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "CRSP Stock Names and Historical Exchange/Share Codes (MSENAMES)",
+      "fields": [
+        "PERMNO",
+        "NAMEDT",
+        "NAMEENDT",
+        "NCUSIP",
+        "SHRCD",
+        "EXCHCD",
+        "COMNAM"
+      ],
+      "identifiers": [
+        "PERMNO",
+        "NCUSIP",
+        "NAMEDT",
+        "NAMEENDT"
+      ],
+      "coverage": "Active dated U.S. PERMNO, NCUSIP, name, exchange and share type. Review exchanges 1/2/3, ADR share codes in the 30s and a matching country and equity venue in the SEC directory. Collapse multiple facilities to one issuer.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "crsp/a_stock/msenames.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "CRSP Stock Names and Historical Exchange/Share Codes (MSENAMES). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "fx_daily",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "Compustat Global Daily Exchange Rates (G_EXRT_DLY)",
+      "fields": [
+        "FROMCURD",
+        "TOCURD",
+        "EXRATD",
+        "EXRATTPD",
+        "DATADATE"
+      ],
+      "identifiers": [
+        "FROMCURD",
+        "TOCURD",
+        "DATADATE",
+        "EXRATTPD"
+      ],
+      "coverage": "For true currency differences use same-price-day AR rates, GBP to forecast currency divided by GBP to quote currency, treating the GBP leg as one. Of the 1,007 provisional firms, 804 have the same currency, 202 require the pence convention and one needs an actual FX conversion.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "comp/d_global/currency/g_exrt_dly.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "Compustat Global Daily Exchange Rates (G_EXRT_DLY). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "sec_fpi_directory",
+      "kind": "public_download",
+      "role": "reference",
+      "name": "SEC Foreign Issuers Registered and Reporting with the Commission, as of December 31, 1996",
+      "fields": [
+        "Country of incorporation",
+        "Equity market designation",
+        "OTC debt designation"
+      ],
+      "identifiers": [
+        "Issuer name",
+        "country",
+        "market"
+      ],
+      "coverage": "Official market summary and geographic directory page images. 345 detailed rows across 26 reported home countries outside Canada and Israel. Chile has 21 detail entries versus 22 in the summary and Portugal 4 versus 3. Exclude those two countries pending reconciliation. Distinguish OTC, debt, preferred securities and units from ordinary equity.",
+      "source_url": "https://www.sec.gov/files/divisions/corpfin/internatl/foreignissuers1996.pdf",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W3121471642/sec_foreign_issuers/sec-fpi/foreignissuers1996.pdf"
+      },
+      "sha256": "62660a837ab23a7345b0110bf247ebfc15b1e3e20f743fa9ac2a1f042cc90e48",
+      "bytes": 1389702,
+      "recipe": "Retrieve the exact official PDF, verify its byte count and SHA-256, read the country/market roster for 1996, and triangulate equity listings with dated CRSP name/CUSIP and Compustat Global historical identifier intervals.",
+      "evidence": [
+        "Accepted SEC file SHA-256 62660a837ab23a7345b0110bf247ebfc15b1e3e20f743fa9ac2a1f042cc90e48 (1,389,702 bytes).",
+        "SEC reporting foreign issuers, 31 December 1996, market summary and geographical list. Country-by-country checks against dated U.S. listings and home shares."
+      ]
+    },
+    {
+      "id": "ibes_summary_unadj",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "I/B/E/S International unadjusted annual EPS forecasts (STATSUMU_EPSINT)",
+      "fields": [
+        "TICKER",
+        "CUSIP",
+        "STATPERS",
+        "FPEDATS",
+        "FISCALP",
+        "MEASURE",
+        "FPI",
+        "ESTFLAG",
+        "USFIRM",
+        "NUMEST",
+        "MEDEST",
+        "CURCODE"
+      ],
+      "identifiers": [
+        "TICKER",
+        "CUSIP",
+        "STATPERS",
+        "FPEDATS"
+      ],
+      "coverage": "9,312 eligible forecast rows before linking. Unadjusted summary contains MEDEST and CURCODE. Obtain the actual separately from ACTU_EPSINT.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "ibes/statsumu_epsint.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "I/B/E/S International unadjusted annual EPS forecasts (STATSUMU_EPSINT). Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
+      ]
+    },
+    {
+      "id": "ibes_units",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "I/B/E/S international daily currency names and rates (HDXRATI)",
+      "fields": [
+        "ANNDATS",
+        "CURR",
+        "EXRAT",
+        "CURNAM"
+      ],
+      "identifiers": [
+        "ANNDATS",
+        "CURR"
+      ],
+      "coverage": "HDXRATI explicitly identifies BPN and IPN as British and Irish pence and GBP and IEP as pounds. The 1995–96 median daily GBP and BPN per US dollar across 517 dates were 0.6398 and 63.98. Multiply the corresponding pound price by 100 for a pence forecast.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "ibes/hdxrati.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use the read-only local WRDS mirror; apply the dated filters and joins specified in the design note.",
+      "evidence": [
+        "IBES.HDXRATI and IBES.HSXRAT, 1995–96 currency labels and daily rates. Native aggregate check SHA-256 7168a0a67aaeee3fbe47db7931392ba0c8b021a71ca9cf0b102e7632347a4225."
       ]
     }
   ],
   "issues": [
     {
-      "code": "evidence_gap",
-      "description": "The selected cohort is reported only as an aggregate N=4,452. No frozen roster, complete-history confirmation, or verified I/B/E/S–Worldscope–Compustat identity match is available. The four local one-row probes confirm resource readability and requested columns, not the required 1993–1996 population coverage.",
-      "requirement_ids": [
-        "sample_4452",
-        "ibes_int",
-        "worldscope_funda",
-        "global_security",
-        "return_history",
-        "identifier_link"
-      ],
-      "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#sample_4452",
-        "output/feasibility_reproduction/records/W3121471642.json#q_ibes",
-        "output/feasibility_reproduction/records/W3121471642.json#q_ws",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsec",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsecurity",
-        "work/probe-ibes-refreshed-receipt.json (SHA-256 7e9ac438db4a9ef90bdfbe4b76249c7fd8fafa5a298adc3c79b924457b61528c; checked 2026-11-27T15:57:26.630076+00:00)",
-        "work/probe-worldscope-refreshed-receipt.json (SHA-256 f08d6dec01fbe256dded8c9dd09ac589c2550ed0b6c39d8e7f6af8bc43dcb10e; checked 2026-11-27T15:57:26.635283+00:00)",
-        "work/probe-gsecd-refreshed-receipt.json (SHA-256 db69569e522a4506ab0daad64a6a907508ec7b787488db81e1aba81d7dcc7909; checked 2026-11-27T15:57:26.630861+00:00)",
-        "work/probe-gsecurity-refreshed-receipt.json (SHA-256 49f0292765be5d56898524a6a5432604613ad80a46eb6905ea835b93fab38872; checked 2026-11-27T15:57:26.629803+00:00)"
-      ]
-    },
-    {
-      "code": "evidence_gap",
-      "description": "No verified historical FY1996 ADR/reconciliation classification or I/B/E/S industry category route is established. Current Compustat Global exchange, country and IBES-ticker fields are candidates for discovery, not proof of the paper-defined historical indicators.",
+      "code": "design_note",
       "requirement_ids": [
         "adr_reconciliation",
+        "ibes_int",
         "identifier_link",
-        "industry_country"
-      ],
-      "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#adr_reconciliation",
-        "output/feasibility_reproduction/records/W3121471642.json#identifier_link",
-        "output/feasibility_reproduction/records/W3121471642.json#industry_country",
-        "output/feasibility_reproduction/records/W3121471642.json#p_adr",
-        "output/feasibility_reproduction/records/W3121471642.json#p_fe",
-        "papers/parsed/W3121471642.json#page=8",
-        "papers/parsed/W3121471642.json#page=14",
-        "work/probe-gsecurity-refreshed-receipt.json (SHA-256 49f0292765be5d56898524a6a5432604613ad80a46eb6905ea835b93fab38872; checked 2026-11-27T15:57:26.629803+00:00)"
-      ]
-    },
-    {
-      "code": "evidence_gap",
-      "description": "Baseline construction remains ambiguous in the source: the equation defines assets in millions while the Table 2 note says thousands; the equation defines Return STD from returns while a table-note sentence refers to return on equity; country effects are described as random in the methods but table notes also list country dummies; robust standard errors are stated without an inference correction detail. These specifications need resolution before a reproduction-ready handoff.",
-      "requirement_ids": [
-        "worldscope_funda",
-        "global_security",
+        "industry_country",
         "return_history",
-        "industry_country"
+        "sample_4452",
+        "worldscope_funda",
+        "global_security"
       ],
+      "description": "FY1996 Table 2 Model 2 for analyst following and accuracy. Rebuild the original-period overlap. The paper reports 4,452 firms from 27 countries, including 215 exchange-listed firms. The conservative linkage test found 1,007 provisional matches across 21 countries. Avoid forcing the published or diagnostic counts.\n\nNUMEST is the primary coverage count. Accuracy is −abs(actual EPS − consensus EPS)/price. Use month 11 and the median consensus, with the mean as a sensitivity if available. Table 1 describes a fifth-percentile lower-tail adjustment. Show untrimmed accuracy as well. The ratio is not multiplied by 100 in the baseline. The current actual is the realized outcome. Require lagged actual announcement by STATPERS. The unadjusted series is valuable for a contemporaneous price check. In 360 of the 1,007 cases the adjusted and unadjusted current actual or median differs. Align adjusted EPS, lagged EPS and quote to the same share basis, double-checking corporate actions. Use unadjusted contemporaneous forecasts, actuals and appropriate split adjustments as a separate comparison. Never divide fully adjusted EPS by raw price without checking units.\n\nUse 37 consecutive month-end levels PRCCD × TRFD / (AJEXDI × QUNIT), with stable currency and quote units. Construct volatility from 36 monthly total returns over the three prior fiscal years, capped at p95. For correlation use three nonoverlapping fiscal-year returns with matching annual EPS from ITEM5202. Try annual volatility and other documented earnings bases separately. Exclude undefined correlations. Use the prior EPS for earnings surprise, the absolute year-over-year change in per-share earnings over price. Keep FY1996 out of the lagged controls. The text says return volatility while the table note mentions return on equity. The text defines assets in USD millions and the table note uses thousands. Check ITEM7230 units before rescaling, which affects the log intercept.\n\nFor XLIST, require a dated exchange ADR and SEC equity listing at 31 December 1996. Match the home issuer through dated securities and exchange-consistent names. Separate ordinary equity from OTC, debt, units and preferred listings. Review ambiguous successor names and facility duplicates individually. For negatives require a distinct home issuer without a qualifying dated U.S. security after checks against country and exchange rosters. Directory absence alone is insufficient. The paper treats exchange listing as entailing reconciliation. The exact vendor roster and actual reconciliation documents are not verified. Canada and Israel are outside the supported overlap.\n\nUse country random effects as specified in the methods and regression headings. Check country indicators as a sensitivity to the table notes. Report the variance components, exposure counts, any omitted categories and the SIC2 proxy. Do not infer comparability solely from numerical execution.",
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#p_size",
-        "output/feasibility_reproduction/records/W3121471642.json#p_scale_note",
-        "output/feasibility_reproduction/records/W3121471642.json#p_controls",
-        "output/feasibility_reproduction/records/W3121471642.json#p_fe",
-        "output/feasibility_reproduction/records/W3121471642.json#p_se",
+        "papers/parsed/W3121471642.json#page=7",
+        "papers/parsed/W3121471642.json#page=8",
+        "papers/parsed/W3121471642.json#page=9",
         "papers/parsed/W3121471642.json#page=10",
-        "papers/parsed/W3121471642.json#page=14"
+        "papers/parsed/W3121471642.json#page=11",
+        "papers/parsed/W3121471642.json#page=14",
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae.",
+        "SEC reporting foreign issuers, 31 December 1996, market summary and geographical list. Country-by-country checks against dated U.S. listings and home shares.",
+        "IBES.HDXRATI and IBES.HSXRAT, 1995–96 currency labels and daily rates. Native aggregate check SHA-256 7168a0a67aaeee3fbe47db7931392ba0c8b021a71ca9cf0b102e7632347a4225."
       ]
     }
   ],
   "requirements": [
     {
       "id": "sample_4452",
-      "description": "Selected Model 2 complete-history estimation cohort: 4,452 non-U.S. firms represented in 27 countries, with FY1996 IBES analyst data and three years of history.",
+      "description": "FY1996 complete-history Model 2. Both outcomes can be studied on a narrower original-period sample.",
       "fields": [],
       "identifiers": [
         "I/B/E/S ticker",
         "Worldscope company code",
         "Compustat Global gvkey/iid"
       ],
-      "coverage": "FY1996 is the estimation anchor. The selected Model 2 complete-history cohort is 4,452 non-U.S. firms represented across 27 countries in Table 1’s three-year sample; Israel has four firms in the full sample but none in the three-year sample. Raw inputs extend to 1993 for three-year histories and include the month-11 FY1996 analyst snapshot. The article reports aggregate counts but no frozen roster or cross-vendor matching rule.",
-      "status": "unresolved",
+      "coverage": "Published Table 1 benchmark 4,452 firms in 27 countries, 215 listed. Of 3,305 unique forecast/Worldscope/home issue matches after preliminary filters, 2,048 have unique prior EPS and three varying annual EPS observations, 1,981 join to a current price and some history, 1,440 have aligned returns and usable currencies and 1,406 pass the tighter dated and identifier tests. A conservative screening exercise yields 980 provisional controls and 27 potential listed firms in 21 countries. Four of the listed links have weaker home-name continuity. Rebuild from the sources and retain unambiguous cases. None of these counts is a regression target.",
+      "status": "verified",
       "input_ids": [
-        "local_ibes",
-        "local_worldscope",
-        "local_gsecd",
-        "local_gsecurity"
+        "ibes_summary",
+        "ws_company",
+        "ws_funda",
+        "ws_stock",
+        "global_security_daily",
+        "security_id_history",
+        "crsp_names",
+        "global_security_master",
+        "sec_fpi_directory",
+        "fx_daily",
+        "ibes_actual_adj",
+        "ibes_actual_unadj",
+        "ibes_summary_unadj",
+        "ibes_units"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#sample_4452",
-        "output/feasibility_reproduction/records/W3121471642.json#p_sample",
-        "output/feasibility_reproduction/records/W3121471642.json#p_timing",
+        "papers/parsed/W3121471642.json#page=7",
+        "papers/parsed/W3121471642.json#page=8",
         "papers/parsed/W3121471642.json#page=9",
         "papers/parsed/W3121471642.json#page=10",
-        "work/probe-ibes-refreshed-receipt.json (SHA-256 7e9ac438db4a9ef90bdfbe4b76249c7fd8fafa5a298adc3c79b924457b61528c; checked 2026-11-27T15:57:26.630076+00:00)",
-        "work/probe-worldscope-refreshed-receipt.json (SHA-256 f08d6dec01fbe256dded8c9dd09ac589c2550ed0b6c39d8e7f6af8bc43dcb10e; checked 2026-11-27T15:57:26.635283+00:00)",
-        "work/probe-gsecd-refreshed-receipt.json (SHA-256 db69569e522a4506ab0daad64a6a907508ec7b787488db81e1aba81d7dcc7909; checked 2026-11-27T15:57:26.630861+00:00)",
-        "work/probe-gsecurity-refreshed-receipt.json (SHA-256 49f0292765be5d56898524a6a5432604613ad80a46eb6905ea835b93fab38872; checked 2026-11-27T15:57:26.629803+00:00)"
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae.",
+        "SEC reporting foreign issuers, 31 December 1996, market summary and geographical list. Country-by-country checks against dated U.S. listings and home shares."
       ]
     },
     {
       "id": "ibes_int",
-      "description": "IBES International forecast summary and actual EPS inputs for month-11 analyst coverage, forecast accuracy, historical earnings and earnings surprise.",
+      "description": "I/B/E/S International analyst counts, median annual EPS forecast and actual EPS for the fiscal-month-11 FY1996 snapshot, plus prior-year historical actual EPS.",
       "fields": [
         "TICKER",
+        "CUSIP",
         "STATPERS",
         "MEASURE",
         "FISCALP",
         "FPI",
+        "USFIRM",
+        "ESTFLAG",
         "NUMEST",
         "MEDEST",
         "ACTUAL",
-        "FPEDATS"
+        "FPEDATS",
+        "ANNDATS",
+        "ACTDATS",
+        "PENDS",
+        "PDICITY",
+        "VALUE",
+        "CURCODE",
+        "CURR_ACT"
       ],
       "identifiers": [
         "TICKER (I/B/E/S ticker)"
       ],
-      "coverage": "Annual EPS summary and actuals from 1993–1996, with the FY1996 analyst snapshot measured in fiscal month 11, for the selected non-U.S. firms. Probe confirms readability and fields only; historical population coverage and adjusted/unadjusted series mapping remain unverified.",
-      "status": "unresolved",
+      "coverage": "FY1996 FPI=1, MEASURE=EPS, FISCALP=ANN, USFIRM=0, ESTFLAG=P with STATPERS in the calendar month immediately before FPEDATS. Require positive NUMEST, observed MEDEST and ACTUAL, and consistent currency and share units. Use PDICITY=ANN in the actuals. Each provisional issuer also has a unique unadjusted forecast and current and lagged EPS combination.",
+      "status": "verified",
       "input_ids": [
-        "local_ibes"
+        "ibes_summary",
+        "ibes_actual_adj",
+        "ibes_actual_unadj",
+        "ibes_summary_unadj",
+        "ibes_units"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#ibes_int",
-        "output/feasibility_reproduction/records/W3121471642.json#q_ibes",
         "papers/parsed/W3121471642.json#page=7",
         "papers/parsed/W3121471642.json#page=8",
-        "work/probe-ibes-refreshed-receipt.json (SHA-256 7e9ac438db4a9ef90bdfbe4b76249c7fd8fafa5a298adc3c79b924457b61528c; checked 2026-11-27T15:57:26.630076+00:00)"
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
       ]
     },
     {
       "id": "worldscope_funda",
-      "description": "Annual total assets in U.S. dollars for the firm-size control and matching/history screen.",
+      "description": "Dated FY1996 Worldscope annual assets, company identifiers and three-year annual EPS history needed for firm size, historical earnings, country and industry controls.",
       "fields": [
-        "code",
-        "year_",
-        "freq",
-        "seq",
-        "ITEM2999",
-        "ITEM7230"
+        "CODE",
+        "YEAR_",
+        "FREQ",
+        "ITEM5350",
+        "ITEM7230",
+        "ITEM5202",
+        "DATE_",
+        "ITEM7021",
+        "ITEM6026"
       ],
       "identifiers": [
         "code (Worldscope company code)"
       ],
-      "coverage": "FY1996 annual assets for the selected 4,452 non-U.S. firms. The equation defines size using assets in millions of U.S. dollars, while the Table 2 note says thousands; the candidate source item and units are unresolved. Local probe confirms fields but not coverage.",
-      "status": "unresolved",
+      "coverage": "Require positive ITEM7230 USD assets in FY1996, fiscal-end MONTH from ITEM5350 and ITEM5202 annual EPS for 1993–95. Check exact 12, 24 and 36 month lags and nonzero EPS variation. Do not assert point-in-time restatement control.",
+      "status": "verified",
       "input_ids": [
-        "local_worldscope"
+        "ws_company",
+        "ws_funda",
+        "ws_stock"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#worldscope_funda",
-        "output/feasibility_reproduction/records/W3121471642.json#q_ws",
-        "output/feasibility_reproduction/records/W3121471642.json#p_size",
-        "output/feasibility_reproduction/records/W3121471642.json#p_scale_note",
         "papers/parsed/W3121471642.json#page=10",
+        "papers/parsed/W3121471642.json#page=11",
         "papers/parsed/W3121471642.json#page=14",
-        "work/probe-worldscope-refreshed-receipt.json (SHA-256 f08d6dec01fbe256dded8c9dd09ac589c2550ed0b6c39d8e7f6af8bc43dcb10e; checked 2026-11-27T15:57:26.635283+00:00)"
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
       ]
     },
     {
       "id": "global_security",
-      "description": "Daily security price and total-return history for month-11 stock-price denominators and the three-year return controls.",
+      "description": "Exact home-market issue price and total-return history for the forecast accuracy denominator and three-year return controls.",
       "fields": [
-        "gvkey",
-        "iid",
-        "datadate",
-        "prccd",
-        "trfd",
-        "curcdd",
-        "exchg",
+        "GVKEY",
+        "IID",
+        "DATADATE",
+        "PRCCD",
+        "TRFD",
+        "CURCDD",
+        "AJEXDI",
+        "QUNIT",
+        "MONTHEND",
         "ISIN",
         "SEDOL"
       ],
@@ -347,76 +660,87 @@
         "ISIN",
         "SEDOL"
       ],
-      "coverage": "Daily prices/returns over the three-year history preceding FY1996 and a stock-price denominator at the FY1996 month-11 snapshot; actual calendar dates vary with fiscal year ends. Local probe confirms fields but not 1993–1996 coverage, and the paper does not specify return frequency or exact pricing date.",
-      "status": "unresolved",
+      "coverage": "Use the last positive quote on or before STATPERS in that month and PRCCD per QUNIT on a consistent EPS split and currency basis. Monthly levels require PRCCD, AJEXDI, TRFD and QUNIT. Apply pence conversion before any true FX conversion.",
+      "status": "verified",
       "input_ids": [
-        "local_gsecd"
+        "global_security_daily",
+        "fx_daily",
+        "security_id_history",
+        "ibes_units",
+        "global_security_master"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#global_security",
-        "output/feasibility_reproduction/records/W3121471642.json#return_history",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsec",
-        "output/feasibility_reproduction/records/W3121471642.json#p_accuracy",
-        "papers/parsed/W3121471642.json#page=7",
         "papers/parsed/W3121471642.json#page=8",
-        "work/probe-gsecd-refreshed-receipt.json (SHA-256 db69569e522a4506ab0daad64a6a907508ec7b787488db81e1aba81d7dcc7909; checked 2026-11-27T15:57:26.630861+00:00)"
+        "papers/parsed/W3121471642.json#page=10",
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae.",
+        "IBES.HDXRATI and IBES.HSXRAT, 1995–96 currency labels and daily rates. Native aggregate check SHA-256 7168a0a67aaeee3fbe47db7931392ba0c8b021a71ca9cf0b102e7632347a4225."
       ]
     },
     {
       "id": "return_history",
-      "description": "Previous-three-year return and earnings history for Return STD and returns-earnings correlation, plus stock price and prior-year EPS needed for earnings surprise and forecast accuracy.",
+      "description": "Three years of dated return and earnings history, plus current and prior-year earnings and price for forecast accuracy and earnings surprise.",
       "fields": [
         "TICKER",
         "STATPERS",
-        "FISCALP",
-        "FPI",
         "ACTUAL",
         "FPEDATS",
-        "gvkey",
-        "iid",
-        "datadate",
-        "prccd",
-        "trfd",
-        "curcdd"
+        "GVKEY",
+        "IID",
+        "DATADATE",
+        "PRCCD",
+        "TRFD",
+        "CURCDD",
+        "AJEXDI",
+        "QUNIT",
+        "MONTHEND",
+        "ITEM5350",
+        "ITEM5202",
+        "DATE_"
       ],
       "identifiers": [
         "I/B/E/S ticker",
         "gvkey",
         "iid"
       ],
-      "coverage": "The FY1996 anchor requires three years of return and earnings history (1993–1995) for Return STD and returns–earnings correlation, plus the month-11 FY1996 price and current/prior fiscal-year EPS for earnings surprise. Fiscal/calendar alignment, return type/frequency and earnings aggregation remain unresolved; local probes do not prove coverage.",
-      "status": "unresolved",
+      "coverage": "For fiscal t−3 to t−1 require 37 inclusive monthly levels (offsets −48 to −12 relative to FY1996 end), hence 36 monthly and three nonoverlapping annual returns. Require variation in annual returns and earnings. The narrower Korea and Peru screen originally counted 36 levels. It is superseded.",
+      "status": "verified",
       "input_ids": [
-        "local_ibes",
-        "local_gsecd"
+        "global_security_daily",
+        "ws_stock",
+        "ibes_actual_adj",
+        "ibes_actual_unadj",
+        "ibes_summary",
+        "fx_daily",
+        "ws_funda",
+        "ibes_units",
+        "ibes_summary_unadj"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#return_history",
-        "output/feasibility_reproduction/records/W3121471642.json#q_ibes",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsec",
-        "output/feasibility_reproduction/records/W3121471642.json#p_controls",
-        "output/feasibility_reproduction/records/W3121471642.json#p_controls2",
-        "output/feasibility_reproduction/records/W3121471642.json#p_surprise",
         "papers/parsed/W3121471642.json#page=10",
+        "papers/parsed/W3121471642.json#page=11",
         "papers/parsed/W3121471642.json#page=14",
-        "work/probe-ibes-refreshed-receipt.json (SHA-256 7e9ac438db4a9ef90bdfbe4b76249c7fd8fafa5a298adc3c79b924457b61528c; checked 2026-11-27T15:57:26.630076+00:00)",
-        "work/probe-gsecd-refreshed-receipt.json (SHA-256 db69569e522a4506ab0daad64a6a907508ec7b787488db81e1aba81d7dcc7909; checked 2026-11-27T15:57:26.630861+00:00)"
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
       ]
     },
     {
       "id": "identifier_link",
-      "description": "Historical firm/security linkage among IBES International tickers, Worldscope codes and Compustat Global/CRSP identifiers for the FY1996 non-U.S. firms.",
+      "description": "Dated link among international I/B/E/S, Worldscope home issues, Compustat Global and CRSP identifiers for FY1996.",
       "fields": [
         "TICKER",
-        "code",
-        "tic",
-        "gvkey",
-        "iid",
         "CUSIP",
-        "ibtic",
+        "CODE",
+        "ITEM6006",
+        "ITEM6008",
+        "GVKEY",
+        "IID",
+        "ITEM",
+        "ITEMVALUE",
+        "EFFFROM",
+        "EFFTHRU",
         "ISIN",
         "SEDOL",
-        "dldtei"
+        "NCUSIP",
+        "COMNAM"
       ],
       "identifiers": [
         "I/B/E/S TICKER",
@@ -426,78 +750,92 @@
         "ISIN",
         "SEDOL"
       ],
-      "coverage": "Issuer/security linkage for the FY1996 non-U.S. cohort and its 1993–1996 securities, retaining historical validity where available. The local candidate has current identifiers including IBTIC, but no verified cross-vendor link validity or population coverage.",
-      "status": "unresolved",
+      "coverage": "Match I/B/E/S international CUSIP characters 3–8 to the first six digits or characters of the same-fiscal-month Worldscope SEDOL. Verify full seven-character SEDOL via SEC_IDHIST and the home GVKEY/IID. Reject conflicting issuer, issue and ticker multiplicities. Dated U.S. CUSIP and issuer names are a separate bridge to listing status.",
+      "status": "verified",
       "input_ids": [
-        "local_ibes",
-        "local_worldscope",
-        "local_gsecurity",
-        "local_gsecd"
+        "ibes_summary",
+        "ws_company",
+        "ws_funda",
+        "security_id_history",
+        "global_security_master",
+        "crsp_names"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#identifier_link",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsecurity",
-        "output/feasibility_reproduction/records/W3121471642.json#p_sample",
+        "papers/parsed/W3121471642.json#page=7",
         "papers/parsed/W3121471642.json#page=8",
-        "work/probe-ibes-refreshed-receipt.json (SHA-256 7e9ac438db4a9ef90bdfbe4b76249c7fd8fafa5a298adc3c79b924457b61528c; checked 2026-11-27T15:57:26.630076+00:00)",
-        "work/probe-worldscope-refreshed-receipt.json (SHA-256 f08d6dec01fbe256dded8c9dd09ac589c2550ed0b6c39d8e7f6af8bc43dcb10e; checked 2026-11-27T15:57:26.635283+00:00)",
-        "work/probe-gsecurity-refreshed-receipt.json (SHA-256 49f0292765be5d56898524a6a5432604613ad80a46eb6905ea835b93fab38872; checked 2026-11-27T15:57:26.629803+00:00)",
-        "work/probe-gsecd-refreshed-receipt.json (SHA-256 db69569e522a4506ab0daad64a6a907508ec7b787488db81e1aba81d7dcc7909; checked 2026-11-27T15:57:26.630861+00:00)"
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae."
       ]
     },
     {
       "id": "adr_reconciliation",
-      "description": "Historical indicator for an ADR traded on a U.S. exchange that required U.S.-GAAP reconciliation, including direct Canadian and Israeli listings treated as ADRs by the paper.",
+      "description": "Historical U.S. equity cross-listing indicator consistent with the paper’s ADR treatment definition, with reconciliation status distinguished from exchange-listing evidence.",
       "fields": [
-        "tic",
-        "gvkey",
-        "iid",
-        "CUSIP",
-        "exchg",
-        "excntry",
-        "ibtic",
+        "GVKEY",
+        "IID",
+        "ITEM",
+        "ITEMVALUE",
+        "EFFFROM",
+        "EFFTHRU",
+        "EXCNTRY",
+        "DLDTEI",
         "ISIN",
         "SEDOL",
-        "dldtei"
+        "NCUSIP",
+        "COMNAM",
+        "EXCHCD",
+        "SHRCD",
+        "PERMNO",
+        "NAMEDT",
+        "NAMEENDT"
       ],
       "identifiers": [
         "gvkey/iid",
         "I/B/E/S ticker",
         "CUSIP/ISIN/SEDOL"
       ],
-      "coverage": "Historical 1996 U.S.-exchange ADR/direct Canadian or Israeli listing status and the paper-defined U.S.-GAAP-reconciliation condition for the FY1996 cohort. Compustat Global security fields are discovery candidates only; they do not establish historical ADR status or reconciliation.",
-      "status": "unresolved",
+      "coverage": "Use the SEC directory, CRSP and Compustat together. Screened 54 ADR-linked firms before directory and name checks. Require both same issuer and exchange equity evidence. The 27 candidate positives represent 27 distinct directory entries in eight countries, with 23 stronger dual-name matches. At most one record per firm. The listing proxy reflects a reconciliation obligation, not an inspection of filed reconciliations.",
+      "status": "verified",
       "input_ids": [
-        "local_gsecurity"
+        "sec_fpi_directory",
+        "crsp_names",
+        "security_id_history",
+        "global_security_master",
+        "ibes_summary",
+        "ws_company",
+        "ws_funda"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#adr_reconciliation",
-        "output/feasibility_reproduction/records/W3121471642.json#q_gsecurity",
-        "output/feasibility_reproduction/records/W3121471642.json#p_adr",
         "papers/parsed/W3121471642.json#page=8",
-        "papers/parsed/W3121471642.json#page=14",
-        "work/probe-gsecurity-refreshed-receipt.json (SHA-256 49f0292765be5d56898524a6a5432604613ad80a46eb6905ea835b93fab38872; checked 2026-11-27T15:57:26.629803+00:00)"
+        "papers/parsed/W3121471642.json#page=9",
+        "papers/parsed/W3121471642.json#page=10",
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae.",
+        "SEC reporting foreign issuers, 31 December 1996, market summary and geographical list. Country-by-country checks against dated U.S. listings and home shares."
       ]
     },
     {
       "id": "industry_country",
-      "description": "Industry and country codes needed for the selected Table 2/3 Model 2 indicator controls, including the paper’s I/B/E/S industry categories.",
-      "fields": [],
+      "description": "Home-country effects and industry indicators for the supported FY1996 overlap.",
+      "fields": [
+        "ITEM7021",
+        "ITEM6026"
+      ],
       "identifiers": [
         "FY1996 I/B/E/S industry category",
         "country"
       ],
-      "coverage": "FY1996 I/B/E/S industry categories (more than 100) and country groups for the selected firms. The assessment provides no verified route to historical I/B/E/S industry values; current Compustat country fields are not a semantic substitute. The paper describes country random effects while Table 2 notes country dummies.",
-      "status": "unresolved",
+      "coverage": "SIC2 from Worldscope ITEM7021 yields 64 industry groups across the 1,007 potential firms. It approximates the unavailable historical I/B/E/S taxonomy. The 809 potential issuers in eight countries with both exposure states provide a narrower check. No post-estimation selection.",
+      "status": "verified",
       "input_ids": [
-        "local_gsecurity"
+        "ws_company",
+        "sec_fpi_directory"
       ],
       "evidence": [
-        "output/feasibility_reproduction/records/W3121471642.json#industry_country",
-        "output/feasibility_reproduction/records/W3121471642.json#p_fe",
+        "papers/parsed/W3121471642.json#page=9",
         "papers/parsed/W3121471642.json#page=10",
+        "papers/parsed/W3121471642.json#page=11",
         "papers/parsed/W3121471642.json#page=14",
-        "work/probe-gsecurity-refreshed-receipt.json (SHA-256 49f0292765be5d56898524a6a5432604613ad80a46eb6905ea835b93fab38872; checked 2026-11-27T15:57:26.629803+00:00)"
+        "Targeted native checks on 24 December 2026, FY1996 international forecast and FY1993–95 history. SAS coverage summary SHA-256 11b278ce36134a2bfbcb05609cc5b6f9cd55f57bd1163ef5cdee4a1833b323ae.",
+        "SEC reporting foreign issuers, 31 December 1996, market summary and geographical list. Country-by-country checks against dated U.S. listings and home shares."
       ]
     }
   ],
@@ -532,23 +870,20 @@
     }
   ],
   "download_budget": {
-    "limit_bytes": 100000000000,
-    "limit_seconds": 43200,
-    "estimated_bytes": null,
-    "estimated_seconds": null,
-    "actual_bytes": 0,
-    "actual_seconds": 0,
-    "basis": "Cumulative HTTP response-body bytes and transfer time, including pacing, pilots and retries. Interrupted reads retain conservative in-flight reservations. Projected time accounts for remaining request count, provider pacing and transfer rate. No source plan with credible bounds has been assessed.",
+    "limit_bytes": 500000000000,
+    "limit_seconds": 0,
+    "estimated_bytes": 1389702,
+    "estimated_seconds": 3,
+    "actual_bytes": 1389702,
+    "actual_seconds": 2.947,
+    "basis": "Cumulative HTTP response-body bytes and transfer time including pilots/retries. SEC plan 0220f683fe90ec9041dd6b40450d8adea8aae59b30c9c55d4de8e9bc2304970f: 1,389,702 bytes used, no requests remaining, 2.947 seconds actual; projected total 1,389,702 bytes and 3 seconds.",
     "approval": null
   },
   "review": {
     "status": "accepted",
-    "reviewer": "01a21dbc-9016-79d2-a6af-27657741566f",
+    "reviewer": "coordinator",
     "notes": [
-      "The revision corrects the country count. Table 1 on parsed page 9 reports 4,452 firms in the three-year-history sample and no Israel observations in that sample, so 27 countries is accurate; the full sample is 4,859 firms across 28 countries.",
-      "Both fits select their respective Model 2 result sets, each with N=4,452. Equation 1 and Tables 2 and 3 support the listed sample, treatment, size, return-history, earnings-surprise, and industry/country requirements. All eight assessed requirements are included for each fit; no assessed requirement is omitted, so no design note is needed.",
-      "The four refreshed probe receipts confirm readable local resources and requested fields, but each reads one row and reports coverage as unverified. The Worldscope sample row has both candidate asset fields missing. The draft accurately leaves historical population coverage, period coverage, and cross-vendor linkage unresolved, and records the paper’s specification ambiguities. The unresolved status with an undetermined recommendation is supported; no operational failure or access barrier is reported.",
-      "The assignment has no deposit package, and the work directory contains no acquisition plan or transfer receipt; the draft records zero transfer bytes and time. Its local-resource locators use prefix-relative paths, and the draft contains no raw observations or credentials."
+      "Independently verified both Model 2 paths, decoded the SEC directory by page, checked historical coverage, and corrected the return window to 37 price levels for 36 returns. The 1,007 candidates from 21 countries include 27 possible listings. Confirm dated exposure and share units before estimation. SIC2 approximates the historical industry codes. This is a partial original-period reconstruction."
     ]
   }
 }

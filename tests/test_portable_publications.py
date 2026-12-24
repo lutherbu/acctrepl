@@ -12,6 +12,38 @@ from scripts import reproduction_runs as runs, update_paper_catalog as catalog
 from project_layout import runtime_executable
 
 
+@pytest.mark.parametrize('newline', ['\n', '\r\n'])
+def test_public_runtime_masks_software_registration_only(newline):
+    paths = pub.PublicPaths('W123')
+    stata = newline.join(['Stata license: test seat', 'Serial number: ' + '42' * 6,
+                          '  Licensed to: Example user', '               Example lab'])
+    sas = '      Licensed to Example laboratory, Site ' + '31' * 4 + '.'
+    text = newline.join(['Stata', stata, '', '   Coefficient       0.25', sas, 'N=100', ''])
+    expected = text.replace(stata, '[Stata registration details removed]').replace(
+        sas, '[SAS registration details removed]')
+    for name in ['build.log', 'check.lst', 'result.smcl']:
+        assert paths.data(name, text.encode()) == expected.encode()
+        assert paths.data(name, expected.encode()) == expected.encode()
+    for value in (text, text.splitlines(keepends=True)):
+        cell = {'cell_type': 'code', 'source': ['regress y x\n'],
+                'outputs': [{'text': value}, {'data': {'text/plain': value}}]}
+        clean = paths.data('stata.ipynb', pub.encode({'cells': [cell]}))
+        saved = json.loads(clean)['cells'][0]
+        assert saved['source'] == cell['source']
+        assert ''.join(saved['outputs'][0]['text']) == expected
+        assert ''.join(saved['outputs'][1]['data']['text/plain']) == expected
+        assert paths.data('stata.ipynb', clean) == clean
+
+
+def test_partial_registration_banner_stops_publication():
+    with pytest.raises(ValueError, match='registration banner'):
+        pub.PublicPaths('W123').data('handoff.log', b'Serial number: incomplete\n')
+    # An unfamiliar unseparated block must never be silently swallowed as a banner.
+    with pytest.raises(ValueError, match='registration banner'):
+        pub.public_runtime_text('Stata license: test\nSerial number: dummy\n'
+                                '  Licensed to: Test\n    Regression coefficient = 0.5\n\n')
+
+
 def test_only_superseded_inputs_pinned_by_a_public_result_are_retained(tmp_path):
     sample = tmp_path / 'draft.json'
     pid = 'W1'
@@ -82,16 +114,27 @@ def test_new_campaign_adds_papers_and_publishes_only_the_accepted_attempt(tmp_pa
     assert not (private/'papers/W2/attempt_01').exists()
     write(resource_catalog,{})
     first=Path(runs.assign('W2','build')['path'])
+    helpers = ['scripts/Extract.java', 'scripts/prepare_text.py']
+    (first/'scripts').mkdir()
+    (first/helpers[0]).write_text('class Extract {}\n')
+    (first/helpers[1]).write_text('print("done")\n')
+    (first/'scripts/weights.bin').write_bytes(b'not source')
+    (first/'build.sas').write_text('filename a "scripts/Extract.java";\nfilename b "scripts/prepare_text.py";\n')
+    initial = json.loads((first/'submission.json').read_bytes())
+    write(first/'submission.json', dict(initial, construction_sources=helpers))
     attempt=Path(runs.assign('W2','review')['path'])
+    assert all(pub.sha(attempt/f)==pub.sha(first/f) for f in helpers)
+    assert not (attempt/'scripts/weights.bin').exists()
     assert (first/'work_item.json').is_file()
     work=attempt/'work_item.json';original=pub.sha(work)
     write(attempt/'stata.ipynb',template)
     (attempt/'review.md').write_text(f'Reviewed sources in {attempt}.\n')
     (attempt/'irrelevant.txt').write_text('Stay private.')
-    names=['submission.json','stata.ipynb','review.md']
+    names=['submission.json','stata.ipynb','review.md','build.sas',*helpers]
     outcome={'paper_id':'W2','attempt':2,'files':{k:pub.sha(attempt/k) for k in names}}
     write(attempt/'outcome.json',outcome)
     dest=publish_reproduction.install(root,attempt)
+    assert all(pub.sha(dest/f)==pub.sha(first/f) for f in helpers)
     assert dest.parent.parent.name=='packages'
     assert not (dest/'irrelevant.txt').exists()
     item=json.loads((dest/'work_item.json').read_bytes())

@@ -70,6 +70,21 @@ def sas_root():
 
 
 SAS_SUFFIXES = {'.sas7bdat', '.sas7bndx'}
+ARCHIVE_ROLES = {'data', 'reference', 'dependency'}
+AUTHOR_DIRECTORY = Path('work/author')
+
+
+def work_file(base, entry):
+    target = inside(base, entry['path'])
+    role = entry['role']
+    if role != 'code' and role not in ARCHIVE_ROLES:
+        raise ValueError('Unknown input role')
+    if not target.is_relative_to(base / 'work') or target == base / 'work':
+        raise ValueError(f'Invalid working input: {target}')
+    if role == 'dependency' and (not target.is_relative_to(base / AUTHOR_DIRECTORY)
+                                 or target == base / AUTHOR_DIRECTORY):
+        raise ValueError('Archive dependencies must retain their layout under work/author')
+    return target
 
 
 def validate_sas_members(files, *, require_indexes=False):
@@ -126,17 +141,21 @@ def local_sources(recipe, root=ROOT):
     return bindings
 
 
-def rendered(root, package, entry, destination=None):
+def rendered(root, package, entry, destination=None, *, author_root=None):
+    """Resolve the original package root only for the operator's byte comparison."""
     template = inside(package, entry['template'])
     if not template.is_relative_to(package / 'code') or sha(template) != entry['template_sha256']:
         raise ValueError(f"Code template checksum mismatch: {entry['template']}")
-    work = (destination or package) / 'work'
+    target = destination or package
+    work = target / 'work'
+    author = author_root if author_root is not None else target / AUTHOR_DIRECTORY
     resources = root / 'output/executions/resources'
     # Source-language quoted paths need a valid single-line literal.
-    for path in (work, resources):
+    for path in (work, resources, author):
         if any(ch in str(path) for ch in ('"', "'", '\n', '\r', '`', '$', '\\')):
             raise ValueError(f'Unsupported quote or expansion character in checkout path: {path}')
     body = template.read_bytes()
+    body = body.replace(b'@@ACCTREPL_AUTHOR@@', os.fsencode(author))
     if b'@@ACCTREPL_SAS_ROOT@@' in body:
         body = body.replace(b'@@ACCTREPL_SAS_ROOT@@', os.fsencode(sas_root()))
     body = body.replace(b'@@ACCTREPL_PREPARED@@', os.fsencode(root / HANDOFF_DATA))
@@ -172,8 +191,8 @@ def prepare_package(root, package, package_id, *, archive_path=None, check=False
         # A failed extraction never replaces verified working inputs.
         tmp = Path(outer.enter_context(tempfile.TemporaryDirectory(dir=None if check else package)))
         for entry in recipe['files']:
-            target = inside(package, entry['path'])
-            if not target.is_relative_to(package / 'work') or target in targets:
+            target = work_file(package, entry)
+            if target in targets:
                 raise ValueError(f'Invalid or duplicate work file: {target}')
             targets.add(target)
             draft = tmp / str(len(targets))
@@ -184,7 +203,7 @@ def prepare_package(root, package, package_id, *, archive_path=None, check=False
                 if check:
                     raise ValueError(f'Missing or stale working code: {target}')
                 draft.write_bytes(body)
-            elif entry['role'] in ('data', 'reference'):
+            else:
                 ready = target.is_file() and target.stat().st_size == entry['bytes'] and sha(target) == entry['sha256']
                 if not ready and check:
                     raise ValueError(f'Missing or changed local input: {target}')
@@ -197,8 +216,6 @@ def prepare_package(root, package, package_id, *, archive_path=None, check=False
                 if ready:
                     draft.unlink()
                     continue
-            else:
-                raise ValueError('Unknown input role')
             pending.append((draft, target))
         for relative in recipe['empty_directories']:
             folder = inside(package, relative)

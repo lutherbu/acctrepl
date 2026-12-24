@@ -214,6 +214,120 @@ class AcquisitionTests(unittest.TestCase):
         state.write_text(json.dumps({'preparation':'paused','operator_preparation_pause':True}))
         self.assertEqual(self.run_command('queue')['scheduled_papers'], [])
 
+    def segmented_fixture(self, fault=None):
+        chunk = 1024**2
+        body = b'A' * chunk + b'B' * chunk + b'end of the archive'
+        for req in self.source['requests']:
+            req.update(range_chunk_bytes=chunk, estimated_bytes=len(body),
+                       sha256=hashlib.sha256(body).hexdigest())
+        self.write_plan()
+
+        def serve(src, req, *_):
+            start, end = req['byte_range']
+            response = Response(body[start:end + 1], 206,
+                                content_range=f'bytes {start}-{end}/{len(body)}')
+            response.headers['ETag'] = '"archive-v1"'
+            response.segment_resource = req['url']
+            if start == chunk and fault:
+                fault(response)
+            return response
+
+        self.remote.side_effect = serve
+        return chunk, body
+
+    def test_complete_segmented_get_yields_one_reusable_receipt(self):
+        self.source['pace_seconds'] = 2
+        chunk, body = self.segmented_fixture()
+        info = self.run_command('estimate')
+        self.assertEqual((info['requests_remaining'], info['plan_total_bytes']), (3, len(body)))
+        self.assertGreaterEqual(info['plan_total_seconds'], 3 * 2 + 2)
+        with patch.object(acquire.time, 'sleep') as pause:
+            pilot, = self.run_command('fetch', phase='pilot')['files']
+        self.assertEqual([call.args[0] for call in pause.call_args_list], [2, 2, 2])
+        self.assertEqual([call.args[1]['byte_range'] for call in self.remote.call_args_list],
+                         [[0, chunk - 1], [chunk, chunk * 2 - 1], [chunk * 2, len(body) - 1]])
+        self.assertEqual(Path(pilot['path']).read_bytes(), body)
+        self.assertEqual(pilot['sha256'], hashlib.sha256(body).hexdigest())
+        self.assertNotIn('range_total_bytes', pilot)
+        self.assertNotIn('archive-v1', json.dumps(pilot))
+        self.run_command('pilot-ok', source='archive', note='Verified three pieces as one file')
+        bulk, = self.run_command('fetch', phase='bulk', offline=True)['files']
+        self.assertEqual(bulk['sha256'], pilot['sha256'])
+        self.assertEqual(self.remote.call_count, 3)
+        self.assertEqual(self.run_command('estimate')['used_bytes'], len(body))
+        accepted, = self.run_command('accept', source='archive', note='Checked full payload')['files']
+        self.assertEqual(Path(accepted['local_path']).read_bytes(), body)
+
+    def test_segmented_get_rejects_inconsistent_pieces_and_charges_bytes(self):
+        def change(field, value):
+            def mutate(r):
+                del r.headers[field]
+                if value is not None:
+                    r.headers[field] = value
+            return mutate
+
+        chunk, body = self.segmented_fixture()
+        faults = {
+            'no tag': change('ETag', None),
+            'weak': change('ETag', 'W/"archive-v1"'),
+            'changed': change('ETag', '"archive-v2"'),
+            'changed target': lambda r: setattr(r, 'segment_resource', 'https://example.gov/b.csv'),
+            'wrong total': change('Content-Range', f'bytes {chunk}-{2*chunk-1}/{len(body)+1}'),
+            'missing total': change('Content-Range', f'bytes {chunk}-{2*chunk-1}/*'),
+            'wrong interval': change('Content-Range', f'bytes 0-{chunk-1}/{len(body)}'),
+            'bad status': lambda r: setattr(r, 'status', 200),
+            'encoded': change('Content-Encoding', 'gzip'),
+            'framing': change('Transfer-Encoding', 'chunked'),
+            'extra length': lambda r: r.headers.add_header('Content-Length', str(chunk)),
+            'no length': change('Content-Length', None),
+            'truncated': lambda r: r.truncate(17),
+        }
+        for name, fault in faults.items():
+            with self.subTest(name=name):
+                self.segmented_fixture(fault)
+                before = self.run_command('estimate')['used_bytes']
+                with self.assertRaises(acquire.Stop):
+                    self.run_command('fetch', phase='pilot')
+                used = self.run_command('estimate')['used_bytes'] - before
+                self.assertEqual(used, chunk + (17 if name == 'truncated' else 0))
+                self.assertFalse(list(self.scratch.rglob('.partial-*')))
+                self.assertFalse(list(self.scratch.rglob('sample.csv')))
+                with self.assertRaisesRegex(acquire.Stop, 'downloaded and verified'):
+                    self.run_command('pilot-ok', source='archive', note='Incomplete file')
+
+    def test_segmented_checksum_and_reused_size_must_match(self):
+        chunk, body = self.segmented_fixture()
+        pilot, bulk = self.source['requests']
+        pilot['sha256'] = '0' * 64
+        self.write_plan()
+        with self.assertRaisesRegex(acquire.Stop, 'Checksum'):
+            self.run_command('fetch', phase='pilot')
+        self.assertFalse(list(self.scratch.rglob('sample.csv')))
+        pilot.pop('range_chunk_bytes')
+        pilot['sha256'] = hashlib.sha256(body).hexdigest()
+        bulk['estimated_bytes'] += 1
+        self.write_plan()
+        self.remote.side_effect = lambda *_: Response(body)
+        self.run_command('fetch', phase='pilot')
+        self.run_command('pilot-ok', source='archive', note='Checked full payload')
+        with self.assertRaisesRegex(acquire.Stop, 'exact segmented file size'):
+            self.run_command('fetch', phase='bulk', offline=True)
+
+    def test_segmented_plan_is_a_bounded_complete_https_get(self):
+        chunk, body = self.segmented_fixture()
+        for override in (dict(method='POST', body={}), dict(byte_range=[0, 9]),
+                         dict(http_content_encoding='gzip'), dict(range_chunk_bytes=True),
+                         dict(range_chunk_bytes=chunk-1), dict(range_chunk_bytes=65*chunk),
+                         dict(estimated_bytes=chunk), dict(estimated_bytes=10000*chunk+1),
+                         dict(estimated_bytes=None), dict(url='http://example.gov/data.csv')):
+            with self.subTest(override=override):
+                self.segmented_fixture()
+                self.source['requests'][0].update(override)
+                self.write_plan()
+                with self.assertRaises(acquire.Stop):
+                    self.run_command('estimate')
+        self.remote.assert_not_called()
+
     def test_range_receipt_prices_the_complete_representation(self):
         self.source['requests'][0].update(byte_range=[1,1], estimated_bytes=1)
         self.source['requests'][1]['estimated_bytes'] = None
@@ -352,7 +466,8 @@ class AcquisitionTests(unittest.TestCase):
         self.remote.assert_not_called()
 
     def test_large_fifo_and_recovery_from_killed_holder(self):
-        ctx = multiprocessing.get_context('fork')
+        # Each broker starts independently, without locks held by test threads.
+        ctx = multiprocessing.get_context('spawn')
         directory = self.root / 'large'
         workers = []
         def enqueue(pid):
@@ -477,6 +592,60 @@ class AcquisitionTests(unittest.TestCase):
         durable.write_bytes(self.data)
         self.assertTrue(self.run_command('prune', paper='W123')['staging_removed'])
         self.assertEqual(durable.read_bytes(), self.data)
+
+    def test_media_type_is_explicit_and_part_of_the_cache_identity(self):
+        pilot, bulk = self.source['requests']
+        page = b'<html>source</html>'
+        implicit = acquire.request_key(pilot)
+        for request in (pilot, bulk):
+            request.update(accept_media_type='text/html', estimated_bytes=len(page), path='index.html')
+        self.assertNotEqual(implicit, acquire.request_key(pilot))
+        self.assertNotEqual(acquire.request_key(pilot),
+                            acquire.request_key({**pilot, 'accept_media_type': 'text/csv'}))
+        self.write_plan()
+        for received in (None, 'text/csv'):
+            with self.subTest(content_type=received):
+                response = Response(page)
+                if received is not None:
+                    response.headers['Content-Type'] = received
+                self.remote.side_effect = lambda *args: response
+                with self.assertRaisesRegex(acquire.Stop, 'requested media type'):
+                    self.run_command('fetch', phase='pilot')
+        response = Response(page)
+        response.headers['Content-Type'] = 'Text/HTML; charset=UTF-8'
+        self.remote.side_effect = lambda *args: response
+        receipt, = self.run_command('fetch', phase='pilot')['files']
+        self.run_command('pilot-ok', source='archive', note='Checked the HTML table')
+        final, = self.run_command('fetch', phase='bulk')['files']
+        self.assertTrue(final['cached'])
+        self.assertEqual(receipt['sha256'], final['sha256'])
+        self.assertEqual(self.remote.call_count, 3)
+
+    def test_media_type_rejects_freeform_headers_and_post(self):
+        for value in (None, [], 'text/*', 'text/html\r\nOther: secret', 'text/html; charset=ascii'):
+            with self.subTest(value=value):
+                self.source['requests'][0]['accept_media_type'] = value
+                self.write_plan()
+                with self.assertRaisesRegex(acquire.Stop, 'approved media type'):
+                    acquire.read_plan(self.plan)
+        self.source['requests'][0].update(method='POST', body={}, accept_media_type='application/json')
+        self.write_plan()
+        with self.assertRaisesRegex(acquire.Stop, 'approved media type'):
+            acquire.read_plan(self.plan)
+
+    def test_media_type_is_sent_only_when_requested(self):
+        request = self.source['requests'][0]
+        settings = {'ACCTREPL_US_DATA_PROXY': 'http://proxy.invalid:3128'}
+        with patch.dict('os.environ', settings), patch.object(
+                acquire.socket, 'getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]), patch.object(
+                acquire, 'build_opener') as make:
+            opener = make.return_value.open
+            opener.side_effect = [Response(self.data), Response(self.data)]
+            for req in (request, {**request, 'accept_media_type': 'text/html'}):
+                with closing(OPEN_REMOTE(self.source, req)):
+                    pass
+            self.assertEqual([c.args[0].get_header('Accept') for c in opener.call_args_list],
+                             [None, 'text/html'])
 
     def test_explicit_gzip_response_is_metered_and_preserved(self):
         packed = gzip.compress(self.data)
@@ -724,6 +893,91 @@ class AcquisitionTests(unittest.TestCase):
         with self.assertRaisesRegex(acquire.Stop, 'size_basis'):
             self.run_command('fetch', phase='pilot')
 
+    def census_plan(self):
+        url = 'https://api.census.gov/data/2012/acs/acs5?get=B15002_001E&for=county:*'
+        for req in self.source['requests']:
+            req.update(url=url, census_key_from_env=True, accept_media_type='application/json',
+                       estimated_bytes=1024)
+        self.write_plan()
+        return self.source['requests'][0]
+
+    def test_census_key_is_private_on_the_wire_and_not_needed_for_reuse(self):
+        req = self.census_plan()
+        token = 'SyntheticCensusValue000'
+        fixture = Response(b'[["B15002_001E","state","county"],["100","01","001"]]')
+        fixture.headers['Content-Type'] = 'application/json; charset=UTF-8'
+        self.remote.side_effect = OPEN_REMOTE
+        with patch.dict(os.environ, {'ACCTREPL_US_DATA_PROXY': 'http://proxy.invalid:3128',
+                                     'ACCTREPL_CENSUS_API_KEY': token}), patch.object(
+                acquire, 'public_destination', side_effect=acquire.urlsplit), patch.object(
+                    acquire, 'build_opener') as make:
+            make.return_value.open.return_value = fixture
+            pilot = self.run_command('fetch', phase='pilot')
+            request = make.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url, req['url'] + '&key=' + token)
+            self.assertEqual(request.host, 'proxy.invalid:3128')
+            self.assertEqual(request._tunnel_host, 'api.census.gov')
+            self.assertNotIn(token, repr(request.header_items()))
+        with patch.dict(os.environ, {'ACCTREPL_CENSUS_API_KEY': ''}):
+            self.run_command('pilot-ok', source='archive', note='County fields checked')
+            bulk = self.run_command('fetch', phase='bulk', offline=True)
+            accepted = self.run_command('accept', source='archive', note='County fields checked')
+        self.assertEqual(self.remote.call_count, 1)
+        self.assertNotIn(token, repr((pilot, bulk, accepted, req)))
+        for f in self.root.parent.rglob('*'):
+            if f.is_file():
+                self.assertNotIn(token.encode(), f.read_bytes())
+
+    def test_census_opt_in_is_limited_to_public_table_queries(self):
+        req = self.census_plan()
+        base = req.copy()
+        for change in [
+            {'url': base['url'].replace('https:', 'http:')},
+            {'url': base['url'].replace('api.census.gov', 'api.census.gov.example.org')},
+            {'url': base['url'].replace('api.census.gov', 'api.census.gov:8443')},
+            {'url': base['url'].replace('acs/acs5', 'other')},
+            {'url': base['url'] + '&%6bey=private'},
+            {'url': base['url'] + '&callback=test'},
+            {'census_key_from_env': 'true'}, {'accept_media_type': 'text/html'},
+            {'method': 'POST', 'body': {}}, {'byte_range': [0, 10]},
+            {'http_content_encoding': 'gzip'}, {'range_chunk_bytes': 1024**2}
+        ]:
+            with self.subTest(change=change):
+                self.source['requests'][0] = {**base, **change}
+                self.write_plan()
+                with self.assertRaises(acquire.Stop):
+                    acquire.read_plan(self.plan)
+        with self.assertRaisesRegex(acquire.Stop, 'out of URLs'):
+            acquire.public_url(base['url'] + '&key=private')
+        with patch.dict(os.environ, {'ACCTREPL_CENSUS_API_KEY': ''}):
+            with self.assertRaisesRegex(acquire.Stop, 'ACCTREPL_CENSUS_API_KEY'):
+                acquire.census_key()
+
+    def test_census_redirect_and_split_token_are_discarded(self):
+        req = self.census_plan()
+        token = 'OnlyForPrivateRequests'
+        headers = Message()
+        headers['Location'] = 'https://example.org/?key=' + token
+        with patch.dict(os.environ, {'ACCTREPL_US_DATA_PROXY': 'http://proxy.invalid:3128',
+                                     'ACCTREPL_CENSUS_API_KEY': token}), patch.object(
+                acquire, 'public_destination', side_effect=acquire.urlsplit), patch.object(
+                    acquire, 'build_opener') as make:
+            make.return_value.open.side_effect = acquire.HTTPError(
+                req['url'], 302, 'redirect', headers, BytesIO())
+            with self.assertRaisesRegex(acquire.Stop, 'redirected') as stop:
+                OPEN_REMOTE(self.source, req)
+            self.assertNotIn(token, str(stop.exception))
+            self.assertEqual(make.return_value.open.call_count, 1)
+            body = Response(json.dumps([['error'], [token]]).encode())
+            body.headers['Content-Type'] = 'application/json'
+            self.remote.side_effect = lambda *args: body
+            with patch.object(acquire, 'CHUNK', 5), self.assertRaisesRegex(acquire.Stop, 'private value'):
+                self.run_command('fetch', phase='pilot')
+            self.assertFalse(list(self.scratch.rglob('.partial-*')))
+        for f in self.root.parent.rglob('*'):
+            if f.is_file():
+                self.assertNotIn(token.encode(), f.read_bytes())
+
     def test_proxy_fails_closed_without_leaking_credentials(self):
         # Use the original endpoint opener and intercept at the urllib opener.
         with patch.dict('os.environ',
@@ -792,6 +1046,68 @@ class AcquisitionTests(unittest.TestCase):
             self.assertEqual(gateway.call_count, 7)
             self.assertEqual(gateway.call_args.args[0].full_url, second)
         self.assertEqual(self.run_command('estimate')['used_bytes'], len(self.data)*3)
+
+    def sec_batch(self, count):
+        pilot, template = self.source['requests']
+        self.source['requests'] = [pilot] + [
+            {**template, 'url': f'https://www.sec.gov/Archives/edgar/data/123/{i}.txt',
+             'path': f'{i}.txt'} for i in range(count)]
+        self.write_plan()
+        self.run_command('fetch', phase='pilot')
+        self.run_command('pilot-ok', source='archive', note='Verified the representative pilot')
+        self.remote.reset_mock()
+
+    def test_deferred_sec_filing_requires_completion_and_resumes_exact_gap(self):
+        self.sec_batch(3)
+        error = acquire.RetryableSecGatewayError('transient', 'HTTP 504')
+        self.remote.side_effect = [Response(self.data), error, error, error, Response(self.data)]
+        with patch.object(acquire.time, 'sleep'), self.assertRaisesRegex(acquire.Stop, '1 SEC filing'):
+            self.run_command('fetch', phase='bulk', defer_sec_gateway_errors=True)
+        with acquire.session(self.root, 'W123') as (_, db):
+            self.assertEqual(db.execute("SELECT detail FROM events WHERE event='gateway_deferred'").fetchall(),
+                             [('1.txt',)])
+        with self.assertRaisesRegex(acquire.Stop, 'Finish and review'):
+            self.run_command('accept', source='archive', note='Must refuse missing files')
+        self.assertEqual(self.run_command('estimate')['requests_remaining'], 1)
+        self.remote.side_effect = [Response(self.data)]
+        files = self.run_command('fetch', phase='bulk')['files']
+        self.assertEqual([f['cached'] for f in files], [True, False, True])
+        self.assertEqual(self.remote.call_args.args[1]['path'], '1.txt')
+        self.assertEqual(self.run_command('estimate')['used_bytes'], 4 * len(self.data))
+        self.assertEqual(len(self.run_command('accept', source='archive', note='Checked all files')['files']), 3)
+
+    def test_sec_deferral_stops_on_consecutive_failures_even_across_cached_success(self):
+        self.sec_batch(4)
+        error = acquire.RetryableSecGatewayError('transient', 'HTTP 502')
+        self.remote.side_effect = [error] * 3 + [Response(self.data)] + [error] * 3
+        with patch.object(acquire.time, 'sleep'), self.assertRaisesRegex(acquire.Stop, 'HTTP 502'):
+            # A second isolated failure exceeds this test's one-file cap.
+            with patch.object(acquire, 'MAX_SEC_DEFERRALS', 1):
+                self.run_command('fetch', phase='bulk', defer_sec_gateway_errors=True)
+        self.assertEqual(self.remote.call_count, 7)
+        self.remote.reset_mock()
+        self.remote.side_effect = error
+        with patch.object(acquire.time, 'sleep'), self.assertRaisesRegex(acquire.Stop, 'HTTP 502'):
+            self.run_command('fetch', phase='bulk', defer_sec_gateway_errors=True)
+        self.assertEqual([c.args[1]['path'] for c in self.remote.call_args_list], ['0.txt']*3 + ['2.txt']*3)
+
+    def test_sec_deferral_rejects_pilots_other_sources_and_non_gateway_errors(self):
+        for phase in ('pilot', 'bulk'):
+            with self.assertRaisesRegex(acquire.Stop, 'Deferral requires'):
+                self.run_command('fetch', phase=phase, defer_sec_gateway_errors=True)
+        self.remote.assert_not_called()
+        self.sec_batch(2)
+        with self.assertRaisesRegex(acquire.Stop, 'Deferral requires'):
+            self.run_command('fetch', phase='bulk', offline=True, defer_sec_gateway_errors=True)
+        for error in (acquire.Stop('transient', 'HTTP 429'), acquire.Stop('transient', 'Retry-After'),
+                      acquire.Stop('unusable', 'incomplete response'),
+                      acquire.RetryableSecGatewayError('network_error', 'network interrupted')):
+            with self.subTest(error=str(error)):
+                self.remote.reset_mock()
+                self.remote.side_effect = error
+                with patch.object(acquire.time, 'sleep'), self.assertRaisesRegex(acquire.Stop, str(error)):
+                    self.run_command('fetch', phase='bulk', defer_sec_gateway_errors=True)
+                self.assertEqual({c.args[1]['path'] for c in self.remote.call_args_list}, {'0.txt'})
 
     def test_gateway_retry_respects_source_phase_method_and_provider_directives(self):
         cases = [('sec.gov','bulk','GET',502,'120'), ('sec.gov','bulk','GET',429,None),

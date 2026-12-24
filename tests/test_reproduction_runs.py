@@ -42,6 +42,20 @@ class ReproductionTests(unittest.TestCase):
             self.assertTrue(r.code_issues(base + bad), bad)
         self.assertEqual(r.code_issues(base + '* program define forbidden\nregress y x\n'), [])
 
+    def test_macro_exports_cannot_hide_behind_a_complete_table(self):
+        base = ('version 18\nset more off\nuse "reg.dta", clear\n' +
+                ''.join(f'esttab m using "tables/main.{ext}", replace\n' for ext in r.FORMATS))
+        for export in [
+                "esttab m using \"tables/extra.`ext'\", replace",
+                'quietly esttab m /// continuation\n using "tables/$name.csv", replace',
+                'esttab using $stem.md, replace']:
+            with self.subTest(export=export):
+                self.assertIn('Use literal esttab output paths without filename macros',
+                              r.code_issues(base + export))
+        self.assertEqual(r.code_issues(
+            base + "* esttab m using \"tables/ignored.`ext'\"\n"
+            "esttab `models' using \"tables/fixed.md\", label replace"), [])
+
     def test_cached_native_log_is_rechecked(self):
         log = self.p / 'cell.log'
         state = {'ok': True, 'log': str(log)}
@@ -66,6 +80,19 @@ class ReproductionTests(unittest.TestCase):
         self.assertFalse(r.sas_name_warnings(
             '/* ' + name + ' */\n* ' + name + ';\n'
             'title "' + name + '"; label x=\'a doubled \'\' quote ' + name + '\';'))
+
+    def test_short_sas_reference_names(self):
+        warnings = r.sas_name_warnings(
+            'filename cachepipe pipe "command"; LIBNAME rawsource "inputs" access=readonly;\n'
+            'filename cachepipe clear;')
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('8 characters', warnings[0])
+        self.assertEqual(warnings[0].count('cachepipe'), 1)
+        self.assertIn('rawsource', warnings[0])
+        self.assertFalse(r.sas_name_warnings(
+            'filename cachelog "longfilename.txt"; libname rawfiles "inputs";\n'
+            '/* libname longalias "path"; */ title "filename anotherlongname";\n'
+            'filename &name clear; data x; keep filename verylongname; run;'))
 
     def test_declared_catalog_path_matches_actual_sas_libref(self):
         catalog = {'datasets': [{'dataset': 'CRSP.MSI', 'path': '/source/stock/msi.sas7bdat'}]}
@@ -257,6 +284,45 @@ class ReproductionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "rebuild"):
             r.reuse_data(current, previous)
 
+    def test_validate_catches_local_librefs_before_native_execution(self):
+        catalog = self.p / "catalog.json"
+        r.write(catalog, {"datasets": [
+            {"dataset": "COMPSEG.WRDS_SEGMERGED", "path": "segments/wrds_segmerged.sas7bdat"},
+            {"dataset": "CRSP.CCMXPF_LINKTABLE", "path": "links/ccmxpf_linktable.sas7bdat"},
+        ]})
+        (self.p / "skill_snapshot").mkdir()
+        template = self.p / "stata.template.ipynb"
+        template.write_text("{}")
+        r.write(self.p / "work_item.json", {
+            "paper_id": "W1", "attempt": 1, "expected_scopes": [],
+            "skill_sha256": r.tree_hash(self.p / "skill_snapshot"),
+            "template_sha256": r.sha(template), "source_hashes": {},
+            "catalog_path": str(catalog),
+        })
+        (self.p / "build.sas").write_text(
+            "libname seg 'segments' access=readonly;\n"
+            "libname ccm 'links' access=readonly;\n"
+            "data work.check; set seg.wrds_segmerged ccm.ccmxpf_linktable; run;\n"
+        )
+        (self.p / "design.md").write_text("Source checks\n")
+        sub = {"paper_id": "W1", "attempt": 1, "fits": [], "samples": [],
+               "source_datasets": ["SEG.WRDS_SEGMERGED", "CCM.CCMXPF_LINKTABLE"]}
+        with patch.object(r, "CAMPAIGN", self.p / "absent_campaign.json"):
+            r.write(self.p / "submission.json", sub)
+            r.sync(self.p)
+            result = r.validate(self.p)
+            self.assertFalse(result["valid"])
+            for name in sub["source_datasets"]:
+                self.assertIn(name, " ".join(result["errors"]))
+            sub["source_datasets"] = ["COMPSEG.WRDS_SEGMERGED", "CRSP.CCMXPF_LINKTABLE"]
+            r.write(self.p / "submission.json", sub)
+            self.assertTrue(r.validate(self.p)["valid"])
+
+    def test_source_dataset_names_require_a_list_of_strings(self):
+        for value in ("CRSP.MSI", [""], [None], [{}]):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "source_datasets"):
+                r.source_dataset_paths(value, {"datasets": []})
+
     def test_actual_additional_source_invalidates_construction_cache(self):
         data = self.p / "raw.sas7bdat"; data.write_bytes(b"first")
         r.write(self.p / "catalog.json", {"datasets": [{"dataset": "CRSP.MSIX", "path": str(data)}]})
@@ -269,6 +335,44 @@ class ReproductionTests(unittest.TestCase):
         sub["source_datasets"] = ["UNKNOWN.TABLE"]
         with self.assertRaisesRegex(ValueError, "Unlisted"):
             r.construction_signature(self.p, sub)
+
+    def test_helper_sources_are_part_of_the_sample_signature(self):
+        src = self.p / "first"
+        dest = self.p / "review"
+        names = ["scripts/Tag.java", "scripts/extract_terms.py"]
+        sub = {"paper_id": "W1", "attempt": 1, "samples": [], "construction_sources": names}
+        for i, path in enumerate((src, dest), 1):
+            r.write(path / "work_item.json", {})
+            r.write(path / "submission.json", dict(sub, attempt=i))
+            (path / "build.sas").write_text("/* " + " ".join(names) + " */\n")
+        (src / "scripts").mkdir()
+        (src / names[0]).write_text("class Tag {}\n")
+        (src / names[1]).write_text("print('ok')\n")
+        (src / "scripts/weights.bin").write_bytes(b"private")
+        r.copy_construction_files(src, dest, sub)
+        self.assertFalse((dest / "scripts/weights.bin").exists())
+        before = r.construction_signature(src, sub)
+        self.assertEqual(before, r.construction_signature(dest, dict(sub, attempt=2)))
+        (dest / names[0]).write_text("class Tag { int revised; }\n")
+        self.assertNotEqual(before, r.construction_signature(dest, sub))
+        with self.assertRaisesRegex(ValueError, "rebuild"):
+            r.reuse_data(dest, src)
+
+    def test_reject_missing_or_private_helpers(self):
+        (self.p / "build.sas").write_text("/* scripts/tag.py */")
+        sub = {"paper_id": "W1", "attempt": 1}
+        for names in (None, [], ["scripts/tag.py"] * 2, ["scripts/data.csv"],
+                      ["../tag.py"], ["scripts/weights.jar"], "scripts/tag.py"):
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                r.construction_files(self.p, dict(sub, construction_sources=names))
+        sub["construction_sources"] = ["scripts/tag.py"]
+        with self.assertRaises(ValueError):
+            r.construction_files(self.p, sub)
+        (self.p / "scripts").mkdir()
+        for raw in (b"", b"\x00binary", b"print('/home/test/private/file')", b"\xff"):
+            (self.p / "scripts/tag.py").write_bytes(raw)
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                r.construction_files(self.p, sub)
 
 
 if __name__ == "__main__":

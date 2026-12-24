@@ -1,0 +1,310 @@
+{
+  "paper_id": "W2018581816",
+  "attempt": 2,
+  "required_commands": [
+    "esttab",
+    "estpost"
+  ],
+  "source_datasets": [
+    "AUDIT.FEED39_FINANCIAL_RESTATEMENTS",
+    "BOARDEX.NA_DIR_PROFILE_DETAILS",
+    "BOARDEX.NA_WRDS_COMPANY_NETWORKS",
+    "BOARDEX.NA_WRDS_COMPANY_PROFILE",
+    "BOARDEX.NA_WRDS_DIR_PROFILE_EMP",
+    "BOARDEX.NA_WRDS_ORG_COMPOSITION",
+    "COMP.FUNDA",
+    "CRSP.CCMXPF_LINKTABLE",
+    "CRSP.MSF",
+    "CRSP.MSI",
+    "CRSP.STOCKNAMES",
+    "RISK.DIRECTORS",
+    "TFN.TABLE1",
+    "WRDSSEC.WCIKLINK_GVKEY",
+    "WRDSSEC.WCIKLINK_NAMES"
+  ],
+  "samples": [
+    {
+      "sample_id": "income_decreasing_observed_complete_case",
+      "sas_file": "data/reg_sample.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "event_id",
+        "director_id"
+      ],
+      "description": "Union of uniquely linked RiskMetrics outside directors with full 36-month return support and prior-year assets. Primary fit flags use corroborated balance-supported seller status; dir_seller_strict and the corresponding strict complete-case flags retain the code-8-excluding sensitivity. Each original fit uses its own primary complete-case flag; eligible_common is the observed six-fit intersection."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "ownboard_duration_logit",
+      "result_set_id": "table6_model1",
+      "requirement_ids": [
+        "company_financials",
+        "crsp_stock_returns",
+        "crsp_value_weighted_benchmark",
+        "director_records",
+        "gao_event_roster",
+        "restatement_identity_link",
+        "restatement_severity"
+      ],
+      "cell_id": null,
+      "table_basename": null,
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses one earliest exact-date FEED39 match per CIK from the uniquely linked GAO event candidates; direction uses the signed recorded cumulative change, with initial/restated amounts as a direction-only fallback when the recorded change is absent. Magnitude always requires the recorded change.",
+        "Uses RiskMetrics CLASSIFICATION=I outside-director candidates after removing observed conflict flags. Company and director histories remain missing unless same-issuer and unique identity evidence supports them.",
+        "Uses a bounded career-title proxy for FIN EXPERT from event-year RiskMetrics employment fields and dated BoardEx profile employment; it is not the SEC certification. Other CEO uses an active quoted-company employment title outside the restating issuer and RiskMetrics cross-checks.",
+        "CEO FOUNDER is a founder-role-label indicator only; family status is not observed. DIR SELLER is the primary balance-supported measure: unique RiskMetrics↔TFN PERSONID links, exact issuer CUSIP8, S/P adjusted-share trades, and corroborated no-sale coverage. Code-8 rows are used only as balance-record evidence when every in-window row has FormType 3/4/5, blank TRANCODE_AR/ACQDISP/ACQDISP_AR, missing SHARES/SHARES_ADJ, and observed SHARESHELD/SHARESHELD_ADJ; the same owner has dated records before and after, issuer activity is observed in-window, no S/P or other unclassified code occurs, and known F/G/A/M amounts are complete. Strict code-8-excluding status is supported for 44 of 108 owner links; the guarded primary supports 61 (13 sellers and 48 non-sellers), including 17 additional balance-supported non-sellers. No numeric vendor meaning is assigned to code 8.",
+        "OTHER DIRS uses the observed RiskMetrics OUTSIDE_PUBLIC_BOARDS count. OTHER DIRECTOR LOSS counts distinct other quoted CompanyIDs with NED=Yes and BrdPosition Yes/Outside at the event date and three-year anniversary from dated NA_WRDS_DIR_PROFILE_EMP records, independent of focal-board overlap. It requires an active employment row at both endpoints; start-year 1900 and end-years 9000/9999 are excluded in the baseline, with a separate unused 9999-open sensitivity. company-network loss is diagnostic only.",
+        "Requires complete 36-month post-event returns, prior-year assets, the fit-specific outcome and all controls. The six complete-case flags may have different Ns; the intersection is only a diagnostic.",
+        "Clusters standard errors by CRSP PERMCO. Stata reports two-sided p-values, matching the paper note."
+      ],
+      "blocked_reason": "On the current handoff (SHA-256 36d015569f34178d41499b630fbd54c4eeb9a33afea172f54e8a183c364193a7), the original command and fit-specific eligibility flag start from 26 directors; perfect prediction by other_ceo and fin_expert drops seven, leaving 19 observations across 9 clusters. ceo_founder is collinear; the final log pseudolikelihood is zero, pseudo-R2 is 1.000, coefficient standard errors and Wald chi2 are unavailable, and Stata reports 14 failures and 5 successes completely determined. The audit-committee-by-severity term has no valid inference. The fit is blocked and no coefficient table is exported.",
+      "input_ids": [
+        "local_audit_feed39",
+        "local_boardex_roles",
+        "local_boardex_profiles",
+        "local_boardex_networks",
+        "local_boardex_company_profile",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_wrdssec_cik_names",
+        "local_wrdssec_wciklink_gvkey",
+        "local_crsp_ccm_linktable",
+        "local_crsp_stocknames",
+        "local_risk_directors",
+        "local_tfn_table1",
+        "gao_official_html"
+      ]
+    },
+    {
+      "model_id": "ownboard_magnitude_logit",
+      "result_set_id": "table6_model2",
+      "requirement_ids": [
+        "company_financials",
+        "crsp_stock_returns",
+        "crsp_value_weighted_benchmark",
+        "director_records",
+        "gao_event_roster",
+        "restatement_identity_link",
+        "restatement_severity"
+      ],
+      "cell_id": null,
+      "table_basename": null,
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses one earliest exact-date FEED39 match per CIK from the uniquely linked GAO event candidates; direction uses the signed recorded cumulative change, with initial/restated amounts as a direction-only fallback when the recorded change is absent. Magnitude always requires the recorded change.",
+        "Uses RiskMetrics CLASSIFICATION=I outside-director candidates after removing observed conflict flags. Company and director histories remain missing unless same-issuer and unique identity evidence supports them.",
+        "Uses a bounded career-title proxy for FIN EXPERT from event-year RiskMetrics employment fields and dated BoardEx profile employment; it is not the SEC certification. Other CEO uses an active quoted-company employment title outside the restating issuer and RiskMetrics cross-checks.",
+        "CEO FOUNDER is a founder-role-label indicator only; family status is not observed. DIR SELLER is the primary balance-supported measure: unique RiskMetrics↔TFN PERSONID links, exact issuer CUSIP8, S/P adjusted-share trades, and corroborated no-sale coverage. Code-8 rows are used only as balance-record evidence when every in-window row has FormType 3/4/5, blank TRANCODE_AR/ACQDISP/ACQDISP_AR, missing SHARES/SHARES_ADJ, and observed SHARESHELD/SHARESHELD_ADJ; the same owner has dated records before and after, issuer activity is observed in-window, no S/P or other unclassified code occurs, and known F/G/A/M amounts are complete. Strict code-8-excluding status is supported for 44 of 108 owner links; the guarded primary supports 61 (13 sellers and 48 non-sellers), including 17 additional balance-supported non-sellers. No numeric vendor meaning is assigned to code 8.",
+        "OTHER DIRS uses the observed RiskMetrics OUTSIDE_PUBLIC_BOARDS count. OTHER DIRECTOR LOSS counts distinct other quoted CompanyIDs with NED=Yes and BrdPosition Yes/Outside at the event date and three-year anniversary from dated NA_WRDS_DIR_PROFILE_EMP records, independent of focal-board overlap. It requires an active employment row at both endpoints; start-year 1900 and end-years 9000/9999 are excluded in the baseline, with a separate unused 9999-open sensitivity. company-network loss is diagnostic only.",
+        "Requires complete 36-month post-event returns, prior-year assets, the fit-specific outcome and all controls. The six complete-case flags may have different Ns; the intersection is only a diagnostic.",
+        "Clusters standard errors by CRSP PERMCO. Stata reports two-sided p-values, matching the paper note."
+      ],
+      "blocked_reason": "On the current handoff (SHA-256 36d015569f34178d41499b630fbd54c4eeb9a33afea172f54e8a183c364193a7), the original command and fit-specific eligibility flag start from 26 directors; perfect prediction by other_ceo and fin_expert drops seven, leaving 19 observations across 9 clusters. ceo_founder is collinear; the final log pseudolikelihood is zero, pseudo-R2 is 1.000, coefficient standard errors and Wald chi2 are unavailable, and Stata reports 14 failures and 5 successes completely determined. The audit-committee-by-severity term has no valid inference. The fit is blocked and no coefficient table is exported.",
+      "input_ids": [
+        "local_audit_feed39",
+        "local_boardex_roles",
+        "local_boardex_profiles",
+        "local_boardex_networks",
+        "local_boardex_company_profile",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_wrdssec_cik_names",
+        "local_wrdssec_wciklink_gvkey",
+        "local_crsp_ccm_linktable",
+        "local_crsp_stocknames",
+        "local_risk_directors",
+        "local_tfn_table1",
+        "gao_official_html"
+      ]
+    },
+    {
+      "model_id": "ownboard_restqtr_logit",
+      "result_set_id": "table6_model3",
+      "requirement_ids": [
+        "company_financials",
+        "crsp_stock_returns",
+        "crsp_value_weighted_benchmark",
+        "director_records",
+        "gao_event_roster",
+        "restatement_identity_link",
+        "restatement_severity"
+      ],
+      "cell_id": null,
+      "table_basename": null,
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses one earliest exact-date FEED39 match per CIK from the uniquely linked GAO event candidates; direction uses the signed recorded cumulative change, with initial/restated amounts as a direction-only fallback when the recorded change is absent. Magnitude always requires the recorded change.",
+        "Uses RiskMetrics CLASSIFICATION=I outside-director candidates after removing observed conflict flags. Company and director histories remain missing unless same-issuer and unique identity evidence supports them.",
+        "Uses a bounded career-title proxy for FIN EXPERT from event-year RiskMetrics employment fields and dated BoardEx profile employment; it is not the SEC certification. Other CEO uses an active quoted-company employment title outside the restating issuer and RiskMetrics cross-checks.",
+        "CEO FOUNDER is a founder-role-label indicator only; family status is not observed. DIR SELLER is the primary balance-supported measure: unique RiskMetrics↔TFN PERSONID links, exact issuer CUSIP8, S/P adjusted-share trades, and corroborated no-sale coverage. Code-8 rows are used only as balance-record evidence when every in-window row has FormType 3/4/5, blank TRANCODE_AR/ACQDISP/ACQDISP_AR, missing SHARES/SHARES_ADJ, and observed SHARESHELD/SHARESHELD_ADJ; the same owner has dated records before and after, issuer activity is observed in-window, no S/P or other unclassified code occurs, and known F/G/A/M amounts are complete. Strict code-8-excluding status is supported for 44 of 108 owner links; the guarded primary supports 61 (13 sellers and 48 non-sellers), including 17 additional balance-supported non-sellers. No numeric vendor meaning is assigned to code 8.",
+        "OTHER DIRS uses the observed RiskMetrics OUTSIDE_PUBLIC_BOARDS count. OTHER DIRECTOR LOSS counts distinct other quoted CompanyIDs with NED=Yes and BrdPosition Yes/Outside at the event date and three-year anniversary from dated NA_WRDS_DIR_PROFILE_EMP records, independent of focal-board overlap. It requires an active employment row at both endpoints; start-year 1900 and end-years 9000/9999 are excluded in the baseline, with a separate unused 9999-open sensitivity. company-network loss is diagnostic only.",
+        "Requires complete 36-month post-event returns, prior-year assets, the fit-specific outcome and all controls. The six complete-case flags may have different Ns; the intersection is only a diagnostic.",
+        "Clusters standard errors by CRSP PERMCO. Stata reports two-sided p-values, matching the paper note."
+      ],
+      "blocked_reason": "On the current handoff (SHA-256 36d015569f34178d41499b630fbd54c4eeb9a33afea172f54e8a183c364193a7), the original command and fit-specific eligibility flag start from 26 directors; perfect prediction by other_ceo and fin_expert drops seven, leaving 19 observations across 9 clusters. ceo_founder is collinear; the final log pseudolikelihood is zero, pseudo-R2 is 1.000, coefficient standard errors and Wald chi2 are unavailable, and Stata reports 14 failures and 5 successes completely determined. The audit-committee-by-severity term has no valid inference. The fit is blocked and no coefficient table is exported.",
+      "input_ids": [
+        "local_audit_feed39",
+        "local_boardex_roles",
+        "local_boardex_profiles",
+        "local_boardex_networks",
+        "local_boardex_company_profile",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_wrdssec_cik_names",
+        "local_wrdssec_wciklink_gvkey",
+        "local_crsp_ccm_linktable",
+        "local_crsp_stocknames",
+        "local_risk_directors",
+        "local_tfn_table1",
+        "gao_official_html"
+      ]
+    },
+    {
+      "model_id": "otherboard_duration_ols",
+      "result_set_id": "table9_model1",
+      "requirement_ids": [
+        "company_financials",
+        "crsp_stock_returns",
+        "crsp_value_weighted_benchmark",
+        "director_records",
+        "gao_event_roster",
+        "restatement_identity_link",
+        "restatement_severity"
+      ],
+      "cell_id": "table9_m1",
+      "table_basename": "tables/table9_model1",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses one earliest exact-date FEED39 match per CIK from the uniquely linked GAO event candidates; direction uses the signed recorded cumulative change, with initial/restated amounts as a direction-only fallback when the recorded change is absent. Magnitude always requires the recorded change.",
+        "Uses RiskMetrics CLASSIFICATION=I outside-director candidates after removing observed conflict flags. Company and director histories remain missing unless same-issuer and unique identity evidence supports them.",
+        "Uses a bounded career-title proxy for FIN EXPERT from event-year RiskMetrics employment fields and dated BoardEx profile employment; it is not the SEC certification. Other CEO uses an active quoted-company employment title outside the restating issuer and RiskMetrics cross-checks.",
+        "CEO FOUNDER is a founder-role-label indicator only; family status is not observed. DIR SELLER is the primary balance-supported measure: unique RiskMetrics↔TFN PERSONID links, exact issuer CUSIP8, S/P adjusted-share trades, and corroborated no-sale coverage. Code-8 rows are used only as balance-record evidence when every in-window row has FormType 3/4/5, blank TRANCODE_AR/ACQDISP/ACQDISP_AR, missing SHARES/SHARES_ADJ, and observed SHARESHELD/SHARESHELD_ADJ; the same owner has dated records before and after, issuer activity is observed in-window, no S/P or other unclassified code occurs, and known F/G/A/M amounts are complete. Strict code-8-excluding status is supported for 44 of 108 owner links; the guarded primary supports 61 (13 sellers and 48 non-sellers), including 17 additional balance-supported non-sellers. No numeric vendor meaning is assigned to code 8.",
+        "OTHER DIRS uses the observed RiskMetrics OUTSIDE_PUBLIC_BOARDS count. OTHER DIRECTOR LOSS counts distinct other quoted CompanyIDs with NED=Yes and BrdPosition Yes/Outside at the event date and three-year anniversary from dated NA_WRDS_DIR_PROFILE_EMP records, independent of focal-board overlap. It requires an active employment row at both endpoints; start-year 1900 and end-years 9000/9999 are excluded in the baseline, with a separate unused 9999-open sensitivity. company-network loss is diagnostic only.",
+        "Requires complete 36-month post-event returns, prior-year assets, the fit-specific outcome and all controls. The six complete-case flags may have different Ns; the intersection is only a diagnostic.",
+        "Clusters standard errors by CRSP PERMCO. Stata reports two-sided p-values, matching the paper note.",
+        "Table 9 uses the primary balance-supported DIR SELLER classification, with the strict code-8-excluding fit-support counts retained as a sample sensitivity. Each fit has 27 directors in 11 companies. Stata retains all 12 nonconstant terms and reports F(9,10)=. for each; individual interaction standard errors are finite, but the full-model clustered test is unavailable."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "local_audit_feed39",
+        "local_boardex_roles",
+        "local_boardex_profiles",
+        "local_boardex_networks",
+        "local_boardex_company_profile",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_wrdssec_cik_names",
+        "local_wrdssec_wciklink_gvkey",
+        "local_crsp_ccm_linktable",
+        "local_crsp_stocknames",
+        "local_risk_directors",
+        "local_tfn_table1",
+        "gao_official_html"
+      ]
+    },
+    {
+      "model_id": "otherboard_magnitude_ols",
+      "result_set_id": "table9_model2",
+      "requirement_ids": [
+        "company_financials",
+        "crsp_stock_returns",
+        "crsp_value_weighted_benchmark",
+        "director_records",
+        "gao_event_roster",
+        "restatement_identity_link",
+        "restatement_severity"
+      ],
+      "cell_id": "table9_m2",
+      "table_basename": "tables/table9_model2",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses one earliest exact-date FEED39 match per CIK from the uniquely linked GAO event candidates; direction uses the signed recorded cumulative change, with initial/restated amounts as a direction-only fallback when the recorded change is absent. Magnitude always requires the recorded change.",
+        "Uses RiskMetrics CLASSIFICATION=I outside-director candidates after removing observed conflict flags. Company and director histories remain missing unless same-issuer and unique identity evidence supports them.",
+        "Uses a bounded career-title proxy for FIN EXPERT from event-year RiskMetrics employment fields and dated BoardEx profile employment; it is not the SEC certification. Other CEO uses an active quoted-company employment title outside the restating issuer and RiskMetrics cross-checks.",
+        "CEO FOUNDER is a founder-role-label indicator only; family status is not observed. DIR SELLER is the primary balance-supported measure: unique RiskMetrics↔TFN PERSONID links, exact issuer CUSIP8, S/P adjusted-share trades, and corroborated no-sale coverage. Code-8 rows are used only as balance-record evidence when every in-window row has FormType 3/4/5, blank TRANCODE_AR/ACQDISP/ACQDISP_AR, missing SHARES/SHARES_ADJ, and observed SHARESHELD/SHARESHELD_ADJ; the same owner has dated records before and after, issuer activity is observed in-window, no S/P or other unclassified code occurs, and known F/G/A/M amounts are complete. Strict code-8-excluding status is supported for 44 of 108 owner links; the guarded primary supports 61 (13 sellers and 48 non-sellers), including 17 additional balance-supported non-sellers. No numeric vendor meaning is assigned to code 8.",
+        "OTHER DIRS uses the observed RiskMetrics OUTSIDE_PUBLIC_BOARDS count. OTHER DIRECTOR LOSS counts distinct other quoted CompanyIDs with NED=Yes and BrdPosition Yes/Outside at the event date and three-year anniversary from dated NA_WRDS_DIR_PROFILE_EMP records, independent of focal-board overlap. It requires an active employment row at both endpoints; start-year 1900 and end-years 9000/9999 are excluded in the baseline, with a separate unused 9999-open sensitivity. company-network loss is diagnostic only.",
+        "Requires complete 36-month post-event returns, prior-year assets, the fit-specific outcome and all controls. The six complete-case flags may have different Ns; the intersection is only a diagnostic.",
+        "Clusters standard errors by CRSP PERMCO. Stata reports two-sided p-values, matching the paper note.",
+        "Table 9 uses the primary balance-supported DIR SELLER classification, with the strict code-8-excluding fit-support counts retained as a sample sensitivity. Each fit has 27 directors in 11 companies. Stata retains all 12 nonconstant terms and reports F(9,10)=. for each; individual interaction standard errors are finite, but the full-model clustered test is unavailable."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "local_audit_feed39",
+        "local_boardex_roles",
+        "local_boardex_profiles",
+        "local_boardex_networks",
+        "local_boardex_company_profile",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_wrdssec_cik_names",
+        "local_wrdssec_wciklink_gvkey",
+        "local_crsp_ccm_linktable",
+        "local_crsp_stocknames",
+        "local_risk_directors",
+        "local_tfn_table1",
+        "gao_official_html"
+      ]
+    },
+    {
+      "model_id": "otherboard_restqtr_ols",
+      "result_set_id": "table9_model3",
+      "requirement_ids": [
+        "company_financials",
+        "crsp_stock_returns",
+        "crsp_value_weighted_benchmark",
+        "director_records",
+        "gao_event_roster",
+        "restatement_identity_link",
+        "restatement_severity"
+      ],
+      "cell_id": "table9_m3",
+      "table_basename": "tables/table9_model3",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses one earliest exact-date FEED39 match per CIK from the uniquely linked GAO event candidates; direction uses the signed recorded cumulative change, with initial/restated amounts as a direction-only fallback when the recorded change is absent. Magnitude always requires the recorded change.",
+        "Uses RiskMetrics CLASSIFICATION=I outside-director candidates after removing observed conflict flags. Company and director histories remain missing unless same-issuer and unique identity evidence supports them.",
+        "Uses a bounded career-title proxy for FIN EXPERT from event-year RiskMetrics employment fields and dated BoardEx profile employment; it is not the SEC certification. Other CEO uses an active quoted-company employment title outside the restating issuer and RiskMetrics cross-checks.",
+        "CEO FOUNDER is a founder-role-label indicator only; family status is not observed. DIR SELLER is the primary balance-supported measure: unique RiskMetrics↔TFN PERSONID links, exact issuer CUSIP8, S/P adjusted-share trades, and corroborated no-sale coverage. Code-8 rows are used only as balance-record evidence when every in-window row has FormType 3/4/5, blank TRANCODE_AR/ACQDISP/ACQDISP_AR, missing SHARES/SHARES_ADJ, and observed SHARESHELD/SHARESHELD_ADJ; the same owner has dated records before and after, issuer activity is observed in-window, no S/P or other unclassified code occurs, and known F/G/A/M amounts are complete. Strict code-8-excluding status is supported for 44 of 108 owner links; the guarded primary supports 61 (13 sellers and 48 non-sellers), including 17 additional balance-supported non-sellers. No numeric vendor meaning is assigned to code 8.",
+        "OTHER DIRS uses the observed RiskMetrics OUTSIDE_PUBLIC_BOARDS count. OTHER DIRECTOR LOSS counts distinct other quoted CompanyIDs with NED=Yes and BrdPosition Yes/Outside at the event date and three-year anniversary from dated NA_WRDS_DIR_PROFILE_EMP records, independent of focal-board overlap. It requires an active employment row at both endpoints; start-year 1900 and end-years 9000/9999 are excluded in the baseline, with a separate unused 9999-open sensitivity. company-network loss is diagnostic only.",
+        "Requires complete 36-month post-event returns, prior-year assets, the fit-specific outcome and all controls. The six complete-case flags may have different Ns; the intersection is only a diagnostic.",
+        "Clusters standard errors by CRSP PERMCO. Stata reports two-sided p-values, matching the paper note.",
+        "Table 9 uses the primary balance-supported DIR SELLER classification, with the strict code-8-excluding fit-support counts retained as a sample sensitivity. Each fit has 27 directors in 11 companies. Stata retains all 12 nonconstant terms and reports F(9,10)=. for each; individual interaction standard errors are finite, but the full-model clustered test is unavailable."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "local_audit_feed39",
+        "local_boardex_roles",
+        "local_boardex_profiles",
+        "local_boardex_networks",
+        "local_boardex_company_profile",
+        "local_comp_funda",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_wrdssec_cik_names",
+        "local_wrdssec_wciklink_gvkey",
+        "local_crsp_ccm_linktable",
+        "local_crsp_stocknames",
+        "local_risk_directors",
+        "local_tfn_table1",
+        "gao_official_html"
+      ]
+    }
+  ],
+  "limitations": [
+    "Only 95 exact-date, observed-direction income-decreasing events remain after selecting the earliest exact FEED39 event per CIK in this ticker-only CRSP.STOCKNAMES chain. This is far below the published 264-company sample and does not support population-wide interpretation.",
+    "The reviewed GAO roster is fully reproduced (919 total events; 702 in 1998-2001). CRSP.STOCKNAMES exposes TICKER, not TSYMBOL, so the accepted exact-dated chain is narrower than the independent DSENAMES TICKER/TSYMBOL diagnostic.",
+    "BoardEx company-profile CIK links have no historical validity intervals; only unique CIK/BoardID links are retained. Director links require same target issuer, active BoardEx role, compatible surname/first initial and middle/suffix, age within two years when both DOB and RiskMetrics age are observed, and one-to-one uniqueness.",
+    "RiskMetrics departure requires observed same-issuer annual rosters for all three follow-up years, using dated CRSP PERMCO CUSIP histories and stable LEGACY_DIRECTOR_ID; a dated termination can support an observed departure. BoardEx role-end evidence is a fallback only; missing histories remain missing.",
+    "Financial expertise is a bounded title-history proxy (CFO/controller/chief accounting/accountant/auditor/CPA/treasurer/finance terms), not the SEC definition. CEO FOUNDER is founder-only and family status is unavailable.",
+    "Other CEO requires dated active quoted-company role evidence outside the restating issuer. OTHER DIRS uses RiskMetrics OUTSIDE_PUBLIC_BOARDS; OTHER DIRECTOR LOSS uses independent dated employment-role counts at event and follow-up, with supported endpoint coverage. Starts in 1900 and ends in 9000/9999 are excluded in the baseline; a separate unused sensitivity treats verified-start 9999-end roles as open. BoardEx network loss remains diagnostic. Date-flag code meanings are not documented locally.",
+    "TFN seller status requires exact issuer CUSIP8 and a unique RiskMetrics↔TFN PERSONID link. S/P adjusted-share trades determine net sale; complete F/G/A/M records are known non-sales. Seventeen additional non-seller statuses rely on structurally balance-like code-8 rows plus same-owner pre/post and issuer-in-window coverage, no P/S or other unknown code, and complete known non-P/S amounts. The strict 44-status rule excluding code-8 records is retained as a fit-support sensitivity. The local catalog does not document numeric vendor transaction-code meanings. DCN+SEQNUM are the only deduplication keys; same-sized records with distinct keys are retained.",
+    "The paper’s merger/delisting screen and author hand-coded classifications cannot be cloned fully with these inputs; complete CRSP and dated role histories reduce but do not eliminate residual censoring."
+  ]
+}
