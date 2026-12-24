@@ -11,9 +11,9 @@ import re
 import shutil
 import tempfile
 
-TEXT = {'.json', '.ipynb', '.md', '.do', '.sas', '.m', '.r', '.ado', '.py', '.log',
+TEXT = {'.json', '.ipynb', '.md', '.do', '.sas', '.m', '.r', '.ado', '.py', '.java', '.log',
         '.lst', '.rtf', '.csv', '.tsv', '.tex', '.txt', '.html', '.sh', '.smcl'}
-CODE = {'.do', '.sas', '.r', '.m', '.ado', '.py', '.sh'}
+CODE = {'.do', '.sas', '.r', '.m', '.ado', '.py', '.java', '.sh'}
 SYSTEM = ('Users|Volumes|Applications|Library|System|home|root|usr|bin|sbin|lib|lib64|opt|'
           'etc|dev|proc|sys|var|run|tmp|private|mnt|media|storage|sastmp|scratch|wrds|'
           'homedir|wrdslin|ifs|nvme|data|XXX|YOUR_DIRECTORY|path')
@@ -80,6 +80,38 @@ def _path_end(value, match):
     while end > match.end() and value[end - 1] in '.:':
         end -= 1
     return end
+
+
+_STATA_BANNER = re.compile(
+    r'^[ \t]*Stata license:[^\r\n]*\r?\n[ \t]*Serial number:[^\r\n]*\r?\n'
+    r'[ \t]*Licensed to:[^\r\n]*(?:\r?\n {15}\S[^\r\n]*)?(?=\r?\n[ \t]*\r?\n|\r?\n?\Z)',
+    re.I | re.M)
+_SAS_BANNER = re.compile(r'^[ \t]*Licensed to [^\r\n]+,[ \t]*Site [0-9]+\.?[ \t]*(?=\r?$)', re.I | re.M)
+_LICENSE_FIELD = re.compile(
+    r'^[ \t]*(?:Stata license:|Serial number:|Licensed to:|Licensed to .*?\bSite\s+\d+)', re.I | re.M)
+
+
+def public_runtime_text(text):
+    """Remove software registration banners without editing commands or estimates."""
+    text = _STATA_BANNER.sub('[Stata registration details removed]', text)
+    text = _SAS_BANNER.sub('[SAS registration details removed]', text)
+    if _LICENSE_FIELD.search(text):
+        raise ValueError('Unrecognized software registration banner in runtime output')
+    return text
+
+
+def scrub_notebook_outputs(doc):
+    """Handle notebook stream output stored as one string or split across lines."""
+    for cell in doc.get('cells', []):
+        for output in cell.get('outputs', []):
+            for obj, key in ((output, 'text'), (output.get('data', {}), 'text/plain')):
+                if key not in obj:
+                    continue
+                old = obj[key]
+                text = ''.join(old) if isinstance(old, list) else old
+                clean = public_runtime_text(text)
+                if clean != text:
+                    obj[key] = clean.splitlines(keepends=True) if isinstance(old, list) else clean
 
 
 class PublicPaths:
@@ -153,6 +185,8 @@ class PublicPaths:
         if suffix in ('.json','.ipynb'):
             doc = json.loads(raw)
             clean = self.document(doc)
+            if suffix == '.ipynb':
+                scrub_notebook_outputs(clean)
             if clean == doc:
                 return raw
             if suffix=='.ipynb':
@@ -162,6 +196,8 @@ class PublicPaths:
             return encode(clean)
         text = raw.decode('utf-8', errors='surrogateescape')
         clean = self.text(text)
+        if suffix in ('.log', '.lst', '.smcl'):
+            clean = public_runtime_text(clean)
         if suffix in CODE:
             verify_code(text,clean,name)
         return clean.encode('utf-8', errors='surrogateescape')

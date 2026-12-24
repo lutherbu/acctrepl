@@ -44,6 +44,16 @@ def check_plan(recipe, plan, attempt, report, resources):
     selected = set()
     root = resources.parents[2]
     local = inputs.local_sources(recipe, root)
+    # The approved run may have read the original extraction in place. Relocate
+    # only its pinned members, preserving the layout expected by the scripts.
+    author_root = None
+    author_work = attempt / inputs.AUTHOR_DIRECTORY
+    if (any(row['role'] == 'dependency' for row in consumed.values()) or
+            any(Path(e['path']).is_relative_to(inputs.AUTHOR_DIRECTORY) for e in recipe['files'])):
+        item = json.loads(public.safe_regular(attempt / 'work_item.json').read_bytes())
+        author_root = Path(item['input_root'])
+        if not author_root.is_absolute() or author_root.resolve() != author_root or not author_root.is_dir():
+            raise ValueError('Invalid reviewed author input directory')
     for path, ref in local.items():
         key = ref['input_id']
         row = consumed.get(key, {})
@@ -67,19 +77,35 @@ def check_plan(recipe, plan, attempt, report, resources):
         key = entry['input_id']
         if key in omitted:
             raise ValueError('A selected input is also omitted')
-        selected.add(key)
         row = consumed.get(key, {})
+        if entry['role'] == 'dependency' or target.is_relative_to(author_work):
+            if (author_root is None or not target.is_relative_to(author_work) or key in selected
+                    or entry['role'] not in inputs.ARCHIVE_ROLES or row.get('role') != entry['role']):
+                raise ValueError('Author input must preserve its reviewed role and relative path')
+            original = public.inside(author_root, target.relative_to(author_work).as_posix())
+            if (row.get('original') != {'path': str(original), 'sha256': entry['sha256']}
+                    or staged.get(str(original)) != entry['sha256']):
+                raise ValueError('Restored author input differs from the reviewed location or hash')
+            selected.add(key)
+            continue
+        selected.add(key)
         refs = [ref for ref in (row.get('original'), row.get('staged')) if ref]
         if (entry['role'] not in ('data','reference') or row.get('role') not in ('data','reference')
                 or not any(ref['sha256'] == entry['sha256'] for ref in refs)
                 or not any(staged.get(str((attempt/p).resolve())) == entry['sha256']
                            for p in [entry['path'], *(r['path'] for r in refs)])):
             raise ValueError('Replay input is absent from the reviewed plan and report')
-    if {k for k,v in consumed.items() if v['role'] in ('data','reference')} - selected - omitted:
+    required = {k for k,v in consumed.items() if v['role'] in ('data','reference')}
+    if author_root is not None:
+        required.update(k for k,v in consumed.items() if v['role']=='dependency'
+                        and Path(v['original']['path']).is_relative_to(author_root)
+                        and v['original']['path'] in staged)
+    if required - selected - omitted:
         raise ValueError('Unaccounted reviewed inputs')
     code = {entry['path']:entry['executed_sha256'] for entry in recipe['files'] if entry['role']=='code'}
     if any(code.get(s['script']) != s['script_sha256'] for s in plan['stages']):
         raise ValueError('A reviewed stage script is missing from the recipe')
+    return author_root
 
 
 def install(root, attempt, record, report, review, reviewed_files, recipe_path):
@@ -104,7 +130,7 @@ def install(root, attempt, record, report, review, reviewed_files, recipe_path):
     plan_file = (attempt/report['plan']['path']).resolve()
     if public.sha(plan_file) != report['plan']['sha256']:
         raise ValueError('The reviewed native plan changed')
-    check_plan(recipe, json.loads(plan_file.read_bytes()), attempt, report, resources)
+    author_root = check_plan(recipe, json.loads(plan_file.read_bytes()), attempt, report, resources)
     base = Path('output/executions/packages')/pid
     dest = root/base
     refs = {}
@@ -124,7 +150,7 @@ def install(root, attempt, record, report, review, reviewed_files, recipe_path):
             template = public.inside(recipe_path.parent, entry['template'])
             if not template.is_relative_to(recipe_path.parent/'code'):
                 raise ValueError('Templates must be in code/')
-            body = inputs.rendered(root, recipe_path.parent, entry, attempt)
+            body = inputs.rendered(root, recipe_path.parent, entry, attempt, author_root=author_root)
             if public.byte_hash(body) != original['sha256']:
                 raise ValueError('Template does not reproduce the reviewed code in the original location')
             target = public.inside(stage,entry['template'])

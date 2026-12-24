@@ -104,6 +104,8 @@ def install(project, attempt):
                             cell['execution_count'] = None
                 if prepared:
                     doc.get('metadata', {}).pop('widgets', None)
+                else:
+                    pub.scrub_notebook_outputs(doc)
                 target.parent.mkdir(parents=True,exist_ok=True)
                 target.write_bytes(pub.encode(paths.document(doc)) if doc != _read(source) or paths.document(doc)!=doc
                                    else source.read_bytes())

@@ -218,6 +218,8 @@ the controller preserves prior versions.
 
 ## Retain minimal local inputs
 
+If a stage reads the unpacked author ZIP in place, use `@@ACCTREPL_AUTHOR@@` for that root in the code template. Restore each consumed member at `work/author/<original relative path>`. Retain its reviewed input ID, role, ZIP member chain, byte count and SHA-256. An unchanged author-supplied dependency such as a Stata ado file keeps role `dependency` and stays local. Publish only the reviewed stage templates. Confirm that rendering with the original reviewed input root gives the exact executed script bytes, and that the relocated plan reads the restored files.
+
 For a version `2.0` recipe always include `empty_directories` (an array of required empty directories under `work/`, or `[]`) and `environment` (an object, or `{}` when the native plan had no environment entries). Match the plan’s keys exactly. Only approved `R_LIBS` and `R_LIBS_USER` mappings to `output/executions/resources/R` are supported. Keep sandbox details in the notes and data-root placeholders in the templates. Check that the recipe can reconstruct the reviewed plan without launching another analysis.
 
 Publish the accepted report, review, approved analysis code, available aggregate results and a `local_inputs.json` recipe under `output/executions/packages/PACKAGE_ID/`. For every consumed data or reference file from the authorized author ZIP, record its work-relative destination, role, byte count, SHA-256 and exact member chain. Record the ZIP’s repository-relative location, byte count and SHA-256. Keep each code template in `code/` with its path and hash. Use `@@ACCTREPL_WORK@@` and `@@ACCTREPL_RESOURCES@@` where code needs absolute runtime paths.

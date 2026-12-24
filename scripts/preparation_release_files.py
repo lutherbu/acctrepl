@@ -23,6 +23,9 @@ SOURCE = {
     'skill_snapshot/references/stata.template.ipynb',
 }
 TABLE = re.compile(r'tables/[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:csv|tsv|md|tex|rtf)\Z')
+CONSTRUCTION_SOURCE = re.compile(r'scripts/[A-Za-z][A-Za-z0-9_]*\.(?:py|java)')
+CONSTRUCTION_REFERENCE = re.compile(
+    r'(?<![\w./\\-])(?:\./)?(' + CONSTRUCTION_SOURCE.pattern + r')(?![\w./\\-])')
 RESTRICTED_KEY = re.compile(
     r'(?:api[_-]?key|key|private[_-]?key|password|passwd|secret|.*[_-]secret|.*token|'
     r'authorization|credential|signature|sig|x-amz-.+|x-goog-.+|awsaccesskeyid|policy|key-pair-id|'
@@ -69,9 +72,23 @@ def _kind(name, paper_id):
         if remainder in ('accepted.json', 'publication_receipt.json'):
             return 'reproduction'
         attempt, sep, member = remainder.partition('/')
-        if sep and ATTEMPT.fullmatch(attempt) and (member in SOURCE or TABLE.fullmatch(member)):
+        if sep and ATTEMPT.fullmatch(attempt) and (
+                member in SOURCE or TABLE.fullmatch(member) or CONSTRUCTION_SOURCE.fullmatch(member)):
             return 'reproduction'
     raise ValueError(f'Path outside the permitted paper publication: {name}')
+
+
+def construction_sources(submission, sas):
+    """Require a one-to-one match between declared helpers and literal SAS references."""
+    members = submission.get('construction_sources', [])
+    if (not isinstance(members, list) or any(
+            not isinstance(name, str) or not CONSTRUCTION_SOURCE.fullmatch(name) for name in members)
+            or len(set(members)) != len(members)):
+        raise ValueError('Invalid construction_sources. List each relative Python or Java source once.')
+    referenced = set(CONSTRUCTION_REFERENCE.findall(sas))
+    if set(members) != referenced:
+        raise ValueError('Declared construction_sources must match the script references in build.sas')
+    return sorted(members)
 
 
 def _strings(value):
@@ -110,7 +127,28 @@ def _check_json_rows(header, row):
                 raise ValueError('Public JSON embeds an observation identifier table')
 
 
-def _check_text(text, *, check_tables=True):
+def _sas_projection(lines, index):
+    """A PROC SQL column list followed by an aggregate can resemble CSV rows."""
+    if index == 0:
+        return False
+    if re.fullmatch(r'\s*create\s+table\s+[\w.]+\s+as\s*', lines[index-1], re.I):
+        return (re.fullmatch(r'\s*select\s+(?:[a-z_]\w*\s*,\s*)+', lines[index], re.I) and
+                re.match(r'\s*(?:max|min|sum|count|mean|avg)\s*\([^;\n]*\)\s+as\s+[a-z_]\w*\s*(?:,|$)',
+                         lines[index+1], re.I))
+    # Duplicate-key diagnostics group on the same fields as the inner SELECT.
+    name = r'[a-z_]\w*'
+    columns = rf'({name}(?:\s*,\s*{name})+)'
+    if not re.fullmatch(rf'\s*select\s+count\(\*\)\s+as\s+{name}\s+from\s*', lines[index-1], re.I):
+        return False
+    selected = re.fullmatch(rf'\s*\(select\s+{columns}\s+from\s+(?:{name}\.)?{name}\s*',
+                            lines[index], re.I)
+    grouped = re.fullmatch(rf'\s*group\s+by\s+{columns}\s+having\s+count\(distinct\s+{name}\)'
+                           r'\s*>\s*1\s*\)\s*;\s*', lines[index+1], re.I)
+    return bool(selected and grouped and
+                re.split(r'\s*,\s*', selected[1].lower()) == re.split(r'\s*,\s*', grouped[1].lower()))
+
+
+def _check_text(text, *, check_tables=True, sas=False):
     if CREDENTIAL.search(text) or any(ord(c) < 32 and c not in '\t\n\r' for c in text):
         raise ValueError('Public file contains credential-like content or binary data')
     for match in URL.finditer(text):
@@ -136,6 +174,8 @@ def _check_text(text, *, check_tables=True):
             if (re.search(r'[,\t|]', line) and re.search(r'[,\t|]', lines[index + 1]) and
                     re.search(r'\d', lines[index + 1]) and any(
                         IDENTIFIER.fullmatch(_cell(s)) for s in re.split(r'[,\t|]', line))):
+                if sas and _sas_projection(lines, index):
+                    continue
                 raise ValueError('Public text embeds an observation identifier table')
 
 
@@ -184,17 +224,17 @@ def validate_public_file(name: str, raw: bytes, *, paper_id: str) -> None:
     kind = _kind(name, paper_id)
     suffix = PurePosixPath(name).suffix
     text = raw.decode('utf-8-sig')
+    if suffix in ('.py', '.java') and (not text.strip() or '\x00' in text):
+        raise ValueError('Construction helpers must be nonempty text sources')
     # JSON punctuation and indentation are not CSV separators or record boundaries.
     structured = suffix in ('.json', '.ipynb')
-    _check_text(text, check_tables=not structured)
+    _check_text(text, check_tables=not structured, sas=suffix == '.sas')
     if pub.PublicPaths(paper_id).data(name, raw) != raw:
         raise ValueError(f'Public file contains a host filesystem path: {name}')
     if structured:
         doc = json.loads(text, object_pairs_hook=_unique_members)
         if not isinstance(doc, dict):
             raise ValueError('Public JSON must be an object')
-        for value in _strings(doc):
-            _check_text(value)
         if (kind == 'preparation' or name.endswith('/preparation.json')) and doc.get('paper_id') != paper_id:
             raise ValueError('Preparation record paper ID mismatch')
         if suffix == '.ipynb':
@@ -202,8 +242,32 @@ def validate_public_file(name: str, raw: bytes, *, paper_id: str) -> None:
             if (not isinstance(cells, list) or doc.get('metadata', {}).get('widgets') or any(
                     not isinstance(c, dict) or c.get('outputs') or c.get('attachments') for c in cells)):
                 raise ValueError('Publish clean notebooks without embedded output or attachments')
-            text = '\n'.join(''.join(c.get('source', '')) for c in cells)
-            _check_text(text)
+            sas_notebook = name.endswith('/sas.ipynb')
+            parts = []
+            for cell in cells:
+                source = cell.get('source', '')
+                if not isinstance(source, str) and not (
+                        isinstance(source, list) and all(isinstance(line, str) for line in source)):
+                    raise ValueError('Notebook source must be text or a list of strings')
+                part = ''.join(source)
+                if sas_notebook:
+                    code = cell.get('cell_type') == 'code'
+                    _check_text(part, sas=code)
+                    # The JSON row check also sees arrays of CSV strings. Keep a
+                    # verified two-line SQL projection together for that check.
+                    if code:
+                        lines = source if isinstance(source, list) else source.splitlines(keepends=True)
+                        cell['source'] = []
+                        for i, line in enumerate(lines):
+                            if i and _sas_projection(lines, i-1):
+                                cell['source'][-1] = cell['source'][-1].rstrip('\r\n') + ' ' + line
+                            else:
+                                cell['source'].append(line)
+                parts.append(part)
+            text = '\n'.join(parts)
+            _check_text(text, sas=sas_notebook)
+        for value in _strings(doc):
+            _check_text(value)
     _check_tables(text, suffix)
     if suffix in ('.do', '.ipynb', '.sas') and re.search(
             r'(?im)^\s*(?:input\s+(?:str\d*\s+)?\w+[^\n;]*)\n\s*(?:[0-9"]|[-+]\d)|'
@@ -220,6 +284,7 @@ def reviewed_reproduction(root, paper_id: str, proof: dict) -> dict:
     files = proof['files']
     prefix = f'output/reproductions/packages/{paper_id}/'
     documents = {}
+    sas = ''
     for name, expected in files.items():
         if _kind(name, paper_id) != 'reproduction' or not isinstance(expected, str) or not HASH.fullmatch(expected):
             raise ValueError('Invalid reviewed reproduction member')
@@ -230,6 +295,8 @@ def reviewed_reproduction(root, paper_id: str, proof: dict) -> dict:
         validate_public_file(name, raw, paper_id=paper_id)
         if name.endswith('.json'):
             documents[name] = json.loads(raw)
+        elif name.endswith('/build.sas'):
+            sas = raw.decode('utf-8-sig')
     receipt = documents.get(prefix + 'accepted.json', {})
     attempt = receipt.get('attempt')
     if type(attempt) is not int or attempt < 1:
@@ -267,6 +334,13 @@ def reviewed_reproduction(root, paper_id: str, proof: dict) -> dict:
             raise ValueError('Hold this publication for separate aggregate figure review before publishing')
     if not isinstance(outcome.get('files'), dict):
         raise ValueError('Missing outcome file hashes')
+    submitted = documents.get(base + 'submission.json', {})
+    declared = set(construction_sources(submitted, sas))
+    submitted_helpers = {n[len(base):] for n in files if n.startswith(base + 'scripts/')}
+    if (submitted_helpers != declared or
+            (declared and (outcome.get('route') == 'author_deposit' or
+                           not (declared | {'submission.json', 'build.sas'}) <= outcome['files'].keys()))):
+        raise ValueError('Every helper must be declared, reviewed and pinned by the accepted outcome')
     for member, digest in outcome['files'].items():
         if not isinstance(member, str) or base + member not in files or files[base + member] != digest:
             raise ValueError('Manifest omits an outcome file or its contents changed')

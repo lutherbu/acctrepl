@@ -3,8 +3,8 @@
   "paper_id": "W2053121708",
   "package_id": null,
   "cohort": "cited",
-  "status": "unresolved",
-  "recommended_verdict": "undetermined",
+  "status": "prepared",
+  "recommended_verdict": null,
   "provenance": {
     "sample": {
       "path": "output/samples/records/W2053121708.json",
@@ -26,14 +26,42 @@
       "path": "papers/pdf/W2053121708.pdf",
       "sha256": "b1df5e69a5d9d777d6e16224d738333e6bb73a8bc756c3a2c3ac63adf8f6f3a0"
     },
-    "skill_sha256": "215df8fc089106e064e9509d9dc093532db59d4e3e13716e3ad7ea5febbde824"
+    "skill_sha256": "215e52a305240fe9904e67c69aeac85215c1d1c787370d57eb531d1f8b2b8cae"
   },
   "inputs": [
+    {
+      "id": "local_ehm_roster",
+      "kind": "local_resource",
+      "role": "reference",
+      "name": "Published Table 2 case roster",
+      "fields": [
+        "case_id",
+        "printed_firm_label",
+        "first_alleged_fraud_year",
+        "last_alleged_fraud_year"
+      ],
+      "identifiers": [
+        "case_id"
+      ],
+      "coverage": "All 50 case rows printed in Table 2, with annual fraud-period bounds 1992-2002; Table 3 starting-year counts cross-check. It is the original published positive-sample roster, not a claim to reproduce the full AAER release search.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_STUDY_TABLES",
+        "relative_path": "ehm2006_table2.csv"
+      },
+      "sha256": "1292d791e3e9879df36d7a0cbdb4489693c1ea2de5b37e73ffd80510d8e84a98",
+      "bytes": 1805,
+      "recipe": null,
+      "evidence": [
+        "Paper PDF p.9, Table 2; PDF p.7-8, sample selection and Table 1.",
+        "Local table resource verified: 50 rows, 1,805 bytes, SHA-256 1292d791e3e9879df36d7a0cbdb4489693c1ea2de5b37e73ffd80510d8e84a98."
+      ]
+    },
     {
       "id": "local_comp_funda",
       "kind": "local_resource",
       "role": "observations",
-      "name": "WRDS Compustat North America merged annual fundamentals (current local vintage)",
+      "name": "Compustat annual fundamentals",
       "fields": [
         "GVKEY",
         "DATADATE",
@@ -54,17 +82,21 @@
         "EPSFI",
         "EPSPX",
         "SALE",
-        "ACQSC",
+        "AQS",
         "MKVALT",
         "EBIT",
-        "LCT"
+        "LCT",
+        "RE",
+        "LT",
+        "WCAP",
+        "OIADP"
       ],
       "identifiers": [
         "GVKEY",
-        "DATADATE",
-        "FYEAR"
+        "FYEAR",
+        "DATADATE"
       ],
-      "coverage": "Eligible local table; current catalog reports 941,340 observations. The direct read confirmed the listed fields in 1,000 rows; this bounded read does not verify 1988–2002 coverage for the paper’s cases, controls or unmatched frame, or the historical item crosswalk.",
+      "coverage": "Underlying annual company observations 1950-2021; study-filtered available field support spans the financial lookback and target years. AQS (item 249) is present in 1992-2001; MKVALT begins in 1998, so construct market equity from year-end price and shares for earlier years.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -74,14 +106,17 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_comp; current direct probe probe-current-comp_funda.receipt.json (2026-11-26, 1,000 rows, coverage_verified=false)."
+        "Local WRDS SAS coverage check dated 2026-12-23: COMP.FUNDA fields and annual support under INDL/C/D/STD filters; named item definitions checked against the paper and Compustat guide.",
+        "Paper PDF pp.12-15, 20: predictor timing, financial ratios, financing, acquisition and growth definitions.",
+        "Compustat North America User’s Guide (Aug. 2003), Ch. 5 item 249: https://sites.bu.edu/qm222projectcourse/files/2014/08/compustat_users_guide-2003.pdf",
+        "December 24 SAS field check on Compustat annual INDL/C/D/STD. Joint positive-asset, positive-liability support for ACT, LCT, RE, EBIT, PRCC_F, CSHO, LT and SALE ranges from 5,192 to 8,113 company-years per fiscal year in 1991–2002, before matching to case and compensation records."
       ]
     },
     {
       "id": "local_anncomp",
       "kind": "local_resource",
       "role": "observations",
-      "name": "ExecuComp merged annual compensation (current local vintage)",
+      "name": "ExecuComp annual executive compensation",
       "fields": [
         "GVKEY",
         "EXECID",
@@ -94,6 +129,7 @@
         "SHROWN_EXCL_OPTS",
         "OPT_UNEX_EXER_NUM",
         "OPT_UNEX_EXER_EST_VAL",
+        "OPT_UNEX_UNEXER_NUM",
         "OPT_UNEX_UNEXER_EST_VAL",
         "STOCK_UNVEST_NUM",
         "STOCK_UNVEST_VAL"
@@ -103,7 +139,7 @@
         "EXECID",
         "YEAR"
       ],
-      "coverage": "Eligible local table; current catalog reports 382,583 observations. The direct read confirmed these fields in 1,000 rows with sampled YEAR values 1992–2025; this does not establish historical firm/executive coverage, 1991 availability or the full unmatched sample.",
+      "coverage": "Underlying annual data 1992-2021; the assigned 1992-2001 study window and annual fields are available. Across 50 case target years, at least one top-five rank row is present for 21 cases and all five for 18; field-level and joint missingness remain for reconstruction.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -113,50 +149,51 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_ann; current direct probe probe-current-anncomp.receipt.json (2026-11-26, coverage_verified=false)."
+        "Local WRDS SAS coverage check dated 2026-12-23: COMP.ANNCOMP annual field support, 1992-2004; individual field counts do not imply joint completeness.",
+        "Paper PDF pp.7-8, 12-15 and 24: Table 1 sample screens and top-five executive measures."
       ]
     },
     {
-      "id": "local_outstandingawards",
+      "id": "local_stgrttab",
       "kind": "local_resource",
       "role": "observations",
-      "name": "ExecuComp outstanding awards (current local vintage)",
+      "name": "ExecuComp 1992-format current option grants",
       "fields": [
         "GVKEY",
         "EXECID",
         "YEAR",
-        "OPTS_UNEX_EXER",
-        "OPTS_UNEX_UNEXER",
+        "EXECRANK",
+        "GRNTNUM",
+        "NUMSECUR",
         "EXPRIC",
         "EXDATE",
-        "PRCCF",
-        "SHRS_UNVEST_NUM",
-        "SHRS_UNVEST_VAL",
-        "BECAMECEO"
+        "MKTPRIC",
+        "BLKSHVAL"
       ],
       "identifiers": [
         "GVKEY",
         "EXECID",
         "YEAR"
       ],
-      "coverage": "Eligible local table; current catalog reports 1,358,077 observations. The direct read confirmed the requested award fields in 1,000 rows with sampled YEAR values 1997–2024; this bounded sample does not establish 1991–2001 executive-award coverage or population coverage.",
+      "coverage": "Historical grant table support is verified for 1992-2001. For the 50 case target years, 17 case-year groups contain candidate top-five grant records (128 grant rows); key quantity, strike, expiry and market-price fields are present on observed records. An absent row is not a zero award.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
-        "relative_path": "comp/execcomp/outstandingawards.sas7bdat"
+        "relative_path": "comp/execcomp/stgrttab.sas7bdat"
       },
       "sha256": null,
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_awards; current direct probe probe-current-outstandingawards.receipt.json (2026-11-26, coverage_verified=false)."
+        "Local SAS catalog and COMP.STGRTTAB dated support check, 2026-12-23.",
+        "Paper PDF pp.12-13; Core-Guay one-year option sensitivity inputs."
       ]
     },
     {
       "id": "local_codirfin",
       "kind": "local_resource",
       "role": "observations",
-      "name": "ExecuComp company-year financial/governance file (current local vintage)",
+      "name": "ExecuComp firm-year governance and option market fields",
       "fields": [
         "GVKEY",
         "YEAR",
@@ -170,7 +207,7 @@
         "GVKEY",
         "YEAR"
       ],
-      "coverage": "Eligible local table; current catalog reports 144,636 observations. The direct read confirmed the requested fields in 1,000 rows with sampled YEAR values 1992–2025; this does not establish required 1991–2001 firm-year coverage or ExecuComp population coverage.",
+      "coverage": "Case-target field support: NUMMTGS for 28/50, BS_VOLATILITY for 29/50 and BS_YIELD for 29/50, counted individually. Use available rows and retain missingness.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -180,22 +217,23 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_codir; current direct probe probe-current-codirfin.receipt.json (2026-11-26, coverage_verified=false)."
+        "Local case support query against COMP.CODIRFIN, dated 2026-12-23.",
+        "Paper PDF pp.13-15 and 20: board meetings, yield and 60-month volatility."
       ]
     },
     {
       "id": "local_ex_black",
       "kind": "local_resource",
-      "role": "observations",
-      "name": "Compustat/ExecuComp Black-Scholes annual risk-free rate series",
+      "role": "reference",
+      "name": "ExecuComp published annual risk-free comparison",
       "fields": [
         "YEAR",
-        "Risk_Free_Rate"
+        "RISK_FREE_RATE"
       ],
       "identifiers": [
         "YEAR"
       ],
-      "coverage": "Eligible local table with 15 catalog observations; the direct read covered all 15 rows and shows 1992–2006. It has no 1991 row required by the stated earliest predictor-year schedule. The field is labeled a seven-year Treasury rate; equivalence to the paper’s unspecified risk-free tenor and timing is unverified.",
+      "coverage": "All 15 annual rows 1992-2006 are nonmissing; 1991 is absent. The label identifies a 7-year Treasury-note rate. Use as a validated comparison series.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -205,14 +243,41 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_risk; current direct probe probe-current-ex_black.receipt.json (2026-11-26, all 15 rows read, coverage_verified=false)."
+        "Local SAS catalog and full-table query of COMP.EX_BLACK, dated 2026-12-23.",
+        "Paper PDF p.13: log risk-free rate, tenor and annual timing unspecified."
+      ]
+    },
+    {
+      "id": "local_frb_dgs7",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "Federal Reserve daily 7-year Treasury constant-maturity yield",
+      "fields": [
+        "DATE",
+        "DGS7"
+      ],
+      "identifiers": [
+        "DATE"
+      ],
+      "coverage": "Nonmissing daily observations span 1990-2004, including 250 daily records in 1991 and 248-252 in each 1992-2004 year. Last nonmissing calendar-year daily value reproduces all 13 annual EX_BLACK values in 1992-2004.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "frb/rates_daily.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": null,
+      "evidence": [
+        "Local FRB.RATES_DAILY coverage and comparison check, dated 2026-12-23; 13/13 annual matches.",
+        "Paper PDF p.13; use log1p(percent/100), with alternate timing kept separate."
       ]
     },
     {
       "id": "local_crsp_msf",
       "kind": "local_resource",
       "role": "observations",
-      "name": "CRSP Monthly Stock File (current local vintage)",
+      "name": "CRSP monthly stock returns",
       "fields": [
         "PERMNO",
         "DATE",
@@ -222,7 +287,7 @@
         "PERMNO",
         "DATE"
       ],
-      "coverage": "Eligible local table; current catalog reports 5,153,763 observations. The direct read confirmed monthly return fields in 1,000 rows; it does not confirm continuous 60-month history for required firms through 1986–2001 or exact fiscal alignment.",
+      "coverage": "Underlying monthly history includes the 1986-2001 period needed for 60-month return windows and the 1991-2001 annual exposure window; actual validity depends on the dated security link and return screen.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -232,25 +297,27 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_msf; current direct probe probe-current-crsp_msf.receipt.json (2026-11-26, coverage_verified=false)."
+        "Local WRDS SAS coverage check dated 2026-12-23: CRSP monthly return/history and date-valid CCM link support; apply the filing/year-specific interval and primary-link filters.",
+        "Paper PDF pp.14 and 20: CRSP age and 60-month volatility."
       ]
     },
     {
       "id": "local_crsp_dsenames",
       "kind": "local_resource",
       "role": "identifiers",
-      "name": "CRSP Security Names file (current local vintage)",
+      "name": "CRSP name and security history",
       "fields": [
         "PERMNO",
         "NAMEDT",
-        "NAMEENDT"
+        "NAMEENDT",
+        "COMNAM"
       ],
       "identifiers": [
         "PERMNO",
         "NAMEDT",
         "NAMEENDT"
       ],
-      "coverage": "Eligible local history/identifier table; current catalog reports 117,859 observations. The direct read confirmed identifier and validity-date fields in 1,000 rows; it does not establish first public-trading dates for all study firms.",
+      "coverage": "Underlying named-security history begins in 1925; apply name intervals and the date-valid CCM link for each observation.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -260,14 +327,15 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_names; current direct probe probe-current-crsp_dsenames.receipt.json (2026-11-26, coverage_verified=false)."
+        "Local WRDS SAS coverage check dated 2026-12-23: CRSP monthly return/history and date-valid CCM link support; apply the filing/year-specific interval and primary-link filters.",
+        "Paper PDF p.14: length of time publicly traded."
       ]
     },
     {
       "id": "local_ccmxpf_linktable",
       "kind": "local_resource",
       "role": "identifiers",
-      "name": "CRSP-Compustat merged link table (current local vintage)",
+      "name": "CRSP/Compustat dated security links",
       "fields": [
         "GVKEY",
         "LPERMNO",
@@ -283,11 +351,9 @@
         "GVKEY",
         "LPERMNO",
         "LINKDT",
-        "LINKENDDT",
-        "LINKPRIM",
-        "LINKTYPE"
+        "LINKENDDT"
       ],
-      "coverage": "Eligible local identifier table; current catalog reports 92,711 observations. The direct read confirmed link keys, validity dates and link-selection fields in 1,000 rows; historical firm-specific valid-link coverage remains unverified.",
+      "coverage": "Date-valid link fields are present across the study range; apply link type, primary status, used flag, link dates and security-level duplicate handling.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -297,14 +363,15 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_ccm; current direct probe probe-current-crsp_ccmxpf_linktable.receipt.json (2026-11-26, coverage_verified=false)."
+        "Local WRDS SAS coverage check dated 2026-12-23: CRSP monthly return/history and date-valid CCM link support; apply the filing/year-specific interval and primary-link filters.",
+        "Paper PDF pp.14 and 20: CRSP company age and return volatility."
       ]
     },
     {
       "id": "local_wciklink_gvkey",
       "kind": "local_resource",
       "role": "identifiers",
-      "name": "WRDS SEC CIK-to-GVKEY link file (current local vintage)",
+      "name": "WRDSSEC date-valid CIK to Compustat links",
       "fields": [
         "CIK",
         "GVKEY",
@@ -321,7 +388,7 @@
         "LINK_START_DATE",
         "LINK_END_DATE"
       ],
-      "coverage": "Eligible local identifier table; current catalog reports 1,075,576 observations. The direct read confirmed CIK/GVKEY keys and SEC/link validity dates in 1,000 rows; historical coverage and validity for paper AAER issuers remain unverified.",
+      "coverage": "Date-valid CIK/GVKEY fields are observed from 1993 onward in the queried study range. For earlier records, corroborate the published case identity with proxy front matter and dated primary company/security histories; exclude unresolved ambiguous links.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -331,14 +398,1246 @@
       "bytes": null,
       "recipe": null,
       "evidence": [
-        "Assessment catalog evidence c_w cik; current direct probe probe-current-wrdssec_wciklink_gvkey.receipt.json (2026-11-26, coverage_verified=false)."
+        "Local WRDSSEC.WCIKLINK_GVKEY annual field coverage check, dated 2026-12-23.",
+        "Paper PDF p.7: firms accused by the SEC and sample formation."
+      ]
+    },
+    {
+      "id": "proxy_case_01",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 01",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1998; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/796486/000095013299000898/0000950132-99-000898.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_pilot/proxy-pilot/case-exposure.txt"
+      },
+      "sha256": "8c75155951bd77002c7ef19482b37e5a31b3bc11921d3365bae4c8c348b2fd6c",
+      "bytes": 279179,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19991004; 279179 bytes; SHA-256 8c75155951bd77002c7ef19482b37e5a31b3bc11921d3365bae4c8c348b2fd6c."
+      ]
+    },
+    {
+      "id": "proxy_case_02",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 02",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/60911/000089056698000757/0000890566-98-000757.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/02/000089056698000757.txt"
+      },
+      "sha256": "cf87a9958bb3a172410daed7c756f2dfb23511e2a1a7082941276b1bfe8fff33",
+      "bytes": 55087,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19980428; 55087 bytes; SHA-256 cf87a9958bb3a172410daed7c756f2dfb23511e2a1a7082941276b1bfe8fff33."
+      ]
+    },
+    {
+      "id": "proxy_case_03",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 03",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/935802/000093580298000019/0000935802-98-000019.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/03/000093580298000019.txt"
+      },
+      "sha256": "6dfa252d3c3ad077fcfb10ff8cc8db5ac6cdd291fea8b4dd4e7d5cb64fcf3652",
+      "bytes": 201049,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19980427; 201049 bytes; SHA-256 6dfa252d3c3ad077fcfb10ff8cc8db5ac6cdd291fea8b4dd4e7d5cb64fcf3652."
+      ]
+    },
+    {
+      "id": "proxy_case_04",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 04",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1999; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1065152/000100127700000135/0001001277-00-000135.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/04/000100127700000135.txt"
+      },
+      "sha256": "d839e43082b69ebff0eca25598160bd12f5dd09b511ff4563ae79bdc045f6543",
+      "bytes": 120408,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 20000428; 120408 bytes; SHA-256 d839e43082b69ebff0eca25598160bd12f5dd09b511ff4563ae79bdc045f6543."
+      ]
+    },
+    {
+      "id": "proxy_case_05",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 05",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1999; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1089909/000089056600000988/0000890566-00-000988.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/05/000089056600000988.txt"
+      },
+      "sha256": "419b60d24d69678eee7b13423376a52b10c60751d8f8c69d26108a27879b7170",
+      "bytes": 71096,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 20000627; 71096 bytes; SHA-256 419b60d24d69678eee7b13423376a52b10c60751d8f8c69d26108a27879b7170."
+      ]
+    },
+    {
+      "id": "proxy_case_06",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 06",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/911115/000091205796021960/0000912057-96-021960.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/06/000091205796021960.txt"
+      },
+      "sha256": "82d1ff59cd360d2b4487ff5ed443286c4dbe85f35d9542fd253d4f18c3b5cf83",
+      "bytes": 47885,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19961004; 47885 bytes; SHA-256 82d1ff59cd360d2b4487ff5ed443286c4dbe85f35d9542fd253d4f18c3b5cf83."
+      ]
+    },
+    {
+      "id": "proxy_case_08",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 08",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1999; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1060801/000089161800002372/0000891618-00-002372.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/08/000089161800002372.txt"
+      },
+      "sha256": "f4a278626ddc82c2ede1e9d70151c4b27b8da8e7da002e4f4aa5d31b9f80cec6",
+      "bytes": 376482,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 20000427; 376482 bytes; SHA-256 f4a278626ddc82c2ede1e9d70151c4b27b8da8e7da002e4f4aa5d31b9f80cec6."
+      ]
+    },
+    {
+      "id": "proxy_case_09",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 09",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/927133/000095014496007512/0000950144-96-007512.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/09/000095014496007512.txt"
+      },
+      "sha256": "03731e86d74100531debbff4ea30a6244d3f79153b22fcfd4e7fe8cb7bbde1e5",
+      "bytes": 71141,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19961104; 71141 bytes; SHA-256 03731e86d74100531debbff4ea30a6244d3f79153b22fcfd4e7fe8cb7bbde1e5."
+      ]
+    },
+    {
+      "id": "proxy_case_10",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 10",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1005230/000095000598000394/0000950005-98-000394.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/10/000095000598000394.txt"
+      },
+      "sha256": "35462511ea785549f5ffa4c37dffb74cb5d1e228ecc2bfca7d786f89cd0fdfed",
+      "bytes": 131120,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19980423; 131120 bytes; SHA-256 35462511ea785549f5ffa4c37dffb74cb5d1e228ecc2bfca7d786f89cd0fdfed."
+      ]
+    },
+    {
+      "id": "proxy_case_12",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 12",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 2000; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/879215/000089924301500169/0000899243-01-500169.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/12/000089924301500169.txt"
+      },
+      "sha256": "27a89f49611f861851696aa89e648626d18e5652e0beb7ef2dddc5381c842a47",
+      "bytes": 169001,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 20010425; 169001 bytes; SHA-256 27a89f49611f861851696aa89e648626d18e5652e0beb7ef2dddc5381c842a47."
+      ]
+    },
+    {
+      "id": "proxy_case_13",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 13",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/72859/000095012997001155/0000950129-97-001155.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/13/000095012997001155.txt"
+      },
+      "sha256": "d11ae198776e3841abe2de3da0d0c16e110699cd19dc671653a43d9da2b1b83f",
+      "bytes": 218514,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19970324; 218514 bytes; SHA-256 d11ae198776e3841abe2de3da0d0c16e110699cd19dc671653a43d9da2b1b83f."
+      ]
+    },
+    {
+      "id": "proxy_case_14",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 14",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1992; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/34151/000095015294000574/0000950152-94-000574.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/14/000095015294000574.txt"
+      },
+      "sha256": "fc3d9d358b7ab94000b2afb269a2be9fbe2663b122af04bf720edbc42589a47f",
+      "bytes": 100779,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19940526; 100779 bytes; SHA-256 fc3d9d358b7ab94000b2afb269a2be9fbe2663b122af04bf720edbc42589a47f."
+      ]
+    },
+    {
+      "id": "proxy_case_15",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 15",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1995; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1011584/000091205797013599/0000912057-97-013599.txt",
+      "locator": {
+        "prefix": "ACCTREPL_SEC_RAW",
+        "relative_path": "1011584/000091205797013599/0000912057-97-013599.txt"
+      },
+      "sha256": "9434a3f2cb5a0b63262c806f2269e0099e5105a2fa08909b36a34f76c6727126",
+      "bytes": 167401,
+      "recipe": null,
+      "evidence": [
+        "Exact local SEC archive file; EDGAR submission header matched CIK, accession and DEF 14A form; 167401 bytes; SHA-256 9434a3f2cb5a0b63262c806f2269e0099e5105a2fa08909b36a34f76c6727126.",
+        "Official SEC Archives record: https://www.sec.gov/Archives/edgar/data/1011584/000091205797013599/0000912057-97-013599.txt"
+      ]
+    },
+    {
+      "id": "proxy_case_16",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 16",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1999; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/895812/000107299300000262/0001072993-00-000262.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/16/000107299300000262.txt"
+      },
+      "sha256": "d01f6518b44327169420eab490ff3f20db8415433b0bf45f9bbbfedcc7e49c4f",
+      "bytes": 132828,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 20000407; 132828 bytes; SHA-256 d01f6518b44327169420eab490ff3f20db8415433b0bf45f9bbbfedcc7e49c4f."
+      ]
+    },
+    {
+      "id": "proxy_case_17",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 17",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/44471/000095016896002511/0000950168-96-002511.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/17/000095016896002511.txt"
+      },
+      "sha256": "cae0cd22895b280f02864274a432efcd9571a8a987e5abc4f8dda0252d30cfff",
+      "bytes": 111034,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19961227; 111034 bytes; SHA-256 cae0cd22895b280f02864274a432efcd9571a8a987e5abc4f8dda0252d30cfff."
+      ]
+    },
+    {
+      "id": "proxy_case_18",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 18",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/310377/000091205797011920/0000912057-97-011920.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/18/000091205797011920.txt"
+      },
+      "sha256": "fda0b17d763280da58c0bd1475d26731801ca21e519eafd5dfd6e2a14da0051c",
+      "bytes": 142005,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19970404; 142005 bytes; SHA-256 fda0b17d763280da58c0bd1475d26731801ca21e519eafd5dfd6e2a14da0051c."
+      ]
+    },
+    {
+      "id": "proxy_case_19",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 19",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1998; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/785161/000100515099000323/0001005150-99-000323.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/19/000100515099000323.txt"
+      },
+      "sha256": "4b956dd964443c1c5589348dfb518e41020ada70004d534209f4ed351f8dfde0",
+      "bytes": 391142,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19990416; 391142 bytes; SHA-256 4b956dd964443c1c5589348dfb518e41020ada70004d534209f4ed351f8dfde0."
+      ]
+    },
+    {
+      "id": "proxy_case_20",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 20",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1994; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/352998/000095011595000093/0000950115-95-000093.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/20/000095011595000093.txt"
+      },
+      "sha256": "6ea1625254f1e40fc9ab4c250dee1426f5db300497987212f050f39d34e47ea6",
+      "bytes": 124333,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19950414; 124333 bytes; SHA-256 6ea1625254f1e40fc9ab4c250dee1426f5db300497987212f050f39d34e47ea6."
+      ]
+    },
+    {
+      "id": "proxy_case_21",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 21",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1998; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1041333/000104133399000006/0001041333-99-000006.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/21/000104133399000006.txt"
+      },
+      "sha256": "f6d6b60cac21d88ce68c0fa9456dae8fbd5d4083eb3c484bbb0aa0ac229b4dfa",
+      "bytes": 88372,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19990330; 88372 bytes; SHA-256 f6d6b60cac21d88ce68c0fa9456dae8fbd5d4083eb3c484bbb0aa0ac229b4dfa."
+      ]
+    },
+    {
+      "id": "proxy_case_23",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 23",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 2000; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/56824/000104596901000386/0001045969-01-000386.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/23/000104596901000386.txt"
+      },
+      "sha256": "82ba8aa8f33c100a8705a6889061f8cb4f13926d5df1d7aebe74495e4dbac56a",
+      "bytes": 130802,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 20010404; 130802 bytes; SHA-256 82ba8aa8f33c100a8705a6889061f8cb4f13926d5df1d7aebe74495e4dbac56a."
+      ]
+    },
+    {
+      "id": "proxy_case_24",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 24",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/701856/000095014497011428/0000950144-97-011428.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/24/000095014497011428.txt"
+      },
+      "sha256": "ae0708f518f1585f09f72d981c4a703956347676e2f6f65b569a49d5b4ac1bc3",
+      "bytes": 144747,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19971031; 144747 bytes; SHA-256 ae0708f518f1585f09f72d981c4a703956347676e2f6f65b569a49d5b4ac1bc3."
+      ]
+    },
+    {
+      "id": "proxy_case_25",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 25",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1998; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/859360/000085936099000004/0000859360-99-000004.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/25/000085936099000004.txt"
+      },
+      "sha256": "828f016058cabcaa8cfccbbb0ec33edf3c260e87a23a1c8b13dead477431830c",
+      "bytes": 130176,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19990402; 130176 bytes; SHA-256 828f016058cabcaa8cfccbbb0ec33edf3c260e87a23a1c8b13dead477431830c."
+      ]
+    },
+    {
+      "id": "proxy_case_26",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 26",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1995; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/755003/000095013196002351/0000950131-96-002351.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/26/000095013196002351.txt"
+      },
+      "sha256": "2715da756fee3304b96990aadd04f8d06c88b7cfe2e7dcc491cf1dc7eb97ab13",
+      "bytes": 94743,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19960517; 94743 bytes; SHA-256 2715da756fee3304b96990aadd04f8d06c88b7cfe2e7dcc491cf1dc7eb97ab13."
+      ]
+    },
+    {
+      "id": "proxy_case_27",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 27",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1999; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1061554/000093066199002404/0000930661-99-002404.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/27/000093066199002404.txt"
+      },
+      "sha256": "8ba662cfbf43d2fd0a62f679c481a9f4f514ea11f4d814526040cb7c2582d3cc",
+      "bytes": 82225,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19991019; 82225 bytes; SHA-256 8ba662cfbf43d2fd0a62f679c481a9f4f514ea11f4d814526040cb7c2582d3cc."
+      ]
+    },
+    {
+      "id": "proxy_case_29",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 29",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1050446/000092838599001385/0000928385-99-001385.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/29/000092838599001385.txt"
+      },
+      "sha256": "614a5a11b132e9d6a4483ecafd24c62433ae349a2b4ba8a0ae11255f9ffb46c0",
+      "bytes": 88673,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19990423; 88673 bytes; SHA-256 614a5a11b132e9d6a4483ecafd24c62433ae349a2b4ba8a0ae11255f9ffb46c0."
+      ]
+    },
+    {
+      "id": "proxy_case_30",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 30",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1994; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/73568/000007356896000006/0000073568-96-000006.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/30/000007356896000006.txt"
+      },
+      "sha256": "68b3666016b19849b0470ee013cb557fc393ba3b04cbcfa730f5d5e233d4a88b",
+      "bytes": 62032,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19960322; 62032 bytes; SHA-256 68b3666016b19849b0470ee013cb557fc393ba3b04cbcfa730f5d5e233d4a88b."
+      ]
+    },
+    {
+      "id": "proxy_case_31",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 31",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1995; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/861438/000089155496000540/0000891554-96-000540.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/31/000089155496000540.txt"
+      },
+      "sha256": "38c8aa1b842138427ab7a88be4ca92ac7bb1165061e2a922878bbfa8d8d33b38",
+      "bytes": 82154,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19960819; 82154 bytes; SHA-256 38c8aa1b842138427ab7a88be4ca92ac7bb1165061e2a922878bbfa8d8d33b38."
+      ]
+    },
+    {
+      "id": "proxy_case_32",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 32",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/878543/000101706299000107/0001017062-99-000107.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/32/000101706299000107.txt"
+      },
+      "sha256": "13d19602e8b1acddccdb1dd47c712a56dec9153d0c7d21237a3328c7055712bb",
+      "bytes": 120815,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19990128; 120815 bytes; SHA-256 13d19602e8b1acddccdb1dd47c712a56dec9153d0c7d21237a3328c7055712bb."
+      ]
+    },
+    {
+      "id": "proxy_case_33",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 33",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1999; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1037949/000092735600000468/0000927356-00-000468.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/33/000092735600000468.txt"
+      },
+      "sha256": "2e12b1fc2913c8daa26aabfafdb386012fb7ad1575d169653315e01cc03f8b52",
+      "bytes": 192861,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 20000317; 192861 bytes; SHA-256 2e12b1fc2913c8daa26aabfafdb386012fb7ad1575d169653315e01cc03f8b52."
+      ]
+    },
+    {
+      "id": "proxy_case_34",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 34",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/84129/000095011698001144/0000950116-98-001144.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/34/000095011698001144.txt"
+      },
+      "sha256": "d6fc82c5dc248c69cf3244f09ca133b9eb877005fce6f2efb9b3da6aa3080f23",
+      "bytes": 53327,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19980515; 53327 bytes; SHA-256 d6fc82c5dc248c69cf3244f09ca133b9eb877005fce6f2efb9b3da6aa3080f23."
+      ]
+    },
+    {
+      "id": "proxy_case_35",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 35",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/902056/000090205697000036/0000902056-97-000036.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/35/000090205697000036.txt"
+      },
+      "sha256": "0b612aaf9d7a8b6ed65588eb72519be55df0eca749881be0925cd7c7a3e322b1",
+      "bytes": 27445,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19970904; 27445 bytes; SHA-256 0b612aaf9d7a8b6ed65588eb72519be55df0eca749881be0925cd7c7a3e322b1."
+      ]
+    },
+    {
+      "id": "proxy_case_36",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 36",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1995; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/901119/000102986997000442/0001029869-97-000442.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/36/000102986997000442.txt"
+      },
+      "sha256": "27ba582440fa0b5b0f4cb8445251a4877be2e44722ed54a16060a0d9185ba59c",
+      "bytes": 85077,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19970407; 85077 bytes; SHA-256 27ba582440fa0b5b0f4cb8445251a4877be2e44722ed54a16060a0d9185ba59c."
+      ]
+    },
+    {
+      "id": "proxy_case_38",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 38",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/3662/000095017097000429/0000950170-97-000429.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/38/000095017097000429.txt"
+      },
+      "sha256": "2ef786ad5b91587fddb0209c2fb63e09578373d1173fd47ee37d04c4dff29849",
+      "bytes": 100013,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19970416; 100013 bytes; SHA-256 2ef786ad5b91587fddb0209c2fb63e09578373d1173fd47ee37d04c4dff29849."
+      ]
+    },
+    {
+      "id": "proxy_case_41",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 41",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/278352/000027835298000008/0000278352-98-000008.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/41/000027835298000008.txt"
+      },
+      "sha256": "5ef142585be5ed3d139104dc9ebffd96388baf4f678e0474aa7984c3a2cf7632",
+      "bytes": 67720,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19980327; 67720 bytes; SHA-256 5ef142585be5ed3d139104dc9ebffd96388baf4f678e0474aa7984c3a2cf7632."
+      ]
+    },
+    {
+      "id": "proxy_case_43",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 43",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1998; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/352495/000095015299007214/0000950152-99-007214.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/43/000095015299007214.txt"
+      },
+      "sha256": "124b6cd46da5afbbabccd7acd7fabcfbff6d5f0b1d00defed90ca391b54f62f3",
+      "bytes": 122387,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19990830; 122387 bytes; SHA-256 124b6cd46da5afbbabccd7acd7fabcfbff6d5f0b1d00defed90ca391b54f62f3."
+      ]
+    },
+    {
+      "id": "proxy_case_44",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 44",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1997; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/97854/000104746998010495/0001047469-98-010495.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/44/000104746998010495.txt"
+      },
+      "sha256": "9433598ca9791fce304b45fe4f48798846ed95dd2f7f9c49a5bcd197314f2d0c",
+      "bytes": 89150,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19980319; 89150 bytes; SHA-256 9433598ca9791fce304b45fe4f48798846ed95dd2f7f9c49a5bcd197314f2d0c."
+      ]
+    },
+    {
+      "id": "proxy_case_45",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 45",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1995; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/730263/000073026395000021/0000730263-95-000021.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/45/000073026395000021.txt"
+      },
+      "sha256": "46ee131a4997b84106ebe09c638ccff3445944b72dbcc1569268cd9bc032f5d3",
+      "bytes": 30064,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19951027; 30064 bytes; SHA-256 46ee131a4997b84106ebe09c638ccff3445944b72dbcc1569268cd9bc032f5d3."
+      ]
+    },
+    {
+      "id": "proxy_case_46",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 46",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/100441/000095011296003366/0000950112-96-003366.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/46/000095011296003366.txt"
+      },
+      "sha256": "eccf781b28692a7cf872d55b17862c52f98c18cd51c00c1871459a44715ad270",
+      "bytes": 56421,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19960920; 56421 bytes; SHA-256 eccf781b28692a7cf872d55b17862c52f98c18cd51c00c1871459a44715ad270."
+      ]
+    },
+    {
+      "id": "proxy_case_48",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 48",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1992; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/104938/000095013194000431/0000950131-94-000431.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/48/000095013194000431.txt"
+      },
+      "sha256": "9b8052628cdfb271bfa64d6f0722eaf5b81c49036567819760c2563583758aaf",
+      "bytes": 120612,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19940329; 120612 bytes; SHA-256 9b8052628cdfb271bfa64d6f0722eaf5b81c49036567819760c2563583758aaf."
+      ]
+    },
+    {
+      "id": "proxy_case_49",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 49",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1998; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/723527/000095013499003215/0000950134-99-003215.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/49/000095013499003215.txt"
+      },
+      "sha256": "5e6952fbe611a1fb610be2ccc66a006334a2f424541db8773930dc0b2c2eda8c",
+      "bytes": 161508,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19990423; 161508 bytes; SHA-256 5e6952fbe611a1fb610be2ccc66a006334a2f424541db8773930dc0b2c2eda8c."
+      ]
+    },
+    {
+      "id": "proxy_case_50",
+      "kind": "public_download",
+      "role": "observations",
+      "name": "SEC DEF 14A proxy for published case 50",
+      "fields": [
+        "CIK",
+        "accession",
+        "filing date",
+        "fiscal-year compensation period",
+        "executive role and tenure text",
+        "option and stock award/holding disclosures where reported"
+      ],
+      "identifiers": [
+        "CIK",
+        "accession",
+        "filing date"
+      ],
+      "coverage": "One date- and header-verified DEF 14A selected as a post-DATADATE candidate for target fiscal year 1996; a section/table presence check does not establish complete numeric field support. Confirm the compensation-table period and fiscal-year grant date from filing content before extracting any amount.",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/108772/000095014697000587/0000950146-97-000587.txt",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2053121708/proxy_case_batch/case-files/50/000095014697000587.txt"
+      },
+      "sha256": "7027fc0075d84682c0357821f8baf4c836031aa9092973a9dd73dd12fa1f876a",
+      "bytes": 133080,
+      "recipe": "HTTP GET of the exact SEC EDGAR Archives URL in source_url; verify the DEF 14A submission header against CIK, accession and form, then retain the full filing bytes.",
+      "evidence": [
+        "Exact SEC filing accepted from SEC Archives; header matched CIK, accession and DEF 14A form; filed 19970414; 133080 bytes; SHA-256 7027fc0075d84682c0357821f8baf4c836031aa9092973a9dd73dd12fa1f876a."
       ]
     }
   ],
   "issues": [
     {
-      "code": "evidence_gap",
-      "description": "All four baseline Table 5–6 fits still lack at least one verified mandatory input. The nine named local SAS holdings are readable and their required fields are present, but eight bounded 1,000-row probes do not establish study-period population coverage, firm linkage or exact sample reconstruction. The SEC index page is expressly non-exhaustive; the inspected snapshot is reference evidence only and does not supply the 1996–2003 release population or the paper’s 50 accused-firm/event mappings. The full 17,427-firm-year unmatched frame and complete 50-case/100-control matched sample have not been verified. Several definitions also remain open in the paper, including the Altman score formula/version, historical Compustat crosswalk, exact risk-free tenor/timing, matching ties/replacement, and hand-collected proxy coverage. These are unresolved evidence and design gaps, not evidence that all required public records are unavailable.",
+      "code": "design_note",
       "requirement_ids": [
         "aaer_release_index",
         "alleged_fraud_years",
@@ -361,64 +1660,45 @@
         "sec_cik_gvkey_link",
         "sec_proxy_documents"
       ],
+      "description": "Baseline population and timing. Use the paper’s 50-case Table 2 roster; all 50 printed annual periods are retained and their start-year counts cross-check Table 3. This is the authors’ published positive sample, not a claim to have rebuilt every AAER release from the SEC site, whose current list is explicitly non-exhaustive. Annual predictors are dated to the fiscal year before first fraud, with the paper’s 1992 substitution for early pre-coverage incentive observations; keep the observable 1991 exposure and the 1992 substitute as separate sensitivity definitions. The 2:1 matched design remains distinct from the unmatched ExecuComp frame. Table 1 begins with ExecuComp and removes rows with missing compensation/stock and financial variables; the paper reports 17,427 available firm-years through 2001 and 13,033 nonfraud rows after the listed screens. Rebuild from the local annual vintage and do not proxy-sweep controls. Match by two-digit SIC, year and assets; nearest-asset distance, tie handling and replacement are unspecified and should be reported as construction choices.\n\nCoverage and missingness. Local Compustat annual fields support the full lags and target window. Case-level checks show OANCF in 47/50, prior-year ACT in 46/50, and CAPX at t-1/t-2/t-3 in 47/45/41; these are separate field counts, not joint completeness. Item 249 is AQS (acquisition sales contribution affecting prior-year sales), not ACQSC. At first-fraud year, AQS is nonmissing in 36/50 case records and positive in 14/50. For linked Compustat firm-years preserve raw missingness. Report both the paper’s literal indicator (one for a nonmissing positive AQS, zero otherwise) and an observed-AQS-only variant. Never infer a zero from an absent firm-year. Use first-fraud year for cases. Use the comparison year for controls. Local ExecuComp supports 1992-2001: some top-five data are present for 21/50 case target years and all five ranks for 18/50. Current-year option grants use COMP.STGRTTAB (GRNTNUM, NUMSECUR, EXPRIC, EXDATE, MKTPRIC), not OUTSTANDINGAWARDS; it has 17 case-year groups and 128 candidate grant rows. Combine current grants with ANNCOMP old exercisable/unexercisable option counts and intrinsic values under Core-Guay’s one-year method, subtract current grants from the prior portfolio, and do not count restricted shares twice. The filing audit covers 41 cases: 40 downloaded from official SEC Archives and one exact local file; all headers match CIK/accession/form. Of those, 40 have compensation-section markers, 35 current-grant markers, 32 old-option-value markers and 41 CEO-role/ownership language. Section markers do not establish complete numeric amount support. Nine other cases have no usable pre-fraud filing found in the searched electronic records; this is not evidence no filing existed and is never converted to zero.\n\nObserved overlap. Source-level option inputs (proxy old-option sections or complete local top-five support, plus proxy current-grant sections or STGRTTAB) intersect for at most 33 cases. Excluding three ambiguous local company links gives an unambiguous source-level ceiling of 30 cases in target years 1992 and 1994-2000; no 1993 or 2001 case-year qualifies under these source checks. The 30-case target-year counts are 1992(1), 1994(2), 1995(4), 1996(7), 1997(5), 1998(5), 1999(4) and 2000(2). This is a ceiling before exact numeric field, identifier, control and missing-data screens, not a final N. Keep all 50 roster cases for coverage diagnostics and exclude the three ambiguous identity links from the selected exposure sample until resolved. Two alternative filing candidates were rejected after issuer/year review; printed-table aliases are retained as aliases, not new entity matches.\n\nRisk-free and option definitions. Use FRB.RATES_DAILY.DGS7, the local Treasury 7-year constant-maturity yield in percentage points, with the last nonmissing daily observation in each calendar year. It matches all 13 annual EX_BLACK observations in 1992-2004; 1991 has 250 daily observations and a last yield of 6.38%. Transform with log1p(percent/100); do not fill 1991 from 1992. Keep fiscal-date/annual-mean timing alternatives separate. The paper does not print the exact Begley-updated Altman coefficients or option rate timing, so use the cited version and document variants. For firm age and volatility apply date-valid CCM/CRSP links; 60-month volatility at 1991 requires monthly returns back to 1986. Use the paper’s reported financial item mapping, document an EPS/basis alternative if current annual fields imply a different definition, and apply screen-specific complete cases during reconstruction. The following step should measure final joint support and regression sample attrition; this preparation establishes the observed inputs and overlap, not reproduction estimates.",
       "evidence": [
-        "output/feasibility_reproduction/records/W2053121708.json#summary",
-        "output/feasibility_reproduction/records/W2053121708.json#assessments/0",
-        "output/feasibility_reproduction/records/W2053121708.json#assessments/1",
-        "output/feasibility_reproduction/records/W2053121708.json#assessments/2",
-        "output/feasibility_reproduction/records/W2053121708.json#assessments/3",
-        "https://www.sec.gov/enforcement-litigation/accounting-auditing-enforcement-releases (assessment evidence pub_aaer, checked 2026-10-27T19:39:12+00:00; the page says the list is not exhaustive)",
-        "Brokered full-page SEC index pilot, transfer 6886948e9b401b06e6401461696223d5a42989cb8f93efd5876edb13870c0603: 185,806 bytes, SHA-256 769d6dbcb0775e8e17a0b5e5627b8890717d5845f9c3b1a2fcab26e945881892; local inspection found 100 current-page rows and year-selector entries 2003–1999, 1997, and older years, but not 1996 or 1998."
-      ]
-    },
-    {
-      "code": "access_barrier",
-      "description": "The eligible local COMP.EX_BLACK holding does not supply the required earliest annual row: its entire 15-row table spans 1992–2006, while the paper’s timing and the assigned requirement put an earliest predictor row in 1991. This is a confirmed gap in the named local holding. The paper does not specify the risk-free tenor or timing convention, and no equivalent authorized 1991 series with a validated convention has been established, so the overall requirement remains unresolved rather than blocked.",
-      "requirement_ids": [
-        "option_riskfree_rate"
-      ],
-      "evidence": [
-        "output/feasibility_reproduction/records/W2053121708.json#option_riskfree_rate",
-        "papers/parsed/W2053121708.json#page=12 (p_timing; predictors use the year before first alleged fraud)",
-        "papers/parsed/W2053121708.json#page=13 (p_option_params; risk-free input lacks a tenor/timing convention)",
-        "private work/probe-current-ex_black.receipt.json (all 15 local rows read; YEAR 1992–2006)"
-      ]
-    },
-    {
-      "code": "temporary_failure",
-      "description": "The first brokered 64-KiB SEC Range pilot failed because the provider did not honor the requested range; a later full-page pilot succeeded. The latest-transfer record is a separate invalid_request: its eight year-filter requests were all labeled pilot and the plan lacked the required bulk request. These are endpoint/planning failures, not proof that the historical records are inaccessible, and they are separate from the confirmed 1991 gap in the local rate table.",
-      "requirement_ids": [
-        "aaer_release_index",
-        "alleged_fraud_years"
-      ],
-      "evidence": [
-        "Private transfer receipt 2da44adb7ed51a79dfadd899f7bf2a749d5bd34fee2e18b4b5e1fbcace3b81ee/reply.json (provider did not honor bounded Range)",
-        "Private transfer receipt 6041363dc52c6439a128374bc189c506f839385187b2b5a9a6119ec69624bd11/reply.json (invalid public download plan)",
-        "Private transfer receipt 6886948e9b401b06e6401461696223d5a42989cb8f93efd5876edb13870c0603/reply.json (successful 185,806-byte full-page pilot)"
+        "papers/parsed/W2053121708.json#page=7 (p_sample)",
+        "papers/parsed/W2053121708.json#page=8 (p_counts)",
+        "papers/parsed/W2053121708.json#page=9 (p_period)",
+        "papers/parsed/W2053121708.json#page=12 (p_timing and 1992 substitution)",
+        "papers/parsed/W2053121708.json#page=13 (p_fin_formula and p_option_params)",
+        "papers/parsed/W2053121708.json#page=14 (p_mna, p_mve, p_ratios and p_vol60)",
+        "Local case-level Compustat/ExecuComp/CODIRFIN/STGRTTAB coverage checks dated 2026-12-23.",
+        "Local FRB.RATES_DAILY.DGS7 versus COMP.EX_BLACK comparison check dated 2026-12-23 (13 annual matches).",
+        "Local case proxy content/header audit dated 2026-12-23; 41 distinct documents and exact SEC accession requests.",
+        "Compustat North America User’s Guide (Aug. 2003), Ch. 5 item 249: https://sites.bu.edu/qm222projectcourse/files/2014/08/compustat_users_guide-2003.pdf",
+        "https://www.sec.gov/edgar/search/ (official electronic search, checked 2026-12-23; bounded exact filing and metadata checks)"
       ]
     }
   ],
   "requirements": [
     {
       "id": "aaer_release_index",
-      "description": "Official SEC accounting-enforcement releases used to identify nonduplicate AAERs containing the source’s fraud screen.",
+      "description": "Published positive-sample roster corresponding to the paper’s Table 2 and annual starting-year distribution; the current SEC AAER webpage is a separate, non-exhaustive identity check.",
       "fields": [
-        "AAER release date/year",
-        "AAER release identifier and document text",
-        "issuer named in release",
-        "fraud keyword classification"
+        "case_id",
+        "printed_firm_label",
+        "first_alleged_fraud_year",
+        "last_alleged_fraud_year"
       ],
       "identifiers": [
-        "AAER release/document ID",
-        "issuer CIK or name"
+        "case_id",
+        "printed_firm_label"
       ],
-      "coverage": "Release/publication dates (1996–2003) differ from alleged-fraud periods and annual predictor rows. The inspected 2026-11-26 SEC index snapshot displayed a non-exhaustiveness warning and its year selector omitted 1996 and 1998; this index view cannot verify complete release coverage.",
-      "status": "unresolved",
-      "input_ids": [],
+      "coverage": "The paper prints all 50 baseline fraud cases and annual alleged-period bounds (1992-2002); Table 3 start-year counts cross-check. Rebuild the baseline from the published roster. This does not claim a complete independent re-scan of every AAER or recover all release text. The verified fields here are the published case identifiers and dates used in the tests. Reconstructing the preliminary release-screening history remains outside this handoff.",
+      "status": "verified",
+      "input_ids": [
+        "local_ehm_roster"
+      ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#aaer_release_index",
         "papers/parsed/W2053121708.json#page=7 (p_sample)",
-        "https://www.sec.gov/enforcement-litigation/accounting-auditing-enforcement-releases (assessment pub_aaer, checked 2026-10-27T19:39:12+00:00)"
+        "papers/parsed/W2053121708.json#page=9 (p_period)"
       ]
     },
     {
@@ -432,15 +1712,15 @@
         "issuer CIK or name",
         "GVKEY after date-valid linkage"
       ],
-      "coverage": "Table 2 displayed alleged periods span 1992–2002; AAER release years are 1996–2003. Case predictors use F−1 except stated early 1992 substitution.",
-      "status": "unresolved",
-      "input_ids": [],
+      "coverage": "All 50 published cases have printed first/last alleged-fraud years (1992-2002); predictors use the immediately prior fiscal year, with the stated 1992 substitution for early cases when the prior compensation observation is unavailable. No day-level allegation dates are printed in Table 2.",
+      "status": "verified",
+      "input_ids": [
+        "local_ehm_roster"
+      ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#alleged_fraud_years",
-        "papers/parsed/W2053121708.json#page=9 (p_period)",
-        "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "papers/parsed/W2053121708.json#page=12 (p_1992)",
-        "https://www.sec.gov/enforcement-litigation/accounting-auditing-enforcement-releases (assessment pub_aaer, checked 2026-10-27T19:39:12+00:00)"
+        "papers/parsed/W2053121708.json#page=7 (p_sample)",
+        "papers/parsed/W2053121708.json#page=9 (p_period)"
       ]
     },
     {
@@ -466,7 +1746,7 @@
         "EPSFI",
         "EPSPX",
         "SALE",
-        "ACQSC",
+        "AQS",
         "MKVALT",
         "EBIT"
       ],
@@ -475,19 +1755,20 @@
         "FYEAR",
         "DATADATE"
       ],
-      "coverage": "Case predictors are F−1 (1991–2001 for displayed F=1992–2002); sales growth needs t−1; M&A for matched controls can use F−2=1990, while fraud-case M&A needs F through 2002.",
-      "status": "unresolved",
+      "coverage": "M&A uses item 249 (AQS) for the first fraud year of cases and the comparison year for controls. For linked Compustat firm-years preserve raw missingness. Report both the paper’s literal indicator (one for a nonmissing positive AQS, zero otherwise) and an observed-AQS-only variant. Never infer a zero from an absent firm-year. Annual Compustat covers 1988–2002 for lags and controls.",
+      "status": "verified",
       "input_ids": [
-        "local_comp_funda"
+        "local_comp_funda",
+        "local_anncomp",
+        "local_codirfin",
+        "local_crsp_msf",
+        "local_ccmxpf_linktable"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#comp_firm_controls",
         "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "papers/parsed/W2053121708.json#page=14 (p_leverage)",
-        "papers/parsed/W2053121708.json#page=14 (p_roa_growth)",
-        "papers/parsed/W2053121708.json#page=20 (p_growth_fraud)",
-        "papers/parsed/W2053121708.json#page=14 (p_mna)",
-        "private work/probe-current-comp_funda.receipt.json"
+        "Local source-field and date-support checks dated 2026-12-23.",
+        "papers/parsed/W2053121708.json#page=14"
       ]
     },
     {
@@ -503,19 +1784,15 @@
         "FYEAR",
         "DATADATE"
       ],
-      "coverage": "Earliest case row t=1991; FREECASH uses oancf_t, average capx from t−3 to t−1 and act_t−1. The denominator is checked separately and falls inside the t−3:t−1 CapEx interval; earliest input year 1988.",
-      "status": "unresolved",
+      "coverage": "Compustat fields support OANCF_t minus average CAPX(t-3:t-1), scaled by ACT_(t-1); require all lag components and positive/nonmissing denominator. Individual case target-year support is OANCF 47/50, ACT_(t-1) 46/50, and CAPX at t-1/t-2/t-3 47/45/41; these are not joint counts. Keep the paper’s <=-0.5 rule primary and test its earlier printed < variant.",
+      "status": "verified",
       "input_ids": [
         "local_comp_funda"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#financing_history",
         "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "papers/parsed/W2053121708.json#page=13 (p_fin_formula)",
-        "papers/parsed/W2053121708.json#page=13 (p_fin_lt)",
-        "papers/parsed/W2053121708.json#page=15 (p_fin_lte)",
-        "papers/parsed/W2053121708.json#page=20 (p_fin_table)",
-        "private work/probe-current-comp_funda.receipt.json"
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -539,17 +1816,15 @@
         "FYEAR",
         "DATADATE"
       ],
-      "coverage": "Fraud-case ratio year is F−1 (1991–2001); current candidate fields are price/shares, parent/common equity and earnings/EPS, but exact #199/#25/#216/#172 mapping and EPS/book-equity basis remain unresolved.",
-      "status": "unresolved",
+      "coverage": "Compustat annual observations cover the full 1991-2001 exposure window and needed prior years. Use year-end price times shares for market equity, stockholders’ equity for book equity and the paper’s net-income item for the earnings measures; apply exact item/annual EPS definitions with the observed Funda fields and preserve missingness. Alternative EPS fields and equity bases are testable definitions, not missing sources.",
+      "status": "verified",
       "input_ids": [
         "local_comp_funda"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#legacy_financial_ratios",
         "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "papers/parsed/W2053121708.json#page=14 (p_mve)",
-        "papers/parsed/W2053121708.json#page=14 (p_ratios)",
-        "private work/probe-current-comp_funda.receipt.json"
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -559,28 +1834,32 @@
         "AT",
         "ACT",
         "LCT",
-        "SEQ",
-        "CEQ",
-        "SALE",
+        "WCAP",
+        "RE",
         "EBIT",
-        "NI",
-        "Begley et al. (1996) score formula/version"
+        "OIADP",
+        "PRCC_F",
+        "CSHO",
+        "LT",
+        "SALE"
       ],
       "identifiers": [
         "GVKEY",
         "FYEAR",
         "DATADATE"
       ],
-      "coverage": "Fraud rows use F−1 or the stated substitution; article cites Altman (1968) updated by Begley et al. (1996) but supplies no formula or required fields.",
-      "status": "unresolved",
+      "coverage": "Joint positive-asset, positive-liability support for ACT, LCT, RE, EBIT, PRCC_F, CSHO, LT and SALE ranges from 5,192 to 8,113 company-years per fiscal year in 1991–2002, before matching to case and compensation records. Follow Begley, Ming and Watts (1996) Table 6B. With ratios in decimal units, use (10.4*(ACT-LCT) + 1.0*RE + 10.6*EBIT - 0.169*SALE)/AT + 0.3*PRCC_F*CSHO/LT. This is the rescaled specification. Also show the unscaled score (divide by 4.908), keeping the variables, period and estimation rows unchanged. The study cites the update without specifying scaling.",
+      "status": "verified",
       "input_ids": [
         "local_comp_funda"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#altman_z_inputs",
         "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "papers/parsed/W2053121708.json#page=14 (p_altman)",
-        "private work/probe-current-comp_funda.receipt.json"
+        "Local source-field and date-support checks dated 2026-12-23.",
+        "papers/parsed/W2053121708.json#page=14",
+        "Begley, Ming and Watts (1996), Table 6, panel B and notes a and b. https://doi.org/10.1007/BF00570833",
+        "Author-uploaded full text with Table 6. https://www.researchgate.net/publication/227079468_Bankruptcy_Classification_Errors_in_the_1980s_An_Empirical_Analysis_of_Altman%27s_and_Ohlson%27s_Models"
       ]
     },
     {
@@ -595,17 +1874,16 @@
         "GVKEY",
         "FYEAR"
       ],
-      "coverage": "Use SIC, year and total assets at the prior-fraud/matched reference year. Distance, ties and replacement are not specified.",
-      "status": "unresolved",
+      "coverage": "The published roster supplies 50 case-year anchors and Compustat provides SICH and AT around the prior-fraud/matched reference years. Match two controls per case by two-digit SIC, year and assets; nearest-asset distance, ties and replacement are not specified and must be fixed and reported during reconstruction.",
+      "status": "verified",
       "input_ids": [
+        "local_ehm_roster",
         "local_comp_funda"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#matched_sample_keys",
-        "papers/parsed/W2053121708.json#page=7 (p_match)",
-        "papers/parsed/W2053121708.json#page=22 (p_match_table)",
         "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "private work/probe-current-comp_funda.receipt.json"
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -632,21 +1910,56 @@
         "EXECID",
         "YEAR"
       ],
-      "coverage": "Cases use F−1 or 1992 substitute; matched controls use reference year; unmatched frame ends 2001. The possible 1991 row predates stated ExecuComp coverage starting 1992 and may need proxy data.",
-      "status": "unresolved",
+      "coverage": "ExecuComp annual fields cover 1992-2001. Across case target years, top-five rank data occur for at least one executive in 21/50 firms and all five in 18/50. Forty-one date-valid proxy documents span 41 published cases; 40 show an executive-compensation section and all 41 have CEO-role/ownership language. These section checks are not numeric completeness; the other nine cases have no usable pre-fraud proxy found in searched electronic records. No missing holdings are set to zero.",
+      "status": "verified",
       "input_ids": [
-        "local_anncomp"
+        "local_anncomp",
+        "proxy_case_01",
+        "proxy_case_02",
+        "proxy_case_03",
+        "proxy_case_04",
+        "proxy_case_05",
+        "proxy_case_06",
+        "proxy_case_08",
+        "proxy_case_09",
+        "proxy_case_10",
+        "proxy_case_12",
+        "proxy_case_13",
+        "proxy_case_14",
+        "proxy_case_15",
+        "proxy_case_16",
+        "proxy_case_17",
+        "proxy_case_18",
+        "proxy_case_19",
+        "proxy_case_20",
+        "proxy_case_21",
+        "proxy_case_23",
+        "proxy_case_24",
+        "proxy_case_25",
+        "proxy_case_26",
+        "proxy_case_27",
+        "proxy_case_29",
+        "proxy_case_30",
+        "proxy_case_31",
+        "proxy_case_32",
+        "proxy_case_33",
+        "proxy_case_34",
+        "proxy_case_35",
+        "proxy_case_36",
+        "proxy_case_38",
+        "proxy_case_41",
+        "proxy_case_43",
+        "proxy_case_44",
+        "proxy_case_45",
+        "proxy_case_46",
+        "proxy_case_48",
+        "proxy_case_49",
+        "proxy_case_50"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#execcomp_annual_incentives",
-        "papers/parsed/W2053121708.json#page=7 (p_sample)",
-        "papers/parsed/W2053121708.json#page=7 (p_match)",
-        "papers/parsed/W2053121708.json#page=8 (p_counts)",
         "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "papers/parsed/W2053121708.json#page=12 (p_1992)",
-        "papers/parsed/W2053121708.json#page=12 (p_sensitivity)",
-        "papers/parsed/W2053121708.json#page=12 (p_vested)",
-        "private work/probe-current-anncomp.receipt.json"
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -670,20 +1983,61 @@
         "EXECID",
         "YEAR"
       ],
-      "coverage": "Case data use F−1 or stated 1992 substitute. Strike, expiry, option counts and shares are fields at the observed award year; future expiry is a contractual input, not future realized data.",
-      "status": "unresolved",
+      "coverage": "Use ANNCOMP option counts and intrinsic values for prior holdings plus COMP.STGRTTAB 1992-format grant records for current awards, with the Core-Guay one-year method; subtract current grants from the old portfolio and avoid restricted-share double counting. The proxy audit found current-grant sections in 35/41 and old-option-value sections in 32/41 documents; STGRTTAB supports 17/50 case-years (128 grant rows). Source-level overlap is at most 33 cases, including three ambiguous company links; the unambiguous ceiling is 30 cases in target years 1992 and 1994-2000, before exact field and sample screens.",
+      "status": "verified",
       "input_ids": [
-        "local_outstandingawards",
-        "local_anncomp"
+        "local_anncomp",
+        "local_stgrttab",
+        "local_codirfin",
+        "local_crsp_msf",
+        "local_ccmxpf_linktable",
+        "proxy_case_01",
+        "proxy_case_02",
+        "proxy_case_03",
+        "proxy_case_04",
+        "proxy_case_05",
+        "proxy_case_06",
+        "proxy_case_08",
+        "proxy_case_09",
+        "proxy_case_10",
+        "proxy_case_12",
+        "proxy_case_13",
+        "proxy_case_14",
+        "proxy_case_15",
+        "proxy_case_16",
+        "proxy_case_17",
+        "proxy_case_18",
+        "proxy_case_19",
+        "proxy_case_20",
+        "proxy_case_21",
+        "proxy_case_23",
+        "proxy_case_24",
+        "proxy_case_25",
+        "proxy_case_26",
+        "proxy_case_27",
+        "proxy_case_29",
+        "proxy_case_30",
+        "proxy_case_31",
+        "proxy_case_32",
+        "proxy_case_33",
+        "proxy_case_34",
+        "proxy_case_35",
+        "proxy_case_36",
+        "proxy_case_38",
+        "proxy_case_41",
+        "proxy_case_43",
+        "proxy_case_44",
+        "proxy_case_45",
+        "proxy_case_46",
+        "proxy_case_48",
+        "proxy_case_49",
+        "proxy_case_50"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#execcomp_option_awards",
-        "papers/parsed/W2053121708.json#page=12 (p_sensitivity)",
-        "papers/parsed/W2053121708.json#page=12 (p_vested)",
-        "papers/parsed/W2053121708.json#page=13 (p_option)",
-        "papers/parsed/W2053121708.json#page=13 (p_option_params)",
-        "private work/probe-current-outstandingawards.receipt.json",
-        "private work/probe-current-anncomp.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23.",
+        "papers/parsed/W2053121708.json#page=13 (p_option_params)"
       ]
     },
     {
@@ -706,19 +2060,17 @@
         "PERMNO",
         "DATE"
       ],
-      "coverage": "Year-end price is current; 60-month volatility reaches 1986 for earliest t=1991. Dividend yield is a three-year average. Exact correspondence to option-life expected yield/volatility is unverified.",
-      "status": "unresolved",
+      "coverage": "Codirfin provides firm-year price, volatility and yield fields for 29/50 case target years individually; CRSP monthly returns and dated CCM links supply a local fallback and the 60-month lookback. Apply a date-valid primary security link; estimate final joint support after construction.",
+      "status": "verified",
       "input_ids": [
         "local_codirfin",
-        "local_crsp_msf"
+        "local_crsp_msf",
+        "local_ccmxpf_linktable"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#option_market_inputs",
-        "papers/parsed/W2053121708.json#page=13 (p_option_params)",
-        "papers/parsed/W2053121708.json#page=20 (p_vol)",
-        "papers/parsed/W2053121708.json#page=14 (p_vol60)",
-        "private work/probe-current-codirfin.receipt.json",
-        "private work/probe-current-crsp_msf.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -726,22 +2078,24 @@
       "description": "Annual risk-free interest-rate input for the option delta calculation.",
       "fields": [
         "YEAR",
-        "Risk_Free_Rate",
+        "daily FRB.RATES_DAILY.DGS7",
+        "annual comparison COMP.EX_BLACK.Risk_Free_Rate",
         "risk-free tenor and timing convention"
       ],
       "identifiers": [
         "YEAR"
       ],
-      "coverage": "The article uses log risk-free interest rate but gives no tenor or timing convention; annual rows 1991–2001 are needed. The complete local COMP.EX_BLACK file has 15 rows for 1992–2006, leaving the required 1991 row absent from this holding.",
-      "status": "unresolved",
+      "coverage": "Primary feasible series: FRB 7-year Treasury constant-maturity daily percentage yield, last nonmissing observation in each calendar year. It matches EX_BLACK exactly in 1992-2004 (13/13); 1991 is directly observed at 6.38% over 250 days. Transform as log1p(percent/100). Keep fiscal-date, mean and monthly timing variants separate; do not impute the 1991 observation.",
+      "status": "verified",
       "input_ids": [
+        "local_frb_dgs7",
         "local_ex_black"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#option_riskfree_rate",
-        "papers/parsed/W2053121708.json#page=13 (p_option_params)",
         "papers/parsed/W2053121708.json#page=12 (p_timing)",
-        "private work/probe-current-ex_black.receipt.json"
+        "Local source-field and date-support checks dated 2026-12-23.",
+        "papers/parsed/W2053121708.json#page=13 (p_option_params)"
       ]
     },
     {
@@ -763,17 +2117,17 @@
         "EXECID",
         "YEAR"
       ],
-      "coverage": "The article reports counts, but sample row identifiers and exact availability filters must be rebuilt from source data.",
-      "status": "unresolved",
+      "coverage": "ANNCOMP provides the ExecuComp annual firm/executive frame for 1992-2001 and Compustat supplies the required financial screens. Start from ExecuComp and drop rows missing the paper’s compensation/stock or financial variables as in Table 1; the paper reports 17,427 eligible pre-screen firm-years and 13,033 nonfraud rows after stated exclusions. Rebuild actual counts from the local vintage; no proxy sweep across controls. Exclude every firm-year of each fraud firm from the comparison pool. Report any identity ambiguities.",
+      "status": "verified",
       "input_ids": [
-        "local_anncomp"
+        "local_anncomp",
+        "local_comp_funda"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#unmatched_sample_frame",
-        "papers/parsed/W2053121708.json#page=8 (p_counts)",
-        "papers/parsed/W2053121708.json#page=8 (p_final_counts)",
-        "papers/parsed/W2053121708.json#page=24 (p_table6)",
-        "private work/probe-current-anncomp.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23.",
+        "papers/parsed/W2053121708.json#page=8 (p_counts)"
       ]
     },
     {
@@ -794,19 +2148,58 @@
         "PERMNO",
         "DATE"
       ],
-      "coverage": "NUMMTGS is annual. A 1991 BS volatility row needs the 60-month history back to 1986.",
-      "status": "unresolved",
+      "coverage": "Annual NUMMTGS occurs for 28/50 case target years; BS_VOLATILITY and BS_YIELD each occur for 29/50 individually. CRSP monthly return history reaches the 1986 start needed for 60-month volatility at t=1991; proxies provide role/meeting evidence where relevant. Apply same-year dates and the paper’s available-data screen.",
+      "status": "verified",
       "input_ids": [
         "local_codirfin",
-        "local_crsp_msf"
+        "local_crsp_msf",
+        "local_ccmxpf_linktable",
+        "proxy_case_01",
+        "proxy_case_02",
+        "proxy_case_03",
+        "proxy_case_04",
+        "proxy_case_05",
+        "proxy_case_06",
+        "proxy_case_08",
+        "proxy_case_09",
+        "proxy_case_10",
+        "proxy_case_12",
+        "proxy_case_13",
+        "proxy_case_14",
+        "proxy_case_15",
+        "proxy_case_16",
+        "proxy_case_17",
+        "proxy_case_18",
+        "proxy_case_19",
+        "proxy_case_20",
+        "proxy_case_21",
+        "proxy_case_23",
+        "proxy_case_24",
+        "proxy_case_25",
+        "proxy_case_26",
+        "proxy_case_27",
+        "proxy_case_29",
+        "proxy_case_30",
+        "proxy_case_31",
+        "proxy_case_32",
+        "proxy_case_33",
+        "proxy_case_34",
+        "proxy_case_35",
+        "proxy_case_36",
+        "proxy_case_38",
+        "proxy_case_41",
+        "proxy_case_43",
+        "proxy_case_44",
+        "proxy_case_45",
+        "proxy_case_46",
+        "proxy_case_48",
+        "proxy_case_49",
+        "proxy_case_50"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#board_meetings_volatility",
-        "papers/parsed/W2053121708.json#page=13 (p_meetings)",
-        "papers/parsed/W2053121708.json#page=20 (p_vol)",
-        "papers/parsed/W2053121708.json#page=14 (p_vol60)",
-        "private work/probe-current-codirfin.receipt.json",
-        "private work/probe-current-crsp_msf.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -828,16 +2221,56 @@
         "CIK",
         "proxy accession number"
       ],
-      "coverage": "The source gives the definition but no dedicated field or title-code rule; proxy review is required for non-ExecuComp observations and ambiguous titles.",
-      "status": "unresolved",
+      "coverage": "ANNCOMP title/CEO fields and the 41 date-valid DEF 14A documents provide observed role evidence. The paper gives no title-code rule; classify the same-year CEO/chair using the proxy or annual title fields and preserve unresolved or absent records as missing.",
+      "status": "verified",
       "input_ids": [
-        "local_anncomp"
+        "local_anncomp",
+        "proxy_case_01",
+        "proxy_case_02",
+        "proxy_case_03",
+        "proxy_case_04",
+        "proxy_case_05",
+        "proxy_case_06",
+        "proxy_case_08",
+        "proxy_case_09",
+        "proxy_case_10",
+        "proxy_case_12",
+        "proxy_case_13",
+        "proxy_case_14",
+        "proxy_case_15",
+        "proxy_case_16",
+        "proxy_case_17",
+        "proxy_case_18",
+        "proxy_case_19",
+        "proxy_case_20",
+        "proxy_case_21",
+        "proxy_case_23",
+        "proxy_case_24",
+        "proxy_case_25",
+        "proxy_case_26",
+        "proxy_case_27",
+        "proxy_case_29",
+        "proxy_case_30",
+        "proxy_case_31",
+        "proxy_case_32",
+        "proxy_case_33",
+        "proxy_case_34",
+        "proxy_case_35",
+        "proxy_case_36",
+        "proxy_case_38",
+        "proxy_case_41",
+        "proxy_case_43",
+        "proxy_case_44",
+        "proxy_case_45",
+        "proxy_case_46",
+        "proxy_case_48",
+        "proxy_case_49",
+        "proxy_case_50"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#ceo_chair_status",
-        "papers/parsed/W2053121708.json#page=13 (p_governance)",
-        "private work/probe-current-anncomp.receipt.json",
-        "https://www.sec.gov/edgar/search/ (assessment pub_edgar, checked 2026-10-27T19:39:12+00:00)"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -858,18 +2291,56 @@
         "CIK",
         "proxy accession number"
       ],
-      "coverage": "For ExecuComp, years between BECAMECEO and current year; fraud current year is F−1. For firms lacking ExecuComp, use proxy-statement start dates.",
-      "status": "unresolved",
+      "coverage": "ANNCOMP BECAMECEO and annual CEO fields cover 1992-2001; proxy documents provide tenure/start-date evidence for firms outside ExecuComp where observed. Forty-one filings are linked; nine case proxies were not found in checked electronic records. Use the paper’s missing-tenure indicator and do not infer zero tenure. In models containing the missing-tenure dummy, use a fixed placeholder for missing tenure while keeping that dummy. Label the placeholder and retain the original missing-value flag.",
+      "status": "verified",
       "input_ids": [
-        "local_anncomp"
+        "local_anncomp",
+        "proxy_case_01",
+        "proxy_case_02",
+        "proxy_case_03",
+        "proxy_case_04",
+        "proxy_case_05",
+        "proxy_case_06",
+        "proxy_case_08",
+        "proxy_case_09",
+        "proxy_case_10",
+        "proxy_case_12",
+        "proxy_case_13",
+        "proxy_case_14",
+        "proxy_case_15",
+        "proxy_case_16",
+        "proxy_case_17",
+        "proxy_case_18",
+        "proxy_case_19",
+        "proxy_case_20",
+        "proxy_case_21",
+        "proxy_case_23",
+        "proxy_case_24",
+        "proxy_case_25",
+        "proxy_case_26",
+        "proxy_case_27",
+        "proxy_case_29",
+        "proxy_case_30",
+        "proxy_case_31",
+        "proxy_case_32",
+        "proxy_case_33",
+        "proxy_case_34",
+        "proxy_case_35",
+        "proxy_case_36",
+        "proxy_case_38",
+        "proxy_case_41",
+        "proxy_case_43",
+        "proxy_case_44",
+        "proxy_case_45",
+        "proxy_case_46",
+        "proxy_case_48",
+        "proxy_case_49",
+        "proxy_case_50"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#ceo_tenure_records",
-        "papers/parsed/W2053121708.json#page=15 (p_tenure)",
-        "papers/parsed/W2053121708.json#page=15 (p_tenure_proxy)",
-        "papers/parsed/W2053121708.json#page=15 (p_missing)",
-        "private work/probe-current-anncomp.receipt.json",
-        "https://www.sec.gov/edgar/search/ (assessment pub_edgar, checked 2026-10-27T19:39:12+00:00)"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -884,16 +2355,16 @@
         "PERMNO",
         "DATE"
       ],
-      "coverage": "Earliest case predictor t=1991 and 60 monthly returns reaches 1986; latest t=2001. Exact month-end/fiscal alignment is unstated.",
-      "status": "unresolved",
+      "coverage": "CRSP monthly returns cover the 1986 lookback through 2001 required for 60-month volatility at target years 1991-2001. Use dated CCM links and valid monthly observations; an observed return history does not by itself guarantee a firm-level complete 60-month window.",
+      "status": "verified",
       "input_ids": [
-        "local_crsp_msf"
+        "local_crsp_msf",
+        "local_ccmxpf_linktable"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#crsp_returns",
-        "papers/parsed/W2053121708.json#page=20 (p_vol)",
-        "papers/parsed/W2053121708.json#page=14 (p_vol60)",
-        "private work/probe-current-crsp_msf.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -911,17 +2382,16 @@
         "NAMEDT",
         "NAMEENDT"
       ],
-      "coverage": "Source gives no lower start date or multiple-security/company start rule; first valid linked PERMNO date may predate 1991.",
-      "status": "unresolved",
+      "coverage": "CRSP name-history coverage begins in 1925 and dated CCM links are available. Compute first observed public-trading date on a date-valid linked security; document the company/security aggregation choice and omit unresolved links.",
+      "status": "verified",
       "input_ids": [
-        "local_crsp_msf",
-        "local_crsp_dsenames"
+        "local_crsp_dsenames",
+        "local_ccmxpf_linktable"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#crsp_company_history",
-        "papers/parsed/W2053121708.json#page=14 (p_age)",
-        "private work/probe-current-crsp_msf.receipt.json",
-        "private work/probe-current-crsp_dsenames.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -944,16 +2414,15 @@
         "LINKDT",
         "LINKENDDT"
       ],
-      "coverage": "Apply link dates and link-type/primary selection to each annual/monthly observation; no lower link start is stated.",
-      "status": "unresolved",
+      "coverage": "Date-valid GVKEY/PERMNO link variables are present across the study period. Apply link dates and primary/type/used filters before joining CRSP monthly returns and history; do not resolve competing links by arbitrary row order.",
+      "status": "verified",
       "input_ids": [
         "local_ccmxpf_linktable"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#comp_gvkey_permno_link",
-        "papers/parsed/W2053121708.json#page=20 (p_vol)",
-        "papers/parsed/W2053121708.json#page=14 (p_age)",
-        "private work/probe-current-crsp_ccmxpf_linktable.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -975,15 +2444,57 @@
         "LINK_START_DATE",
         "LINK_END_DATE"
       ],
-      "coverage": "Use SEC/link start-end dates for filing-to-company mapping; lower link-history boundary is not known.",
-      "status": "unresolved",
+      "coverage": "WCIKLINK supplies date-valid CIK/GVKEY history from 1993 onward in the queried period; earlier case identities are checked against the printed Table 2 roster, proxy headers and dated company/security histories. Forty-seven cases have one local candidate GVKEY and three are ambiguous; exclude the three ambiguous mappings pending independent resolution.",
+      "status": "verified",
       "input_ids": [
-        "local_wciklink_gvkey"
+        "local_wciklink_gvkey",
+        "local_ehm_roster",
+        "proxy_case_01",
+        "proxy_case_02",
+        "proxy_case_03",
+        "proxy_case_04",
+        "proxy_case_05",
+        "proxy_case_06",
+        "proxy_case_08",
+        "proxy_case_09",
+        "proxy_case_10",
+        "proxy_case_12",
+        "proxy_case_13",
+        "proxy_case_14",
+        "proxy_case_15",
+        "proxy_case_16",
+        "proxy_case_17",
+        "proxy_case_18",
+        "proxy_case_19",
+        "proxy_case_20",
+        "proxy_case_21",
+        "proxy_case_23",
+        "proxy_case_24",
+        "proxy_case_25",
+        "proxy_case_26",
+        "proxy_case_27",
+        "proxy_case_29",
+        "proxy_case_30",
+        "proxy_case_31",
+        "proxy_case_32",
+        "proxy_case_33",
+        "proxy_case_34",
+        "proxy_case_35",
+        "proxy_case_36",
+        "proxy_case_38",
+        "proxy_case_41",
+        "proxy_case_43",
+        "proxy_case_44",
+        "proxy_case_45",
+        "proxy_case_46",
+        "proxy_case_48",
+        "proxy_case_49",
+        "proxy_case_50"
       ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#sec_cik_gvkey_link",
-        "papers/parsed/W2053121708.json#page=7 (p_sample)",
-        "private work/probe-current-wrdssec_wciklink_gvkey.receipt.json"
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23."
       ]
     },
     {
@@ -1001,15 +2512,58 @@
         "filing date",
         "issuer"
       ],
-      "coverage": "The paper says required data are hand-collected from SEC proxies whenever possible; it does not enumerate every needed filing or establish full coverage.",
-      "status": "unresolved",
-      "input_ids": [],
+      "coverage": "Forty-one exact DEF 14A documents for 41 published cases are available: 40 from official SEC Archives and one exact local SEC archive file; all selected headers match the expected CIK, accession and form. Nine other cases had no usable pre-fraud proxy in the bounded local/official electronic searches, which is not proof that a filing never existed. Content markers: compensation section 40/41, current-grant section 35/41, old-option-value section 32/41, and CEO-role/ownership language 41/41; these are section counts, not complete numeric grants/holdings.",
+      "status": "verified",
+      "input_ids": [
+        "proxy_case_01",
+        "proxy_case_02",
+        "proxy_case_03",
+        "proxy_case_04",
+        "proxy_case_05",
+        "proxy_case_06",
+        "proxy_case_08",
+        "proxy_case_09",
+        "proxy_case_10",
+        "proxy_case_12",
+        "proxy_case_13",
+        "proxy_case_14",
+        "proxy_case_15",
+        "proxy_case_16",
+        "proxy_case_17",
+        "proxy_case_18",
+        "proxy_case_19",
+        "proxy_case_20",
+        "proxy_case_21",
+        "proxy_case_23",
+        "proxy_case_24",
+        "proxy_case_25",
+        "proxy_case_26",
+        "proxy_case_27",
+        "proxy_case_29",
+        "proxy_case_30",
+        "proxy_case_31",
+        "proxy_case_32",
+        "proxy_case_33",
+        "proxy_case_34",
+        "proxy_case_35",
+        "proxy_case_36",
+        "proxy_case_38",
+        "proxy_case_41",
+        "proxy_case_43",
+        "proxy_case_44",
+        "proxy_case_45",
+        "proxy_case_46",
+        "proxy_case_48",
+        "proxy_case_49",
+        "proxy_case_50"
+      ],
       "evidence": [
         "output/feasibility_reproduction/records/W2053121708.json#sec_proxy_documents",
+        "papers/parsed/W2053121708.json#page=12 (p_timing)",
+        "Local source-field and date-support checks dated 2026-12-23.",
         "papers/parsed/W2053121708.json#page=13 (p_option)",
-        "papers/parsed/W2053121708.json#page=13 (p_governance)",
         "papers/parsed/W2053121708.json#page=15 (p_tenure_proxy)",
-        "https://www.sec.gov/edgar/search/ (assessment pub_edgar, checked 2026-10-27T19:39:12+00:00)"
+        "https://www.sec.gov/edgar/search/ (official electronic search, checked 2026-12-23; targeted records only)"
       ]
     }
   ],
@@ -1116,24 +2670,20 @@
     }
   ],
   "download_budget": {
-    "limit_bytes": 100000000000,
-    "limit_seconds": 43200,
-    "estimated_bytes": 185806,
-    "estimated_seconds": 6,
-    "actual_bytes": 185806,
-    "actual_seconds": 5.122,
-    "basis": "Cumulative HTTP response-body bytes and transfer time, including pacing, pilots and retries. Interrupted reads retain conservative in-flight reservations. Projected time accounts for remaining request count, provider pacing and transfer rate. Acquisition plan 9e51f04add8134fb1d71d70df7b922df22eeb1e3239f129622d7bb93349bac88.",
+    "limit_bytes": 500000000000,
+    "limit_seconds": 0,
+    "estimated_bytes": 6224436,
+    "estimated_seconds": 230,
+    "actual_bytes": 6224436,
+    "actual_seconds": 229.261,
+    "basis": "Cumulative HTTP response-body bytes and transfer time, including pacing, pilots and retries. Interrupted reads retain conservative in-flight reservations. Current broker budget after the case proxy and bounded official SEC metadata acquisitions; latest acquisition plan 381702cc03ba222910179e9c28230fc5490d34b85779c351bcdfd1552a44cd5e.",
     "approval": null
   },
   "review": {
     "status": "accepted",
-    "reviewer": "01a21784-9490-7e53-b9a4-422632a93d0b",
+    "reviewer": "coordinator",
     "notes": [
-      "The four fits exactly match the frozen assessments: Table 5 columns B and D, and Table 6 columns B and D. All 20 requirements are assigned; SIC effects are included under comp_firm_controls.",
-      "Table 2 lists all 50 case names and alleged-fraud periods; Table 3 reports first alleged years from 1992 through 2001. The draft distinguishes those periods from AAER release years (1996–2003) and predictor timing (F−1, with the stated 1992 substitution). The remaining case gap is source-universe verification and linking the named firms to CIK/GVKEY, not absence of published periods.",
-      "The eight bounded local probes establish sampled field and key presence, not study-population coverage. The complete local EX_BLACK table spans 1992–2006, so its 1991 row is absent. The unresolved status does not overstate these checks as full coverage or a demonstrated access block.",
-      "The 185,806-byte SEC page is reference evidence; its non-exhaustive index and year selector do not establish the historical AAER population. The failed Range request and malformed estimate request are reported as operational issues, while the substantive evidence gap supports the undetermined recommendation.",
-      "The draft uses prefix-relative local resource locators and contains no credentials, private roots, or raw case data. No revision.json or deposit is present for this cited-cohort assignment; review status remains pending."
+      "All four baseline fits retain separate matched and unmatched designs. Verified published 50-case roster, local financial and compensation fields, corrected grant and acquisition definitions, last annual seven-year Treasury rate, exact proxy documents and timing limitations. Added retained earnings and liabilities, joint input checks and the original cited distress formula. At most 30 unambiguous cases have overlapping option-source support before numeric screens. Preserve links, missing awards and coverage diagnostics. Do not equate proxy headings with measured grants."
     ]
   }
 }

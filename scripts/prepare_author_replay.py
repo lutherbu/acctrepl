@@ -89,13 +89,13 @@ def stage(package, attempt, *, authorization=None, stata_ado=()):
     write(attempt / 'work_item.json', {'runtime_policy':{'path':str(freezes),'sha256':inputs.sha(freezes)}})
     bound = [{'path':name,'sha256':ref['sha256']} for name,ref in local.items()]
     for entry in recipe['files']:
-        target = inputs.inside(attempt, entry['path'])
+        target = inputs.work_file(attempt, entry)
         target.parent.mkdir(parents=True, exist_ok=True)
         if entry['role'] == 'code':
             target.write_bytes(inputs.rendered(ROOT, package, entry, attempt))
         else:
-            src = inputs.inside(package, entry['path'])
-            if not src.is_file() or inputs.sha(src) != entry['sha256']:
+            src = inputs.work_file(package, entry)
+            if not src.is_file() or src.stat().st_size != entry['bytes'] or inputs.sha(src) != entry['sha256']:
                 raise ValueError(f"Restore the pinned working input first: {entry['path']}")
             shutil.copyfile(src, target)
         bound.append({'path':entry['path'], 'sha256':inputs.sha(target)})

@@ -104,7 +104,9 @@ Published runs record the checksum of the catalog they used. Keep a copy if you 
 
 For a Ready package with local data and no runnable author code, freeze the deposited files with `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir .local/deposit/PACKAGE_ID`. For a prepare-and-execute fallback, supply the accepted execution review using `--execution-review`. The [reproduction skill](skills/reproduce-accounting-models/SKILL.md) covers the build, independent review, and publication for this route.
 
-Before running a reconstruction notebook, check the commands listed in its `submission.json` under `required_commands`. The Stata table commands `esttab`, `estpost`, and `estadd` come from `estout`. Check them with `which esttab`, `which estpost`, and `which estadd` in Stata. If missing, an authorized installation with `ssc install estout` supplies all three. Some papers also use `xtfmb` or `asreg`. The repository excludes installed ado files. Make the required commands available on Stata’s search path before replay.
+Before running a reconstruction notebook, check `required_commands` in its `submission.json`. In Stata, use `which` for each command to confirm which version will run. The table commands `esttab`, `estpost`, and `estadd` come from `estout`. If missing, an authorized installation with `ssc install estout` supplies all three. Some papers also use `xtfmb`, `asreg`, or `gologit2`. The generalized ordered logit analysis uses `gologit2` 3.2.8.
+
+The repository excludes installed ado files. Make the required commands available on Stata’s search path before replay. For a project-local installation, use `output/reproductions/resources/ado/` and check that the notebook resolves this directory from its installed attempt folder.
 
 For a published author package, use its `local_inputs.json` to restore the minimum required data from an authorized ZIP. The recipe gives its expected archive checksum and exact members, including nested archives. It also identifies the template for each executable file. Running the materializer twice reuses verified inputs. This example stages a reviewed Stata plan without launching it.
 
@@ -147,5 +149,7 @@ After validation, use `python3 scripts/publish_record.py samples RECORD.json` or
 To install a reviewed author execution, keep the replay recipe and its sibling `code/` templates together and run `python3 scripts/author_analysis_runs.py promote --campaign CAMPAIGN --package-id PACKAGE_ID --recipe RECIPE.json`. The command verifies the accepted plan, archive, input members and reviewed code, installs the package, and refreshes the workflow indexes. The controller’s `publish` command produces the private campaign summary.
 
 A `[redacted-path-…]` marker in saved evidence represents a filesystem location. A package’s `publication_receipt.json` binds edited files to their original and distributed SHA-256 digests. For edited source quotations it also records the source digest, line range and both quote digests. The controller retains the working evidence privately. Executable paths needed for replay use repository-relative paths, configuration or template substitution.
+
+The publisher removes Stata and SAS registration details from retained logs and notebook output. If it encounters an unfamiliar registration banner, it stops for review. The original runtime files stay private.
 
 To verify the original inputs, run `python3 scripts/verify_current_outputs.py --with-data` with the recorded PDFs, readings and retained datasets in place. It checks the catalog against each paper’s recorded hash. If your active catalog has changed, pass `--catalog-snapshot FILE` for the original copy. Repeat this option for papers assessed with different catalogs.

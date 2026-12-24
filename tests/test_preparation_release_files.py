@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts.preparation_release_files import reviewed_reproduction, validate_public_file
+from scripts.preparation_release_files import construction_sources, reviewed_reproduction, validate_public_file
 
 
 PID = 'W104'
@@ -19,6 +19,16 @@ def encoded(value):
 
 
 class PublicationFileChecks(unittest.TestCase):
+    def test_only_whole_relative_helper_paths_count_as_references(self):
+        member = 'scripts/Tag.java'
+        declared = {'construction_sources': [member]}
+        for name in (member, './' + member):
+            self.assertEqual(construction_sources(declared, f'filename src "{name}";'), [member])
+        for name in ('../' + member, '/tmp/' + member, 'other/' + member, member + '.bak',
+                     member + '-old', member + '/nested', 'other-' + member):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'script references'):
+                construction_sources(declared, f'filename src "{name}";')
+
     def check(self, name, body):
         validate_public_file(name, body, paper_id=PID)
 
@@ -30,6 +40,52 @@ class PublicationFileChecks(unittest.TestCase):
         self.check(BASE + '/tables/table1.csv',
                    b'="",="(1)"\n="",="b/p"\n="Variable, first",="-0.25***"\n')
         self.check(BASE + '/tables/test_effects.csv', b'Effect,df_numerator,F,p\nTreatment,1,10,.005\n')
+
+    def test_sas_select_with_aggregate_is_code(self):
+        query = (b"proc sql;\n create table work.flags as\n"
+                 b" SELECT gvkey, cik, form, accession,\n"
+                 b" max(item='7') as has7,max(item='7A') as has7a,\n"
+                 b" sum(words) as n from items group by gvkey,cik,form,accession;\nquit;")
+        self.check(BASE + '/build.sas', query)
+        def notebook(kind, source):
+            return encoded({'cells': [{'cell_type': kind, 'source': source, 'outputs': []}]})
+
+        for source in (query.decode(), query.decode().splitlines(keepends=True)):
+            self.check(BASE + '/sas.ipynb', notebook('code', source))
+            with self.assertRaisesRegex(ValueError, 'identifier table'):
+                self.check(BASE + '/sas.ipynb', notebook('markdown', source))
+            with self.assertRaisesRegex(ValueError, 'identifier table'):
+                self.check(BASE + '/stata.ipynb', notebook('code', source))
+        for raw in (query + b'\n/*\ngvkey,cik,year\n123,456,2005\n*/',
+                    query.replace(b"max(item='7') as has7,max(item='7A') as has7a,", b'123,456,2005'),
+                    b"gvkey,cik,year\nmax(item='7') as has7,456,2005"):
+            with self.assertRaisesRegex(ValueError, 'identifier table'):
+                self.check(BASE + '/build.sas', raw)
+            for source in (raw.decode(), raw.decode().splitlines(keepends=True)):
+                with self.assertRaisesRegex(ValueError, 'identifier table'):
+                    self.check(BASE + '/sas.ipynb', notebook('code', source))
+        with self.assertRaisesRegex(ValueError, 'identifier table'):
+            self.check(BASE + '/design.md', query)
+
+    def test_sas_grouped_key_check_requires_matching_fields_and_no_rows(self):
+        query = (b"proc sql;\n select count(*) as ambiguous_keys from\n"
+                 b" (select permno,permco,date,monthid from work.link0\n"
+                 b" group by PERMNO, permco, date, monthid having count(distinct gvkey)>1);\nquit;")
+        self.check(BASE + '/build.sas', query)
+        def notebook(source):
+            return encoded({'cells': [{'cell_type': 'code', 'source': source, 'outputs': []}]})
+        for source in (query.decode(), query.decode().splitlines(True)):
+            self.check(BASE + '/sas.ipynb', notebook(source))
+        with self.assertRaisesRegex(ValueError, 'identifier table'):
+            self.check(BASE + '/sas.ipynb', notebook(['gvkey,year', '123,2005']))
+        for raw in (query + b'\n/*\npermno,permco,date\n123,456,2005\n*/',
+                    query.replace(b'group by PERMNO, permco, date, monthid', b'123,456,2005'),
+                    query.replace(b'date, monthid having', b'date, year having'),
+                    query.replace(b'select count(*)', b'select gvkey')):
+            with self.assertRaisesRegex(ValueError, 'identifier table'):
+                self.check(BASE + '/build.sas', raw)
+        with self.assertRaisesRegex(ValueError, 'identifier table'):
+            self.check(BASE + '/review.md', query)
 
     def test_formatted_metadata_and_identifier_tables(self):
         metadata = {'paper_id': PID, 'identifiers': ['CIK', 'Form 10-K accession number'],
@@ -130,6 +186,24 @@ class PublicationManifestChecks(unittest.TestCase):
         self.assertNotIn(local.relative_to(self.root).as_posix(), self.check())
         self.review.update(status='pending')
         with self.assertRaises(ValueError): self.check()
+
+    def test_helper_needs_a_literal_reference_declaration_and_outcome_hash(self):
+        name = 'scripts/Tag.java'
+        h = self.write(BASE + '/' + name, b'class Tag {}\n')
+        with self.assertRaises(ValueError):
+            self.check()
+        a = self.write(BASE + '/submission.json', encoded({'construction_sources': [name]}))
+        with self.assertRaises(ValueError):
+            self.check()
+        s = self.write(BASE + '/build.sas', b'filename src "scripts/Tag.java";\n')
+        with self.assertRaises(ValueError):
+            self.check()
+        self.set_outcome(dict(self.outcome, files={
+            'build.sas': s, 'submission.json': a, name: h}))
+        self.assertEqual(self.check(), self.files)
+        self.files.pop(BASE + '/' + name)
+        with self.assertRaises(ValueError):
+            self.check()
         self.review.update(status='accepted', reviewer='first')
         with self.assertRaises(ValueError): self.check()
 
