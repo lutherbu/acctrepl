@@ -159,6 +159,34 @@ def legacy_model(record, root=None):
     return converter(root).to_v2(record) if record.get('schema_version') == '3.0' else record
 
 
+def portable_feasibility(doc, root=None):
+    """Keep a digest in the distributed record for each verified private artifact."""
+    from scripts import publication
+    project = Path(root or PROJECT).resolve()
+    data = json.loads(json.dumps(doc))
+    proof = data.get('provenance', {})
+    if proof.get('temporal_audit_file') and proof.get('temporal_audit_sha256'):
+        proof['temporal_audit_file'] = 'urn:sha256:' + proof['temporal_audit_sha256']
+    for row in data.get('evidence', []):
+        if row.get('kind') not in {'probe', 'coverage_confirmation', 'access_confirmation'}:
+            continue
+        digest = row.get('sha256')
+        if not isinstance(digest, str) or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError('Invalid private evidence digest')
+        urn = 'urn:sha256:' + digest
+        if row.get('locator') != urn:
+            locator = row.get('locator')
+            if not isinstance(locator, str) or not locator:
+                raise ValueError('Missing private feasibility evidence locator')
+            source = project / locator
+            if not source.is_relative_to(project) or '..' in source.parts:
+                raise ValueError('Private feasibility evidence is outside the checkout')
+            if publication.sha(publication.safe_regular(source)) != digest:
+                raise ValueError('Private feasibility evidence changed')
+            row['locator'] = urn
+    return data
+
+
 def publish_feasibility(documents, info, summary, run, root=None):
     """Promote the verified papers from a local run without replacing other papers."""
     from scripts import rebuild_indexes, publication, sample_scope
@@ -172,17 +200,14 @@ def publish_feasibility(documents, info, summary, run, root=None):
             if not rebuild_indexes.ID.fullmatch(pid):
                 raise ValueError(f'Invalid paper ID: {pid}')
             sample_scope.require_paper(project, pid)
-            data = json.loads(json.dumps(doc))
-            proof = data.get('provenance', {})
-            if proof.get('temporal_audit_file') and proof.get('temporal_audit_sha256'):
-                proof['temporal_audit_file'] = 'urn:sha256:' + proof['temporal_audit_sha256']
+            data = portable_feasibility(doc, project)
             draft = Path(tmp) / (pid + '.json')
             clean = publication.paper_excerpts(publication.PublicPaths(pid).document(data))
             publication.check_download_privacy(clean)
-            if clean != data:
-                original = Path(run) / 'original_records' / (publication.byte_hash(publication.encode(data)) + '.json')
+            if clean != doc:
+                original = Path(run) / 'original_records' / (publication.byte_hash(publication.encode(doc)) + '.json')
                 original.parent.mkdir(parents=True, exist_ok=True)
-                original.write_bytes(publication.encode(data))
+                original.write_bytes(publication.encode(doc))
             draft.write_bytes(rebuild_indexes.encoded(clean))
             target = destination / draft.name
             if target.is_file() and target.read_bytes() != draft.read_bytes():

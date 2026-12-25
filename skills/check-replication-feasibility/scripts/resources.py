@@ -247,7 +247,8 @@ def _sas_probe(catalog, request):
                 ranges[column] = {"sample_min": float(values.min()), "sample_max": float(values.max()),
                                   "format": meta.original_variable_types.get(column)}
     return {
-        "resource": dataset["dataset"], "location": str(path), "size_bytes": info.st_size,
+        # Match the catalog route exactly. Only the bounded reader needs the local mount.
+        "resource": dataset["dataset"], "location": locator, "size_bytes": info.st_size,
         "mtime_ns": info.st_mtime_ns, "catalog_observations": dataset["catalog_observations"],
         "columns": list(data.columns), "rows_read": len(data),
         "nonmissing_counts": {c: int(data[c].notna().sum()) for c in data.columns},

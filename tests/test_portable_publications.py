@@ -353,6 +353,52 @@ def test_explicit_runtime_and_sashelp_roots(tmp_path,monkeypatch):
     with pytest.raises(ValueError,match='outside'):mod._sas_probe({'datasets':rows},{'dataset':'SASHELP.ZIPCODE'})
 
 
+@pytest.mark.parametrize('kind', ['probe', 'access_confirmation', 'coverage_confirmation'])
+def test_private_feasibility_artifact_becomes_a_checked_digest(tmp_path, kind):
+    from project_layout import portable_feasibility
+    source = tmp_path / '.local/evidence/item.json'
+    source.parent.mkdir(parents=True)
+    source.write_text('{"status": "ok"}')
+    handoff = {'evidence': [
+        {'kind': kind, 'locator': '.local/evidence/item.json', 'sha256': pub.sha(source)},
+        {'kind': 'public', 'locator': 'https://example.org/results'}]}
+    clean = portable_feasibility(handoff, tmp_path)
+    assert clean['evidence'][0]['locator'] == 'urn:sha256:' + pub.sha(source)
+    assert handoff['evidence'][0]['locator'] == '.local/evidence/item.json'
+    assert clean['evidence'][1] == handoff['evidence'][1]
+    assert portable_feasibility(clean, tmp_path) == clean
+    source.write_text('{}')
+    with pytest.raises(ValueError, match='changed'):
+        portable_feasibility(handoff, tmp_path)
+    for invalid in ['../x', str(tmp_path.parent / 'x'), '']:
+        handoff['evidence'][0]['locator'] = invalid
+        with pytest.raises(ValueError):
+            portable_feasibility(handoff, tmp_path)
+
+
+def test_sas_probe_keeps_the_assigned_catalog_location(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    pd = pytest.importorskip("pandas")
+    path = Path(__file__).resolve().parents[1]/'skills/check-replication-feasibility/scripts/resources.py'
+    spec = importlib.util.spec_from_file_location('portable_sas_probe', path)
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    monkeypatch.setenv('ACCTREPL_SAS_ROOT', str(tmp_path))
+    source = tmp_path/'panel.sas7bdat'
+    source.write_bytes(b'fixture')
+    def bounded(filename, **kwargs):
+        assert filename == str(source) and kwargs['row_limit'] == 1
+        return pd.DataFrame({'year': [2004]}), None
+    monkeypatch.setitem(sys.modules, 'pyreadstat', SimpleNamespace(read_sas7bdat=bounded))
+    row = dict(dataset='COMP.PANEL', path='${ACCTREPL_SAS_ROOT}/panel.sas7bdat',
+               variables=[{'name':'year'}], catalog_observations=500)
+    probe = helper._sas_probe({'datasets':[row]}, {'dataset':'COMP.PANEL','fields':['year']})
+    assert probe['location'] == row['path'] and probe['resource'] == row['dataset']
+    assert probe['columns'] == ['year'] and probe['coverage_verified'] is False
+    assert str(tmp_path) not in json.dumps(probe)
+
+
 def test_catalog_refuses_absolute_escape_and_link(tmp_path):
     for name in (str(tmp_path/'output/models/record.json'),'../output/models/x.json',r'C:\private\data.json'):
         with pytest.raises(ValueError):catalog._result_path(tmp_path,name)

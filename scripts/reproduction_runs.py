@@ -816,7 +816,83 @@ def reuse_data(attempt, predecessor):
     return {"datasets_reused": len(sas["outputs"]), "from": str(predecessor)}
 
 
-def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None):
+_NLMIXED_WARNING = (
+    'WARNING: The final Hessian matrix is not positive definite, and therefore the estimated covariance matrix '
+    'is not full rank and may be unreliable. The variance of some parameter estimates is zero or some '
+    'parameters are linearly related to other parameters.'
+)
+_SITE_WARNING = 'WARNING 36-12: SAS option VALIDVARNAME is restricted by your Site Administrator and cannot be updated.'
+
+
+def nlmixed_warning_count(log):
+    """Allow only complete, recognized optimizer diagnostics from a finished SAS job."""
+    if (not re.search(r'(?m)^NOTE: The SAS System used:', log) or sas_log_warnings(log)
+            or re.search(r'(?im)^[ \t]*(?:ERROR|FATAL|ABORT)\b|^NOTE: (?:SAS stopped|SAS went to syntax check)', log)):
+        raise ValueError('Incomplete or failed SAS run, or other sample diagnostics require attention')
+    count = 0
+    for match in re.finditer(r'(?im)^[ \t]*WARNING\b', log):
+        # A long BY run can put a page header in the middle of a warning.
+        part = re.sub(r'\f\d+[ \t]+The SAS System[^\n]*\n', '', log[match.start():match.start()+800])
+        message = ' '.join(part.split())
+        if message.startswith(_NLMIXED_WARNING):
+            count += 1
+        elif not message.startswith(_SITE_WARNING):
+            raise ValueError('Unrecognized SAS warning. Inspect and correct the build.')
+    if not count:
+        raise ValueError('No NLMIXED covariance warnings to review')
+    return count
+
+
+def reviewed_nlmixed(attempt, sub, state, signature, token):
+    """Bind an explicit warning review to the exact failed run, native log, inputs and SAS outputs."""
+    sas = state.get('sas') or {}
+    log = Path(sas.get('log') or '.')
+    if (sas.get('returncode') != 1 or sas.get('ok') is not False or 'handoff' in sas or state.get('cells')
+            or sas.get('signature') != signature or sas.get('warnings') or log.name != 'build.log'
+            or log.parent.parent != attempt/'runtime' or not re.fullmatch(r'\d{8}T\d{12}Z', log.parent.name)):
+        raise ValueError('Expected the unchanged SAS warning stop in this attempt')
+    rt = log.parent
+    receipt = pub.safe_regular(rt/'execution.json')
+    review = pub.safe_regular(rt/'nlmixed_review.json')
+    diagnostic = pub.safe_regular(rt/'nlmixed_diagnostics.md')
+    if (sha(review) != token or read(receipt) != state or not diagnostic.stat().st_size
+            or sha(pub.safe_regular(rt/'build.sas')) != sha(pub.safe_regular(attempt/'build.sas'))
+            or construction_files(rt, sub) != construction_files(attempt, sub)
+            or read(pub.safe_regular(rt/'submission_snapshot.json')) != sub):
+        raise ValueError('Changed warning approval, SAS sources, submission or native execution receipt')
+    if not re.search(r'(?im)^\s*proc\s+nlmixed\b', (rt/'build.sas').read_text()):
+        raise ValueError('Expected a PROC NLMIXED build')
+    expected = {s['sas_file']: sha(pub.safe_regular(pub.inside(attempt, s['sas_file']))) for s in sub['samples']}
+    if not expected or sas.get('outputs') != expected:
+        raise ValueError('Missing or changed SAS outputs')
+    raw = pub.safe_regular(log).read_bytes()
+    count = nlmixed_warning_count(raw.decode(errors='replace'))
+    proof = dict(execution_sha256=sha(receipt), log_sha256=pub.byte_hash(raw),
+                 diagnostics_sha256=sha(diagnostic), hessian_warnings=count, warned_groups_used=0)
+    if digest(read(review)) != digest(proof):
+        raise ValueError('The independent warning review must cover every warning and confirm zero affected groups used')
+    return dict(proof, review_sha256=token)
+
+
+def handoff_samples(attempt, sub, rt, timeout, names, sas_state):
+    ado = layout.active_path('ado', PROJECT)
+    bootstrap = ["version 18", "set more off", f'adopath ++ "{ado}"']
+    for c in sub.get("required_commands", []):
+        if not re.fullmatch(r"[A-Za-z_]\w*", c):
+            raise ValueError("Invalid command name")
+        bootstrap.append("which " + c)
+    for s in sub["samples"]:
+        if any(not re.fullmatch(r"[A-Za-z_]\w*", k) for k in s["key"]):
+            raise ValueError("Invalid sample key")
+        bootstrap.extend([f'import sas using "{s["sas_file"]}", clear',
+                          "assert _N > 0", "isid " + " ".join(s["key"]),
+                          f'save "{s["dta_file"]}", replace'])
+    boot = exec_stata("\n".join(bootstrap), attempt, rt, "handoff", timeout)
+    sas_state["handoff"] = boot
+    sas_state["ok"] = boot["ok"] and all(inside(attempt, n).exists() for n in names)
+
+
+def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None, reviewed_log=None):
     layout.writable_path(attempt,PROJECT)
     attempt = Path(attempt).resolve()
     prepared = read(attempt/'work_item.json').get('route') == prepared_reproduction.ROUTE
@@ -825,6 +901,9 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
         if not checked["valid"]:
             raise ValueError("Validation failed: " + "; ".join(checked["errors"]))
     sub = read(attempt / "submission.json")
+    if reviewed_log is not None and (stage != "sas" or not prepared or not sub["samples"]
+                                     or not re.fullmatch(r"[a-f0-9]{64}", reviewed_log)):
+        raise ValueError("Use --reviewed-nlmixed with --stage sas and a prepared, reviewed dataset")
     for directory in ["tables", "figures", "runtime", ".work"]:
         (attempt / directory).mkdir(exist_ok=True)
     state_path = attempt / "runtime/latest.json"
@@ -842,7 +921,22 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
         if stage in ("sas", "all") and sub["samples"]:
             signature = construction_signature(attempt, sub)
             names = [s[k] for s in sub["samples"] for k in ["sas_file", "dta_file"]]
-            if not cache_valid(attempt, state.get("sas"), signature, names):
+            if reviewed_log is not None:
+                proof = reviewed_nlmixed(attempt, sub, state, signature, reviewed_log)
+                if any(pub.inside(attempt, s['dta_file']).exists() for s in sub["samples"]):
+                    raise ValueError('Inspect and preserve any existing Stata data before a reviewed handoff')
+                sas_state = dict(state["sas"], nlmixed_review=proof)
+                handoff_samples(attempt, sub, rt, timeout, names, sas_state)
+                sas_state["outputs"] = outputs_fingerprint(attempt, names)
+                if any(sas_state["outputs"].get(k) != h for k, h in state["sas"]["outputs"].items()):
+                    raise ValueError("Reviewed SAS data changed during the Stata handoff")
+                if sas_state["ok"]:
+                    state = {"sas": sas_state, "cells": {}}
+                    write(state_path, state)
+                else:
+                    write(rt / "execution.json", {"sas": sas_state, "cells": {}})
+                    return {"ok": False, "stage": "handoff", "state": str(state_path), "details": sas_state}
+            elif not cache_valid(attempt, state.get("sas"), signature, names):
                 for s in sub["samples"]:
                     for key in ["sas_file", "dta_file"]:
                         target = inside(attempt, s[key])
@@ -885,21 +979,7 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                     sas_state["warnings"] = warnings
                     print(json.dumps({"event": "sas_diagnostics", "warnings": warnings}), flush=True)
                 if ok:
-                    ado = layout.active_path('ado', PROJECT)
-                    bootstrap = ["version 18", "set more off", f'adopath ++ "{ado}"']
-                    for c in sub.get("required_commands", []):
-                        if not re.fullmatch(r"[A-Za-z_]\w*", c):
-                            raise ValueError("Invalid command name")
-                        bootstrap.append("which " + c)
-                    for s in sub["samples"]:
-                        if any(not re.fullmatch(r"[A-Za-z_]\w*", k) for k in s["key"]):
-                            raise ValueError("Invalid sample key")
-                        bootstrap.extend([f'import sas using "{s["sas_file"]}", clear',
-                                          "assert _N > 0", "isid " + " ".join(s["key"]),
-                                          f'save "{s["dta_file"]}", replace'])
-                    boot = exec_stata("\n".join(bootstrap), attempt, rt, "handoff", timeout)
-                    sas_state["handoff"] = boot
-                    sas_state["ok"] = boot["ok"] and all(inside(attempt, n).exists() for n in names)
+                    handoff_samples(attempt, sub, rt, timeout, names, sas_state)
                 sas_state["outputs"] = outputs_fingerprint(attempt, names)
                 state["sas"] = sas_state
                 state["cells"] = {}
@@ -1181,6 +1261,8 @@ def main():
         if name == "run":
             a.add_argument("--stage", choices=["sas", "stata", "all"], default="all")
             a.add_argument("--cell"); a.add_argument("--timeout", type=int, default=21600)
+            a.add_argument("--reviewed-nlmixed", metavar="REVIEW_SHA256",
+                           help="Resume the handoff after independent review of excluded NLMIXED warnings (SAS stage only)")
         if name == "validate":
             a.add_argument("--with-results", action="store_true",
                            help="Check current SAS and Stata results for all unblocked fits without finishing")
@@ -1206,7 +1288,7 @@ def main():
         elif args.command == "abandon": result = abandon(args.attempt, args.reason)
         elif args.command == "sync": result = sync(args.attempt)
         elif args.command == "validate": result = validate(args.attempt, with_results=args.with_results)
-        elif args.command == "run": result = run(args.attempt, args.stage, args.cell, args.timeout)
+        elif args.command == "run": result = run(args.attempt, args.stage, args.cell, args.timeout, reviewed_log=args.reviewed_nlmixed)
         elif args.command == "reuse": result = reuse_data(args.attempt, args.from_attempt)
         elif args.command == "finish": result = finish(args.attempt, args.accept)
         elif args.command == "summarize": result = summarize()

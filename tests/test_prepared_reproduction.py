@@ -18,6 +18,115 @@ from scripts import reproduction_runs as runs
 from scripts.frozen_extractions import preserve_replaced_extraction
 
 
+class ReviewedSASWarnings(unittest.TestCase):
+    """A warning stop is resumable only with the exact privately reviewed evidence."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.work = self.root / "attempt_01"
+        self.rt = self.work / "runtime/20261225T111235927371Z"
+        self.rt.mkdir(parents=True)
+        self.enterContext(patch.object(runs, "PROJECT", self.root))
+        self.enterContext(patch.object(runs, "RUNS", self.root))
+        (self.root / "heavy.lock").touch()
+        self.sub = {"paper_id": "W1", "attempt": 1, "samples": [
+            {"sas_file": "panel.sas7bdat", "dta_file": "reg.dta", "key": ["id"]}]}
+        runs.write(self.work / "submission.json", self.sub)
+        runs.write(self.work / "work_item.json", {"route": binding.ROUTE})
+        runs.write(self.rt / "submission_snapshot.json", self.sub)
+        for folder in (self.work, self.rt):
+            (folder / "build.sas").write_text("proc nlmixed data=panel; run;\n")
+        self.panel = self.work / "panel.sas7bdat"
+        self.panel.write_bytes(b"synthetic panel")
+        self.log = self.rt / "build.log"
+        warning = runs._NLMIXED_WARNING.replace("may be", "may \n\f123  The SAS System   Fri\n\n be")
+        self.log.write_text(runs._SITE_WARNING + "\n" + warning + "\nNOTE: The SAS System used:\n")
+        self.state = {"sas": {"ok": False, "returncode": 1, "log": str(self.log),
+                               "signature": "bound", "outputs": {self.panel.name: runs.sha(self.panel)}}, "cells": {}}
+        runs.write(self.rt / "execution.json", self.state)
+        runs.write(self.work / "runtime/latest.json", self.state)
+        self.diag = self.rt / "nlmixed_diagnostics.md"
+        self.diag.write_text("All affected groups excluded in this synthetic fixture.")
+        self.note = self.rt / "nlmixed_review.json"
+        self.review = dict(execution_sha256=runs.sha(self.rt / "execution.json"), log_sha256=runs.sha(self.log),
+                           diagnostics_sha256=runs.sha(self.diag), hessian_warnings=1, warned_groups_used=0)
+        runs.write(self.note, self.review)
+        self.token = runs.sha(self.note)
+
+    def test_recognized_warning_only(self):
+        self.assertEqual(runs.nlmixed_warning_count(self.log.read_text()), 1)
+        for other in ["ERROR 12-34: failure", "  ERROR: stop", "WARNING: unexpected", "ABORT",
+                      "NOTE: Variable X is uninitialized.", "NOTE: SAS went to syntax check mode."]:
+            with self.subTest(other), self.assertRaises(ValueError):
+                runs.nlmixed_warning_count(self.log.read_text() + other + "\n")
+        for bad in [runs._SITE_WARNING, runs._NLMIXED_WARNING, "NOTE: The SAS System used:\n"]:
+            with self.subTest(bad), self.assertRaises(ValueError):
+                runs.nlmixed_warning_count(bad)
+
+    def test_review_is_bound_to_exact_run(self):
+        def check():
+            return runs.reviewed_nlmixed(self.work, self.sub, self.state, "bound", self.token)
+        self.assertEqual(check()["hessian_warnings"], 1)
+        for file in [self.log, self.rt / "execution.json", self.note, self.diag, self.panel,
+                     self.work / "build.sas", self.rt / "build.sas", self.rt / "submission_snapshot.json"]:
+            with self.subTest(file):
+                raw = file.read_bytes()
+                file.write_bytes(raw + b"x")
+                with self.assertRaises(ValueError):
+                    check()
+                file.write_bytes(raw)
+        for changed in (dict(warned_groups_used=1), dict(hessian_warnings=2)):
+            runs.write(self.note, self.review | changed)
+            self.token = runs.sha(self.note)
+            with self.subTest(changed), self.assertRaises(ValueError):
+                check()
+        for changed in (dict(returncode=2), dict(signature="other"), dict(ok=True)):
+            with self.subTest(changed), self.assertRaises(ValueError):
+                runs.reviewed_nlmixed(self.work, self.sub, {"sas": self.state["sas"] | changed},
+                                      "bound", runs.sha(self.note))
+
+    def test_failed_import_keeps_the_original_warning_stop(self):
+        with (patch.object(runs, "validate", return_value={"valid": True}),
+              patch.object(runs, "construction_signature", return_value="bound"),
+              patch.object(runs, "exec_stata", return_value={"ok": False, "returncode": 1}) as stata):
+            report = runs.run(self.work, stage="sas", reviewed_log=self.token)
+            self.assertFalse(report["ok"])
+            self.assertEqual(report["stage"], "handoff")
+            self.assertEqual(runs.read(self.work / "runtime/latest.json"), self.state)
+            (self.work / "reg.dta").write_bytes(b"preexisting")
+            with self.assertRaisesRegex(ValueError, "preserve"):
+                runs.run(self.work, stage="sas", reviewed_log=self.token)
+            stata.assert_called_once()
+            self.assertEqual((self.work / "reg.dta").read_bytes(), b"preexisting")
+
+    def test_handoff_retains_return_code_and_does_not_rerun_sas(self):
+        def handoff(code, *args):
+            self.assertIn("isid id", code)
+            (self.work / "reg.dta").write_bytes(b"synthetic Stata file")
+            return {"ok": True, "returncode": 0}
+        with (patch.object(runs, "validate", return_value={"valid": True}),
+              patch.object(runs, "construction_signature", return_value="bound"),
+              patch.object(runs, "exec_stata", side_effect=handoff) as stata,
+              patch.object(runs.subprocess, "run", side_effect=AssertionError("no SAS relaunch"))):
+            with self.assertRaises(ValueError):
+                runs.run(self.work, stage="all", reviewed_log=self.token)
+            bad = "f" * 64
+            with self.assertRaises(ValueError):
+                runs.run(self.work, stage="sas", reviewed_log=bad)
+            stata.assert_not_called()
+            self.assertTrue(runs.run(self.work, stage="sas", reviewed_log=self.token)["ok"])
+            stata.assert_called_once()
+            self.assertEqual(runs.read(self.rt / "execution.json"), self.state)
+            data = runs.read(self.work / "runtime/latest.json")["sas"]
+            self.assertTrue(data["ok"])
+            self.assertEqual(data["returncode"], 1)
+            self.assertEqual(data["nlmixed_review"]["review_sha256"], self.token)
+            self.assertEqual(set(data["outputs"]), {"panel.sas7bdat", "reg.dta"})
+            with self.assertRaises(ValueError):
+                runs.run(self.work, stage="sas", reviewed_log=self.token)
+            stata.assert_called_once()
+
+
 class PreparedReproductionTests(unittest.TestCase):
     """Exercise the preparation and reproduction handoff on checked synthetic inputs."""
 
