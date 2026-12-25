@@ -176,7 +176,8 @@ def publish_feasibility(documents, info, summary, run, root=None):
             if proof.get('temporal_audit_file') and proof.get('temporal_audit_sha256'):
                 proof['temporal_audit_file'] = 'urn:sha256:' + proof['temporal_audit_sha256']
             draft = Path(tmp) / (pid + '.json')
-            clean = publication.PublicPaths(pid).document(data)
+            clean = publication.paper_excerpts(publication.PublicPaths(pid).document(data))
+            publication.check_download_privacy(clean)
             if clean != data:
                 original = Path(run) / 'original_records' / (publication.byte_hash(publication.encode(data)) + '.json')
                 original.parent.mkdir(parents=True, exist_ok=True)

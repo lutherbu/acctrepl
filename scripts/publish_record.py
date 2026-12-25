@@ -56,6 +56,27 @@ def paper_quotes(before, after, pages):
             paper_quotes(old, new, pages)
 
 
+def portable_extraction(record, root=ROOT):
+    """Strip viewer stamps and bind generated model inputs to their public equivalents."""
+    cleaned = pub.paper_excerpts(record)
+    pub.check_download_privacy(cleaned)
+    if record == cleaned or 'base_specification' not in record:
+        return cleaned
+    import project_layout
+    from scripts.model_sources import base_bytes
+    old = pub.byte_hash(base_bytes(record, root))
+    if record['base_specification']['sha256'] != old:
+        raise ValueError('Cannot redact a model with an inconsistent original base specification')
+    cleaned['base_specification']['sha256'] = pub.byte_hash(base_bytes(cleaned, root))
+    if record.get('schema_version') == '3.0':
+        converter = project_layout.converter(root)
+        original = converter.digest(converter.to_v2(record))
+        if record['migration_provenance']['source_record_sha256'] != original:
+            raise ValueError('Cannot redact a model with inconsistent migration provenance')
+        cleaned['migration_provenance']['source_record_sha256'] = converter.digest(converter.to_v2(cleaned))
+    return cleaned
+
+
 def publish(project, workflow, source, *, item=None, review=None):
     root = Path(project).resolve()
     source = pub.safe_regular(Path(source).absolute())
@@ -76,7 +97,8 @@ def publish(project, workflow, source, *, item=None, review=None):
                 or note['proposal_sha256'] != pub.sha(proposal)
                 or raw['patch_proposal']['sha256'] != pub.sha(proposal)):
             raise ValueError('The accepted review does not match this assessment, item and proposal')
-        clean = policy.document(raw)
+        clean = pub.paper_excerpts(policy.document(raw))
+        pub.check_download_privacy(clean)
         sources = {row['path']:row for row in frozen['sources']}
         workdir = Path(frozen.get('work_dir',item.parent)).resolve()
         frozen_artifacts = {str(Path(r['path']).resolve()):r['sha256'] for r in frozen.get('artifacts',[])}
@@ -105,6 +127,7 @@ def publish(project, workflow, source, *, item=None, review=None):
             classify(clean)
             (package/'assessment.json').write_bytes(pub.encode(clean))
             note.update(assessment_sha256=pub.sha(package/'assessment.json'),proposal_sha256=clean['patch_proposal']['sha256'])
+            pub.check_download_privacy(note)
             (package/'review.json').write_bytes(pub.encode(policy.document(note)))
             pub.receipt(package,originals,quotes=proofs)
     elif workflow in ('samples','models'):
@@ -120,6 +143,7 @@ def publish(project, workflow, source, *, item=None, review=None):
             if (raw.get('data_section_full_text') != clean.get('data_section_full_text') and
                     ' '.join(raw['data_section_full_text'].split()) not in ' '.join(pages[k] for k in sorted(pages))):
                 raise ValueError('Changed data section needs verification against paper text')
+        clean = portable_extraction(clean, root)
         private = archive(root,workflow,pid,source).parent.parent
         with (private/'publish.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)

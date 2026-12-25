@@ -93,6 +93,7 @@ def preserve_replaced_extraction(root, workflow, paper_id, original, replacement
     checksum = pub.byte_hash(original)
     if not _has_published_pin(root, workflow, paper_id, current.relative_to(root).as_posix(), checksum, before, after):
         return None
+    pub.check_download_privacy(before)
     if pub.PublicPaths(paper_id).document(before) != before:
         raise ValueError('Pinned original contains a private locator')
     store.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,7 @@ if (_layout_root / "project_layout.py").is_file():
     import sys as _layout_sys
     _layout_sys.path.insert(0, str(_layout_root))
     import project_layout as _layout
+    from scripts.publication import redact_download_footer
     Path = _layout.path_class(_layout_root)
 
 
@@ -32,7 +33,8 @@ def assemble(result, paper):
                 raise ValueError('End anchor precedes start anchor')
             selected.append(text[start:finish])
         sections.append('\n\n'.join(selected))
-    result['data_section_full_text'] = '\n\n'.join(sections)
+    text = '\n\n'.join(sections)
+    result['data_section_full_text'] = redact_download_footer(text) if _layout else text
     return result
 
 

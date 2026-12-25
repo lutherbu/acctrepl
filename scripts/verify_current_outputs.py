@@ -64,10 +64,14 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
     reviews = feasibility_review.check_all(root)
     if reviews:
         counts['feasibility_reviews'] = sum(reviews.values())
+    for snapshot in (root / 'papers/extraction_snapshots').glob('*/*/*.json'):
+        pub.check_download_privacy(read(pub.safe_regular(snapshot)))
     for wf in ix.WORKFLOWS:
         for item in docs.get(f'output/{wf}/index.json', {}).get('records', []):
             f = root / item['path']
             d = read(f)
+            if wf in ('samples', 'models', 'feasibility_reproduction', 'feasibility_execution'):
+                pub.check_download_privacy(d)
             parent = f.parent
             counts[wf] += 1
             if ix.WORKFLOWS[wf][0]=='records':
@@ -104,6 +108,7 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
                 check(f, review['assessment_sha256'])
                 check(parent / 'patch_proposal.md', review['proposal_sha256'])
             elif wf == 'reproductions':
+                pub.check_download_privacy(read(parent / 'work_item.json'))
                 if d.get('route') == 'author_deposit':
                     from scripts.deposit_reproduction import verify_publication
                     verify_publication(root, parent, d, with_data=with_data)

@@ -1,0 +1,85 @@
+{
+  "paper_id": "jar-d147eed3c1ad",
+  "attempt": 3,
+  "required_commands": [
+    "esttab",
+    "estpost",
+    "vce2way"
+  ],
+  "source_datasets": [
+    "AUDIT.FEED39_FINANCIAL_RESTATEMENTS",
+    "COMP.FUNDQ",
+    "FRB.FX_DAILY",
+    "COMP.COMPANY",
+    "COMP.CO_HGIC",
+    "CRSP.CCMXPF_LINKTABLE",
+    "CRSP.DSENAMES",
+    "CRSP.MSF",
+    "IBES.STATSUM_EPSUS",
+    "WRDSAPPS.IBCRSPHIST",
+    "SDC.WRDS_NI_DETAILS",
+    "RISK.DIRECTORS",
+    "TFN.S34"
+  ],
+  "samples": [
+    {
+      "sample_id": "main_firm_quarters",
+      "sas_file": "data/main_firm_quarters.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "gvkey_n",
+        "datadate"
+      ],
+      "description": "Compustat firm fiscal quarters with a usable GICS group and required construction variables, 1996Q1–2005Q4; fiscal quarters are assigned to calendar quarters by majority day overlap."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "table2_col5",
+      "result_set_id": "table2_col5",
+      "requirement_ids": [
+        "REQ-analysis-inputs"
+      ],
+      "cell_id": "baseline-table",
+      "table_basename": "tables/table2_col5",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Outcome classifications use the prepared HLM file; event-period endpoints use exact CIK and announcement-date matches to Audit Analytics.",
+        "Only 1,148 distinct matched intervals overlap the analysis period, versus 2,646 reported periods; no unmatched period is imputed. GVKEYs with any unmatched HLM event have bias unavailable throughout the target period.",
+        "Use earliest available GICS for prehistory when the first dated record begins later; an explicit strict dated-GICS alternative is estimated.",
+        "Controls follow Appendix B with source-supported local provider definitions where available; alternatives are estimated on common observations.",
+        "CRSP market records use the last MSF session in the DATADATE month, with CCM and security-name windows checked on that session and no prior-month carry-forward. Primary CRSP market controls use date-valid LC/LU, P/C CCM links without a further share/exchange filter; the canonical U.S. common-share/major-exchange restriction is a registered diagnostic alternative.",
+        "S34 holdings are keyed to RDATE and vintage FDATE. The build applies CFACSHR at the FDATE month-end session to S34 shares adjusted through FDATE and uses quarter-end CFACSHR at RDATE for denominator shares. CRSP month-end session mappings are unique and same-month; ambiguous PERMNO-to-GVKEY denominator mappings are excluded.",
+        "Baseline sales growth requires positive prior-year sales and nonnegative current sales, and the current and selected prior-year fiscal-quarter CURCDQ values must be the same known currency. The original GVKEY/FYEARQ/FQTR prior-date selector is applied before this currency check; no older record substitutes for a selected row with missing currency. Currency switches make sales growth unavailable, while a same-known-currency ratio remains valid without translating sales flows.",
+        "Quarter-end CRSP market equity is in U.S. dollars. Positive COMP.FUNDQ CEQQ in USD is used directly; CAD CEQQ is converted to USD using positive CURUSCNQ (USD per CAD), with the latest positive FRB.FX_DAILY.DEXCAUS quote from the same month on or before DATADATE (CAD per USD) as a fallback, dividing CAD by DEXCAUS. No missing or unsupported currency is filled with USD or a unit rate. The verified USD-only current/prior fiscal-quarter pair is a diagnostic sample only.",
+        "The Q translation comparison estimates converted and unconverted Q on the identical 206,848 final complete-case observations, with separate pooled 1st/99th-percentile winsorization on that fixed sample. Ordinary-logit focal estimates are 0.167932 and -0.012892 under translated Q versus 0.167886 and -0.012892 under untranslated Q; the Q coefficient is -0.016832 versus -0.016278. Q decile movements are concentrated in CAD/CAD rows (2,630 of 3,305, 79.6%) while the USD/USD movement is 3,833 of 203,543 (1.88%) after the pooled cutpoints shift. The untranslated Q is a diagnostic with a mismatched USD/CAD basis and does not replace the translated baseline; the USD-pair model is diagnostic only.",
+        "Baseline Q requires positive translated book equity. Registered alternatives allow observed nonzero denominators, including negative values, only when the selected current-quarter book value has a supported USD basis.",
+        "Two-way covariance is computed by the staged project vce2way command across 24 industry and 40 calendar-quarter clusters (927 non-singleton intersections). The native raw e(V_raw) matrix is not positive semidefinite; vce2way replaces negative eigenvalues with zero in e(V), which is used for reported standard errors and p-values. The default Wald statistic is invalid. The final sample has 206,848 observations; the focal estimates are 0.167932 (e(V) SE 0.128486, p=0.191) and -0.012892 (SE 0.011946, p=0.281), versus published 0.170 (SE 0.048) and -0.012 (SE 0.004), both marked ***. The modest 24-cluster industry dimension limits confidence in conventional asymptotic p-values.",
+        "The final complete sample contains 203,543 USD/USD and 3,305 CAD/CAD current/prior sales pairs. Currency switches remove 241 rows that were in the former USD-assumed complete sample (19 CAD-current/USD-prior and 222 USD-current/CAD-prior); this sample loss is distinct from the within-sample effect of translating CAD book equity."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "hlm_cases",
+        "aa_periods",
+        "comp_fundq",
+        "comp_company",
+        "gics_history",
+        "crsp_msf",
+        "ccm_linktable",
+        "crsp_names",
+        "ibes_statsum",
+        "ibes_crsp_history",
+        "sdc_new_issues",
+        "risk_directors",
+        "tfn_13f"
+      ]
+    }
+  ],
+  "limitations": [
+    "The matched period coverage is incomplete relative to the paper; the regression is a selected best-effort reconstruction, not a full-sample replication.",
+    "The final complete-case baseline has 206,848 observations versus 280,609 reported in Table 2, a gap of 73,761. The 241 known currency-switch pairs excluded from the earlier USD-assumed complete sample are distinct from the effect of translating supported CAD book equity on the retained sample.",
+    "The two-way covariance uses 24 industry and 40 calendar-quarter clusters. The raw covariance is non-PSD and the project vce2way command clips negative eigenvalues for its reported e(V); the reported p-values use that adjusted covariance. The 24-industry-cluster dimension is modest, and the adjusted SEs remain materially larger than the published values.",
+    "Local dated GICS history, SDC issue labels, RiskMetrics board coverage, 13F holdings, and analyst identity links may differ from the authors’ provider construction. Complete-case firm-quarter descriptives are not sample-equivalent to Table 1 Panel B; local turnover mean is 0.345 versus 2.89 in the paper despite the registered CRSP volume-unit check. Missing holdings or classifications remain unknown; no false zeros are imputed.",
+    "The conservative rule leaves bias missing for all target quarters of a firm with any HLM event lacking an exact recovered interval."
+  ]
+}

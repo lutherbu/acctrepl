@@ -52,6 +52,8 @@ Users customize the standardized list by editing only `references/databases.json
 
 ## Copy full sections and evidence
 
+Keep the original PDF and reading file private and unchanged. Choose page anchors in the article text. The repository replaces download stamps containing an IP address and timestamp with `[PDF download details removed]` when assembling or publishing evidence. Keep that marker in the exported text. The validator applies the same rule to the source pages.
+
 Copy the complete subsections or paragraphs describing baseline data acquisition and sample construction into `data_section_full_text`, in paper order. Include headings, relevant footnotes, selection tables, and baseline experimental recruitment/procedures. Omit sections solely about excluded samples or tests. Stop at the next peer heading; retain relevant subsections. If no dedicated section exists, copy complete relevant paragraphs and set `data_section_status="not_separately_headed"`.
 
 Preserve wording, repairing only line wrapping and broken words. Never summarize or silently truncate. Mark genuinely missing or unreadable material `partial`. Separate multiple blocks with exactly two newlines.

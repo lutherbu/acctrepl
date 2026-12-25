@@ -12,6 +12,7 @@ from scripts import feasibility_review
 from scripts import prepared_reproduction as binding
 from scripts import preparation_paths as paths
 from scripts import preparation_record
+from scripts import publication as pub
 from scripts import publish_reproduction
 from scripts import reproduction_runs as runs
 from scripts.frozen_extractions import preserve_replaced_extraction
@@ -29,6 +30,27 @@ class PreparedReproductionTests(unittest.TestCase):
         self.assertEqual(portable[0]['id'], 'bad\x02id')
         self.assertEqual(evidence[0]['data_section_full_text'], 'A\x00B\tC')
         self.assertEqual(publish_reproduction.display_paper_text(portable), portable)
+
+    def test_personal_download_footers_are_removed_only_from_copied_evidence(self):
+        for padding, suffix in [('\n' + '\x00' * 13, 'UTC'), ('\ufffd', 'PM'),
+                                ('[U+0000]', 'GMT'), (' ', 'AM')]:
+            with self.subTest(padding=repr(padding), suffix=suffix):
+                stamp = ('This content downloaded from' + padding +
+                         '192.0.2.40 on Mon, 4 Jul 2022 12:04:30 ' + suffix)
+                excerpt = 'N=412.' + stamp + '\x00All use subject to the terms.'
+                source = {'sample': {'data_section_full_text': excerpt},
+                          'models': [{'quote': excerpt}], 'unrelated': stamp}
+                copy = publish_reproduction.display_paper_text(source)
+                expected = 'N=412.[PDF download details removed]All use subject to the terms.'
+                self.assertEqual(copy['sample']['data_section_full_text'], expected)
+                self.assertEqual(copy['models'][0]['quote'], expected)
+                self.assertEqual(copy['unrelated'], stamp)
+                self.assertEqual(source['sample']['data_section_full_text'], excerpt)
+                self.assertEqual(publish_reproduction.display_paper_text(copy), copy)
+
+    def test_downloaded_data_sentence_is_not_a_viewer_stamp(self):
+        text = 'We downloaded from SEC on June 30. This content downloaded from a public data archive.'
+        self.assertEqual(pub.redact_download_footer(text), text)
 
     def setUp(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory())
