@@ -2,26 +2,49 @@
 
 This repository pairs accounting papers with their extracted samples and reported regressions, assessments of data access, and results obtained from running code. The catalog covers 500 citation-ranked papers published in 2000–2020 and 158 author packages from the Journal of Accounting Research (JAR), volumes 51–58, issue years 2013–2020. Each JAR paper has one package containing its downloaded supplements. Nine papers overlap the citation cohort, giving 649 catalog records. The CSV and JSONL link each record to its outputs using repository-relative paths. [Browse papers on GitHub Pages](https://lutherbu.github.io/acctrepl/#papers) · [CSV catalog](docs/papers.csv) · [JSONL catalog](docs/papers.jsonl)
 
+## Workflow for one paper
+
+Start with the [sample screen](skills/extract-accounting-samples/SKILL.md). A paper qualifies if at least one eligible study analyzes archival observations. For mixed methods, follow the qualifying archival baseline. Papers developing and testing an accounting measure on archival records qualify.
+
+Statistical demonstrations, research-design comparisons, structural model estimation and field experiments are N/A even when they use real records. An experimental outcome measured from company files still belongs to the experiment. A separate substantive archival study in the same paper can qualify, including an observational study of a naturally occurring shock. Purely analytical work, simulations without a substantive observed-data application and narrative reviews are N/A. So are studies based solely on experiments, interviews or survey responses, including previously collected responses. Inability to obtain archival records is a feasibility question.
+
+An excluded paper keeps its catalog entry, paper inputs and one sample file named for its paper ID. That file contains exactly `{"uses_archival_data":false}`. The screen assigns N/A to both workflows and ends processing before model extraction, feasibility checks or runs. An unreadable paper stays pending review. New archival extractions use version 1.1 and `uses_archival_data: true`. Existing 1.0 extractions retain their original contents and checksums. A missing flag on a legacy record does not imply exclusion.
+
+[Model extraction](skills/extract-accounting-models/SKILL.md) provides a second check. If the paper qualifies at the sample stage but has no baseline regression, retain its full sample and a valid model record with `"status": "no_baseline_regression"`, `"models": []` and a note explaining the finding. This assigns N/A in both cohorts. Stop before feasibility, preparation or execution. A missing file, unreadable paper or failed extraction cannot establish that the regression count is zero.
+
+For a paper with baseline regressions, follow the applicable route. The nine overlapping papers share their sample and model records. Each route has its own feasibility decision.
+
+| Starting point | Check | Next action |
+| --- | --- | --- |
+| JAR package | [Check the author workflow](skills/check-execution-feasibility/SKILL.md) | If the code is usable after any required setup, give it one author-code attempt. Refer a package without runnable code to reconstruction feasibility. |
+| Citation paper or JAR reconstruction referral | [Check reconstruction feasibility](skills/check-replication-feasibility/SKILL.md) | Check the sources and joins needed to build the assigned regressions. After an author attempt, carry forward only the uncovered baselines. Distinguish a build that needs deposited observations from an independent reconstruction. |
+| Either route needs data preparation | [Prepare the data](skills/prepare-reproduction-data/SKILL.md) | Verify the inputs for the assigned models and return to the selected route only after independent acceptance of a `prepared` report. Skip this stage when the inputs are already ready. |
+| Cleared route | [Execute author code](skills/execute-author-analysis/SKILL.md) or [reproduce the models](skills/reproduce-accounting-models/SKILL.md) | Verify the required numerical results. Send any uncovered author-code targets back to reconstruction feasibility. |
+
+**Blocked** stops the affected route. **Undetermined**, a missing prerequisite or a pending approval puts it on hold. A successful run and agreement with the published estimates are separate findings. An extended-sample replication is a later, optional step.
+
 ## Per-paper publications
 
 | Workflow | Contents | Papers or packages |
 | --- | --- | ---: |
-| [Samples](output/samples/records/) | Baseline sample sizes, units, periods, data sources and supporting text | 649 |
-| [Models](output/models/records/) | Specifications, variable definitions, reported estimates, inference and descriptive statistics | 324 |
-| [Reproduction feasibility](output/feasibility_reproduction/records/) | Assessment of independently reconstructing each baseline fit with the resources available when it was assessed | 167 |
+| [Samples](output/samples/records/) | Archival screening decisions or baseline sample sizes, units, periods, data sources and supporting text | 649 |
+| [Models](output/models/records/) | Specifications, variable definitions, reported estimates, inference and descriptive statistics | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=models#papers) |
+| [Reproduction feasibility](output/feasibility_reproduction/records/) | Assessment of independent reconstruction with the resources available at the time | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=feasibility_reproduction#papers) |
 | [Data preparation](output/preparations/records/) | Per-paper evidence, verified input locations, public acquisition recipes and outstanding access requirements | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=preparations#papers) |
 | [Reproductions](output/reproductions/packages/) | Independent reconstructions, baseline comparisons and documented blockers | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=reproductions#papers) |
-| [Execution feasibility](output/feasibility_execution/packages/) | An assessment, proposed patch and review for each author package | 158 |
+| [Execution feasibility](output/feasibility_execution/packages/) | An assessment, proposed patch and review for each assessed author package | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=feasibility_execution#papers) |
 | [Executions](output/executions/packages/) | Reviewed author analyses, available results and recipes for the required inputs | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=executions#papers) |
-| [Extended-sample replications](output/replications/packages/) | Paper-level reports, replay code and results for the default five-year extension | 51 |
+| [Extended-sample replications](output/replications/packages/) | Paper-level reports, replay code and results for the default five-year extension | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=replications#papers) |
 
 The [project page](https://lutherbu.github.io/acctrepl/#papers) counts a paper once when at least one required original-period analysis finishes successfully. The workflow cards count papers with a report, including documented failures. A paper can have both an author-code report and an independent reconstruction. Agreement with the published estimates is assessed separately.
 
 The initial release retained 47 original-period reconstructions and three completed author analyses. Three exploratory partial author runs and their derivative extension reports were excluded.
 
-Two follow-ups used newly written code with author-deposited inputs. For Chen, Jermias, and Panggabean, the two Table 5 chi-square tests and all seven Table 6 F-tests agreed at the published precision. One ancillary mean-square cell differed. The five-year extension was inapplicable to all nine tests because the authors collected data from 60 participants in a one-time experiment. For Daske et al., the build could not verify the historical firm listing assignments needed for the nine fully specified Table 6 regressions.
+Earlier releases included successful analyses that later fell outside the study scope. These include the nine tests by Chen, Jermias, and Panggabean using a one-time experiment with 60 participants. Execution totals reflect the currently retained studies. A separate feasibility decision can still rule out a particular workflow for an eligible paper.
 
-Both feasibility skills assign **Ready**, **Preparation required**, **Blocked**, **Undetermined**, or **N/A**. For author packages, Ready requires local data. Both ready-to-attempt and preparation-required code get one author execution attempt. Independent review identifies any uncovered baseline to pass to reconstruction. Local data without runnable author code goes directly to reconstruction. The assessment retains the underlying data and code verdicts for each scope. [Shared classification contract](skills/check-replication-feasibility/references/feasibility_classification.schema.json)
+For Daske et al., the build could not verify the historical firm listing assignments needed for the nine fully specified Table 6 regressions.
+
+Both feasibility skills assign **Ready**, **Preparation required**, **Blocked**, **Undetermined**, or **N/A**. The [shared classification contract](skills/check-replication-feasibility/references/feasibility_classification.schema.json) retains data access and code readiness separately. A Ready JAR package may still need code setup or new code. In the latter case, the `reproduce` route calls for a reconstruction feasibility check before starting a new build. Earlier JAR reconstructions may have the baseline input check recorded in the package review and preparation report without a separate independent assessment.
 
 Preparation can recommend **Blocked** when an essential input is unavailable. Execution and reconstruction can also recommend **Preparation required** when a concrete acquisition or assembly step will resolve the gap. Document the affected baseline, the evidence and alternatives checked. A coordinator reviews the finding before applying a verdict. An installation problem, a failed command or a different estimate alone cannot establish a data barrier. See the [post-attempt rules](skills/check-replication-feasibility/references/assessment_rules.md#post-attempt-decisions).
 
@@ -50,7 +73,7 @@ The homepage reads `site/progress.json`. The headline counts each paper once whe
 
 The two bars show feasibility by workflow and display the snapshot's UTC update time. The citation bar covers from-scratch reconstructions among 500 citation-ranked papers. The JAR bar counts a package once if its author code ran a required analysis or if newly written code ran one using that package's deposited data. The JAR cohort covers 158 packages. Colors identify the five feasibility classes, and stripes identify entries without a successful run under the corresponding workflow.
 
-The homepage applies the project author's [manual verdicts](site/progress_overrides.json) to the assessed scopes. In the citation cohort, individual paper verdicts include manual exclusions under Blocked. For JAR, the existing cohort rule sets undetermined data availability to public acquisition before combining it with code readiness. Explicit individual final classifications take precedence. The JSON snapshot reports how many entries in each class received a manual verdict. Execution counts always come from the run records.
+The homepage applies the project author's [manual verdicts](site/progress_overrides.json) to the assessed scopes. In the citation cohort, individual paper verdicts include manual exclusions under Blocked. For JAR, the existing cohort rule sets undetermined data availability to public acquisition before combining it with code readiness. The sample and model screens take precedence over earlier feasibility verdicts. For papers that pass both screens, explicit individual final classifications take precedence. The JSON snapshot reports how many entries in each class received a manual verdict. Execution counts always come from the run records.
 
 After updating the catalog, assessments, runs, or manual verdicts, run `python3 scripts/site_progress.py` in a terminal. When manual verdicts exist, the script asks twice before writing: first to apply the verdicts, then to write the counts. Enter `yes` separately at each prompt. Use `python3 scripts/site_progress.py --check` for an unattended, read-only freshness check.
 
@@ -58,7 +81,7 @@ Use the [feasibility verdict editor](utils/verdict.html) to filter papers by coh
 
 When serving the checkout on localhost, the editor links to available files under `papers/pdf/` beside each DOI. On GitHub Pages, use **Choose PDF folder** to open those same files from your computer. PDFs stay in the browser. If you open the HTML file directly in a browser with directory access, select **Open local checkout** and choose the repository root.
 
-The export helper writes one JSONL each for samples, models, both feasibility workflows and executions under `.local/exports/`. Pass a workflow name to export just that workflow. The complete sample export is `.local/exports/samples/sample_extractions.jsonl`. Open it in the [manual reviewer](utils/review.html) or the [source filter](utils/filter.html). Both utilities run as standalone HTML files.
+The export helper writes one JSONL each for samples, models, both feasibility workflows and executions under `.local/exports/`. Pass a workflow name to export just that workflow. In the combined sample JSONL, the exporter adds `paper_id` from the filename to each N/A row so it can be identified outside the repository. The per-paper JSON stays unchanged. The complete sample export is `.local/exports/samples/sample_extractions.jsonl`. Open it in the [manual reviewer](utils/review.html) or the [source filter](utils/filter.html). Both utilities run as standalone HTML files.
 
 ## Paper inputs and licensed resources
 
@@ -106,7 +129,7 @@ Published runs record the checksum of the catalog they used. Keep a copy if you 
 | [Execute author analysis](skills/execute-author-analysis/SKILL.md) | A reviewed analysis scope and its author package |
 | [Replicate on an extended sample](skills/replicate-extended-samples/SKILL.md) | A completed predecessor, sample period and sources supporting additional observations |
 
-For a Ready package with local data and no runnable author code, freeze the deposited files with `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir .local/deposit/PACKAGE_ID`. For a prepare-and-execute fallback, supply the accepted execution review using `--execution-review`. The [reproduction skill](skills/reproduce-accounting-models/SKILL.md) covers the build, independent review, and publication for this route.
+After checking reconstruction feasibility for a package with local data and no runnable author code, freeze any needed deposited files with `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir .local/deposit/PACKAGE_ID`. For an execution fallback, supply the accepted execution review using `--execution-review`. The [reproduction skill](skills/reproduce-accounting-models/SKILL.md) covers the build, independent review, and publication for this route.
 
 Before running a reconstruction notebook, check `required_commands` in its `submission.json`. In Stata, use `which` for each command to confirm which version will run. The table commands `esttab`, `estpost`, and `estadd` come from `estout`. If missing, an authorized installation with `ssc install estout` supplies all three. Some papers also use `xtfmb`, `asreg`, or `gologit2`. The generalized ordered logit analysis uses `gologit2` 3.2.8.
 

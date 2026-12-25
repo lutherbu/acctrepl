@@ -77,13 +77,17 @@ class PreparedReproductionTests(unittest.TestCase):
             'jar_packages': [{'package_id': 'jar-123', 'directory_path': 'papers/packages/deposit'}],
             'feasibility_execution_path': 'output/feasibility_execution/packages/jar-123/assessment.json',
             'model_path': 'output/models/records/W123.json', 'sample_path': 'output/samples/records/W123.json',
-            'feasibility_reproduction_path': None,
+            'feasibility_reproduction_path': 'output/feasibility_reproduction/records/W123.json',
         }
         self.catalog = self.root / 'docs/papers.jsonl'
         self.catalog.parent.mkdir()
         self.catalog.write_text(json.dumps(self.row) + '\n')
         runs.write(self.root / self.row['feasibility_execution_path'],
-                   {'package_id': 'jar-123', 'requirements': [{'id': 'R1', 'description': 'Input'}]})
+                   {'package_id': 'jar-123', 'classification': 'ready',
+                    'requirements': [{'id': 'R1', 'description': 'Input'}]})
+        runs.write(self.root / self.row['feasibility_reproduction_path'],
+                   {'paper_id': self.pid, 'eligibility': 'eligible', 'classification': 'ready',
+                    'assessments': [{'model_id': 'model', 'result_set_id': 'fit'}]})
         runs.write(self.root / self.row['sample_path'], {'paper_id': self.pid, 'samples': []})
         sources = {}
         for key in ('pdf', 'reading'):
@@ -123,6 +127,33 @@ class PreparedReproductionTests(unittest.TestCase):
     def start(self):
         runs.prepare(self.pid)
         return Path(runs.assign(self.pid, 'build')['path'])
+
+    def test_prepared_jar_reconstruction_checks_current_fit_before_handoff(self):
+        name = self.row['feasibility_reproduction_path']
+        location = self.root / name
+        initial = runs.read(location)
+        location.unlink()
+        with self.assertRaisesRegex(ValueError, 'check-replication-feasibility'):
+            runs.prepare(self.pid)
+        runs.write(location, dict(initial, classification='blocked'))
+        with self.assertRaisesRegex(ValueError, 'feasibility is blocked'):
+            runs.prepare(self.pid)
+        runs.write(location, dict(initial, assessments=[dict(model_id='other', result_set_id='fit')]))
+        with self.assertRaisesRegex(ValueError, 'outside the reconstruction'):
+            runs.prepare(self.pid)
+        self.assertTrue(self.raw.is_file())
+        self.assertFalse(self.final.exists())
+        runs.write(location, initial)
+        work = runs.read(self.start()/'work_item.json')
+        self.assertEqual(work['reconstruction_feasibility'], {name: runs.sha(location)})
+        self.assertEqual(work['source_hashes'][str(location)], runs.sha(location))
+
+    def test_existing_signed_preparation_can_keep_its_frozen_route(self):
+        note = self.add_availability_review()
+        (self.root / self.row['feasibility_reproduction_path']).unlink()
+        work = runs.read(self.start()/'work_item.json')
+        self.assertEqual(work['feasibility_review_path'], note)
+        self.assertNotIn('reconstruction_feasibility', work)
 
     def test_completed_preparation_reopens_reviewed_author_branch(self):
         assessment, note = feasibility_review.locations(self.pid, 'jar-123')
@@ -534,7 +565,7 @@ class PreparedReproductionTests(unittest.TestCase):
         self.row['jar_packages'] = []
         self.row['feasibility_reproduction_path'] = 'output/feasibility_reproduction/records/W123.json'
         runs.write(self.root/self.row['feasibility_reproduction_path'],
-                   {'paper_id': self.pid, 'requirements':[{'requirement_id':'R1','description':'Input'}],
+                   {'paper_id': self.pid, 'classification': 'ready', 'requirements':[{'requirement_id':'R1','description':'Input'}],
                     'assessments':[{'model_id':'model','result_set_id':'fit','requirement_ids':['R1']}]})
         self.catalog.write_text(json.dumps(self.row) + '\n')
         self.make_report('cited')

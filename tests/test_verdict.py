@@ -110,6 +110,31 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(event.value.suggested_filename, 'progress_overrides.json')
         return json.loads(event.value.path().read_bytes())
 
+    def test_sample_screen_is_an_inherited_stop(self):
+        rows = [json.loads(line) for line in (self.root/'docs/papers.jsonl').read_text().splitlines()]
+        row = next(r for r in rows if r['paper_id'] == 'W102')
+        row['sample_path'] = 'output/samples/records/W102.json'
+        self.page.route(self.base + 'docs/papers.jsonl', lambda route: route.fulfill(
+            body=''.join(json.dumps(r) + '\n' for r in rows)))
+        self.page.route(self.base + row['sample_path'], lambda route: route.fulfill(json={'uses_archival_data': False}))
+        self.page.reload()
+        select = self.select('cited', 'W102')
+        self.expect(select).to_be_disabled()
+        self.expect(select.locator('option:checked')).to_have_text('N/A · outside study scope')
+
+    def test_confirmed_empty_model_is_an_inherited_stop(self):
+        rows = [json.loads(line) for line in (self.root/'docs/papers.jsonl').read_text().splitlines()]
+        row = next(r for r in rows if r['paper_id'] == 'W102')
+        row['model_path'] = 'output/models/records/W102.json'
+        self.page.route(self.base + 'docs/papers.jsonl', lambda route: route.fulfill(
+            body=''.join(json.dumps(r) + '\n' for r in rows)))
+        self.page.route(self.base + row['model_path'], lambda route: route.fulfill(json={
+            'paper_id': 'W102', 'status': 'no_baseline_regression', 'models': []}))
+        self.page.reload()
+        select = self.select('cited', 'W102')
+        self.expect(select).to_be_disabled()
+        self.expect(select.locator('option:checked')).to_have_text('N/A · no baseline regression')
+
     def test_cohort_overrides_round_trip_and_restore_inheritance(self):
         self.page.locator('#search').fill(PAPER)
         cited = self.select('cited', PAPER)

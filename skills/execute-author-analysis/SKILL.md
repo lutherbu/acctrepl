@@ -5,6 +5,8 @@ description: Execute an assigned, feasibility-reviewed branch of an author-provi
 
 # Execute author analysis
 
+Check the sample and model records before starting. Resolve the paper ID through the catalog’s package entry before opening the deposit. Stop at N/A if the sample has `uses_archival_data: false` or a completed model extraction reports `status: no_baseline_regression` with `models: []`. Keep the record that established N/A and create no downstream record. Hold missing, unreadable or incomplete extractions for review. For mixed methods, use only the archival baseline.
+
 Read the assigned `work_item.json`, frozen [execution rules](references/execution_rules.md)
 and [result schema](references/output.schema.json). Work only on its package and
 the selected scope. The work item names the approved inputs, entry points,
@@ -23,6 +25,8 @@ For a newly assessed package, run `python3 scripts/author_analysis_runs.py init-
 
 For Stata replay, record required community commands and their versions. The replay helper searches the execution library first. For additional approved libraries, pass `--stata-ado output/reproductions/resources/ado` or repeat `--stata-ado` with a dedicated local ado, plus or personal directory. These read-only mounts belong to the operator's runtime settings. Keep private library paths out of recipes.
 
+Launch only a cleared author-code route. Stop if feasibility or preparation is Blocked. If data preparation was required, verify the accepted `prepared` report covers the assigned inputs first. Hold unresolved inputs and pending approvals. A package without runnable code goes to [reconstruction feasibility](../check-replication-feasibility/SKILL.md).
+
 For a Ready route with author code, declare the required baseline outputs in `TARGETS.json` as a mapping from target ID to the expected numerical result. Reserve one full attempt. Correct an unlaunched preflight within it. After the first native launch, submit the evidence for independent review.
 
 If the assignment includes `source_feasibility_review`, read its frozen copy. Use the reviewed baseline branch, fields and coverage checks. The original assessment may also describe simulations or supplementary analyses outside those targets.
@@ -31,7 +35,7 @@ When an accepted preparation resolves a data requirement, the controller pins `s
 
 ## Reassess feasibility
 
-Apply the [post-attempt rules](../check-replication-feasibility/references/assessment_rules.md#post-attempt-decisions) after best effort or a definitive finding. Record the affected targets and evidence in the report's gaps and a separate private `verdict.json` when recommending **Preparation required** or **Blocked**. A conclusive prerequisite failure can be reported before launch. Keep the one-attempt rule. Author-code failure alone sends uncovered targets to reconstruction. Downgrade only if the obstacle also prevents reconstruction. Refer missing software or machine setup to the coordinator.
+Apply the [post-attempt rules](../check-replication-feasibility/references/assessment_rules.md#post-attempt-decisions) after best effort or a definitive finding. Record the affected targets and evidence in the report's gaps and a separate private `verdict.json` when recommending **Preparation required** or **Blocked**. A conclusive prerequisite failure can be reported before launch. Keep the one-attempt rule. If author code fails, send uncovered targets to reconstruction feasibility before commissioning new code. Downgrade only if the obstacle also prevents reconstruction. Refer missing software or machine setup to the coordinator.
 
 ## Prepare the assigned branch
 
@@ -228,6 +232,6 @@ For an isolated full pipeline that uses licensed SAS data, list only the consume
 
 For mounted acquisitions, set `preparation` to the reviewed report's `paper_id` and `sha256`. List each file in `prepared_input_files` with `input_id` from the execution, `source_id` from the preparation, `bytes` and `sha256`. Use `@@ACCTREPL_PREPARED@@` for the base directory `output/reproductions/resources/prepared_inputs` in templates. Keep the original paper and source subdirectories in each path.
 
-For a Ready-route review, add `baseline_coverage` to the review note, keyed by the frozen target IDs. Give each a boolean `verified`, a specific `evidence` finding, and, for a verified numerical output, its successful `stage_id`. Read the resulting `handoff` in the accepted review. Assign only its uncovered baselines to the reproduction skill using the deposit route. A formatting gap can close once every required numerical result is verified. Scientific agreement is assessed separately.
+For a Ready-route review, add `baseline_coverage` to the review note, keyed by the frozen target IDs. Give each a boolean `verified`, a specific `evidence` finding, and, for a verified numerical output, its successful `stage_id`. Read the resulting `handoff` in the accepted review. Refer only its uncovered baselines to reconstruction feasibility before assigning new code. A formatting gap can close once every required numerical result is verified. Scientific agreement is assessed separately.
 
 Retain the reviewed stages, their order, language, working directory, outputs, log-only flags, success markers, dependencies, limits and scope gaps. With the recipe and its `code/` templates in a private directory, run `python3 scripts/author_analysis_runs.py promote --campaign CAMPAIGN --package-id PACKAGE_ID --recipe RECIPE.json` from the repository root. This installs one independently accepted full attempt. Place materialized inputs in the ignored `work/` directory. Run `python3 scripts/materialize_execution_inputs.py --package-id PACKAGE_ID --check --verify-archive` on the completed recipe. Preserve the executed checksums separately when template paths change. The current operator supplies installed software and any required host authorization.

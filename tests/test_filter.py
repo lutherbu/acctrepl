@@ -114,6 +114,15 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#no-data-count').inner_text(), '3')
         self.assertEqual(self.page.locator('#incomplete-count').inner_text(), '1')
 
+    def test_archival_screen_cannot_be_overridden_by_source_selection(self):
+        self.rows = [dict(self.rows[0], uses_archival_data=True, schema_version='1.1'),
+                     {'paper_id': 'X', 'uses_archival_data': False}]
+        self.write_fixture()
+        self.load()
+        self.page.locator('#check-all').click()
+        self.assertEqual(self.export(), self.rows[:1])
+        self.assertEqual(self.page.locator('#no-data-count').inner_text(), '1')
+
     def test_catalog_counts_deduplicate_samples_and_public_urls(self):
         self.rows[4]['samples'].append(copy.deepcopy(self.rows[4]['samples'][0]))
         self.rows[4]['samples'][1]['data_sources']['public']['SEC EDGAR'] = 'https://www.sec.gov/archives/'
@@ -187,14 +196,14 @@ class FilterTests(unittest.TestCase):
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 390)
 
     @unittest.skipUnless(SAMPLE_INDEX.exists(), 'Current sample records are unavailable')
-    def test_actual_500_matches_independent_standardized_and_public_source_filter(self):
+    def test_catalog_matches_independent_standardized_and_public_source_filter(self):
         sweep = original_sample_export(self.folder)
         with sweep.open(encoding='utf-8') as stream:
             original = [json.loads(line) for line in stream]
         allowed = {'commercial_standardized', 'public'}
         expected = []
         for r in original:
-            if r['status'] == 'no_empirical_sample' or not r['samples']:
+            if r.get('uses_archival_data') is False or r['status'] == 'no_empirical_sample' or not r['samples']:
                 continue
             eligible = True
             for sample in r['samples']:
@@ -211,7 +220,7 @@ class FilterTests(unittest.TestCase):
         output = self.export()
         self.assertEqual(output, expected)
         self.assertGreater(len(output), 0)
-        self.assertLess(len(output), 500)
+        self.assertLess(len(output), len(original))
 
 
 if __name__ == '__main__':

@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import publication as pub
+from scripts.sample_scope import require_paper
 from scripts.feasibility_verdict import execution_verdict, reproduction_verdict
 from scripts.preparation_record import catalog_row, check_public_text, clean_url, expected_pairs, read
 from scripts.update_paper_catalog import _atomic_write
@@ -34,6 +35,7 @@ def locations(paper, package=None):
 
 
 def scope(root, paper, package, basis):
+    require_paper(root, paper)
     name, _ = locations(paper, package)
     assessment_path = pub.inside(root, name)
     assessment = read(assessment_path)
@@ -279,6 +281,110 @@ def load(root, paper, package=None):
     if finalize(root, draft) != value:
         raise ValueError(f'Inconsistent feasibility review in {path.name}')
     return value
+
+
+class RunBarrier(ValueError):
+    """A known stop for one study, distinct from a malformed or unverified input."""
+
+
+def check_run_barriers(root, paper, package=None):
+    """Check the selected cohort at launch, without changing frozen historical reports."""
+    from scripts.site_progress import read_overrides
+    require_paper(root, paper)
+    cohort = 'jar' if package else 'cited'
+    groups = read_overrides(root).get(cohort, {}).get('ids_by_verdict', {})
+    decisions = [key for key, ids in groups.items() if (package or paper) in ids]
+    if len(decisions) > 1:
+        raise ValueError(f'Conflicting feasibility decisions for {paper}')
+    manual = decisions[0] if decisions else None
+    if manual in ('access_blocked', 'blocked', 'not_applicable', 'no_observed_data_required', 'undetermined'):
+        raise RunBarrier(f'{paper}: {cohort} feasibility decision is {manual}')
+    path = pub.inside(root, f'output/preparations/records/{paper}.json')
+    prepared = False
+    if path.exists():
+        record = read(pub.safe_regular(path))
+        if record['paper_id'] != paper:
+            raise ValueError('Preparation identity mismatch')
+        if record['cohort'] == cohort and record['package_id'] == package:
+            if record['status'] == 'blocked' or record.get('recommended_verdict') == 'blocked':
+                raise RunBarrier(f'{paper}: preparation is blocked')
+            if record['status'] == 'awaiting_approval':
+                raise RunBarrier(f'{paper}: preparation needs approval')
+            prepared = record['status'] == 'prepared' and record['review']['status'] == 'accepted'
+    if manual in ('public_acquisition_required', 'preparation_required') and not prepared:
+        raise RunBarrier(f'{paper}: data preparation required before a run')
+    return manual, prepared
+
+
+def check_reproduction_route(root, paper, package=None):
+    """Check new assignments against the current review and any matching preparation."""
+    manual, prepared = check_run_barriers(root, paper, package)
+    name, _ = locations(paper, package)
+    doc = read(pub.safe_regular(pub.inside(root, name)))
+    key = 'package_id' if package else 'paper_id'
+    if doc.get(key) != (package or paper):
+        raise ValueError(f'{paper}: mismatched feasibility record')
+    review = load(root, paper, package)
+    decision = (review or doc).get('classification')
+    # Earlier cohorts have a manual local-resource decision over an unresolved
+    # static assessment. A later scoped review supersedes that older evidence.
+    if decision == 'undetermined' and not review and manual in ('ready', 'local_available'):
+        decision = 'ready'
+    if decision == 'preparation_required' and not prepared:
+        raise RunBarrier(f'{paper}: data preparation required before reconstruction')
+    if decision not in ('ready', 'preparation_required'):
+        raise RunBarrier(f'{paper}: feasibility is {decision or "unavailable"}')
+    return review
+
+
+def prepared_reconstruction_binding(root, report, review):
+    """Bind new prepared JAR referrals to the same reconstruction check as deposit work."""
+    package = report.get('package_id')
+    if not package:
+        return {}
+    paper = report['paper_id']
+    name, _ = locations(paper)
+    if (not pub.inside(root, name).exists() and review and review['basis'] == 'preparation'
+            and review['execution_readiness'] == 'no_runnable_code'
+            and review['evidence'].get('preparation') == f'output/preparations/records/{paper}.json'):
+        # Earlier signed baseline reviews already checked these exact prepared inputs.
+        # The caller pins the review and report in both the campaign and assignment.
+        return {}
+    refs = reconstruction_binding(root, paper, package)
+    rows = read(pub.inside(root, name))['assessments']
+    targets = {(f['model_id'], f['result_set_id']) for f in rows}
+    if any((f['model_id'], f['result_set_id']) not in targets for f in report['fits']):
+        raise ValueError('Prepared fits are outside the reconstruction assessment')
+    return refs
+
+
+def reconstruction_binding(root, paper, package):
+    """Bind a new JAR reconstruction to a separate, cleared reconstruction assessment."""
+    check_run_barriers(root, paper, package)
+    assessment_name, review_name = locations(paper)
+    path = pub.inside(root, assessment_name)
+    if not path.is_file():
+        raise ValueError(f'{paper}: run check-replication-feasibility before reconstruction')
+    doc = read(pub.safe_regular(path))
+    if doc['paper_id'] != paper or doc.get('eligibility') != 'eligible' or not doc.get('assessments'):
+        raise ValueError('Expected a reconstruction assessment of this paper’s baseline models')
+    refs = {assessment_name: pub.sha(path)}
+    review = load(root, paper)
+    if review:
+        refs[review_name] = pub.sha(pub.inside(root, review_name))
+    decision = (review or doc)['classification']
+    if decision == 'preparation_required':
+        from scripts.preparation_record import load_prepared
+        name = f'output/preparations/records/{paper}.json'
+        if not pub.inside(root, name).is_file():
+            raise ValueError(f'{paper}: data preparation required before reconstruction')
+        record = load_prepared(root, paper, with_data=False)
+        if record['package_id'] != package or record['cohort'] != 'jar':
+            raise ValueError('Preparation is for a different workflow')
+        refs[name] = pub.sha(pub.inside(root, name))
+    elif decision != 'ready':
+        raise ValueError(f'{paper}: reconstruction feasibility is {decision}')
+    return refs
 
 
 def reviewed_package_route(root, package, assessment_path, scope, paper=None):

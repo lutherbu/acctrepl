@@ -25,6 +25,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 import project_layout as layout
 from scripts import feasibility_review, prepared_reproduction, publish_reproduction
+from scripts.sample_scope import require_paper
 from scripts import preparation_release_files as release, publication as pub
 from scripts.feasibility_verdict import matches_frozen_input
 Path = layout.path_class(PROJECT)
@@ -124,6 +125,8 @@ def records(path):
 
 
 def prepare(paper_id=None, preparation_path=None):
+    if paper_id:
+        require_paper(PROJECT, paper_id)
     with lock(RUNS / "campaign.lock"):
         return _prepare(paper_id, preparation_path)
 
@@ -145,9 +148,11 @@ def _prepare_with_sources(paper_id, existing, preparation_path):
         assessment = row['feasibility_reproduction_path']
     catalog = layout.active_path('catalog', PROJECT)
     inputs = {locator: fingerprint}
-    if feasibility_review.load(PROJECT, paper_id, package):
+    review = feasibility_review.check_reproduction_route(PROJECT, paper_id, package)
+    if review:
         note = feasibility_review.locations(paper_id, package)[1]
         inputs[note] = sha(PROJECT / note)
+    inputs.update(feasibility_review.prepared_reconstruction_binding(PROJECT, report, review))
     for name in (assessment, row['model_path'], row['sample_path'], catalog.relative_to(PROJECT).as_posix()):
         if not name:
             raise ValueError(f'Missing preparation input for {paper_id}')
@@ -177,6 +182,7 @@ def _prepare(paper_id, preparation_path=None):
                      or (existing and existing.get('selection_field') == prepared_reproduction.ROUTE)):
         return _prepare_with_sources(paper_id, existing, preparation_path)
     if existing and paper_id is not None and any(p["paper_id"] == paper_id for p in existing["papers"]):
+        feasibility_review.check_reproduction_route(PROJECT, paper_id)
         return {"campaign": str(CAMPAIGN), "existing": True, "papers": len(existing["papers"])}
     assessment_path = layout.ensure_export("feasibility_reproduction", PROJECT)
     for name in ("models", "samples"):
@@ -190,6 +196,12 @@ def _prepare(paper_id, preparation_path=None):
             and t["verification"]["fields"] in ("verified", "not_applicable")
             for t in r["routes"]) for r in a["requirements"])
         if (qualifies and paper_id is None) or a["paper_id"] == paper_id:
+            try:
+                feasibility_review.check_reproduction_route(PROJECT, a["paper_id"])
+            except feasibility_review.RunBarrier:
+                if paper_id:
+                    raise
+                continue
             row = metadata[a["paper_id"]]
             selected.append({k: row[k] for k in ("paper_id", "title", "journal")} |
                             {"publication_year": str(row["publication_year"]), "expected_scopes": len(a["assessments"]),
@@ -219,6 +231,7 @@ def _prepare(paper_id, preparation_path=None):
 
 
 def assign(paper_id, role):
+    require_paper(PROJECT, paper_id)
     with lock(RUNS / "campaign.lock"):
         c = read(CAMPAIGN)
         p = next((p for p in c["papers"] if p["paper_id"] == paper_id), None)
@@ -260,11 +273,17 @@ def assign(paper_id, role):
         refs = model['source_inputs']
         sources = [assessment, definition, sample]
         note = feasibility_review.locations(paper_id, p.get('package_id'))[1]
-        review = feasibility_review.load(PROJECT, paper_id, p.get('package_id'))
+        review = feasibility_review.check_reproduction_route(PROJECT, paper_id, p.get('package_id'))
         if report and bool(review) != (note in c['inputs']):
             raise ValueError('Feasibility review changed after preparation')
         if review:
             sources.append(PROJECT / note)
+        reconstruction = {}
+        if report:
+            reconstruction = feasibility_review.prepared_reconstruction_binding(PROJECT, report, review)
+            if any(c['inputs'].get(k) != h for k, h in reconstruction.items()):
+                raise ValueError('Reconstruction feasibility changed after preparation')
+            sources.extend(PROJECT / name for name in reconstruction if name != p['preparation_path'])
         for key in ('reading','pdf'):
             path = layout.artifact_path(refs[key]['path'], PROJECT)
             if sha(path) != refs[key]['sha256']:
@@ -306,6 +325,8 @@ def assign(paper_id, role):
                     "package_installation": False}}
         if review:
             work['feasibility_review_path'] = note
+        if reconstruction:
+            work['reconstruction_feasibility'] = reconstruction
         if report:
             shutil.copyfile(PROJECT / p['preparation_path'], attempt / 'preparation.json')
             if sha(attempt / 'preparation.json') != fingerprint:

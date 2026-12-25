@@ -16,6 +16,10 @@ if (_layout_root / "project_layout.py").is_file():
 
 
 def assemble(result, paper):
+    if result.get('uses_archival_data') is False:
+        if len(result) != 1:
+            raise ValueError('An N/A sample cannot contain extraction fields')
+        return result
     pages = {p['page']: p['text'] for p in paper['pages']}
     sections = []
     for span in result['data_section_spans']:
@@ -45,6 +49,10 @@ if __name__ == '__main__':
     args = ap.parse_args()
     result = json.loads(args.result.read_text())
     paper = json.loads(args.paper_text.read_text())
+    if result.get('uses_archival_data') is False:
+        if args.result.name != f"{paper['paper_id']}.json" or len(result) != 1:
+            raise ValueError('N/A record must be a single flag named for the reading copy')
+        raise SystemExit(0)
     if result['paper_id'] != paper['paper_id']:
         raise ValueError('Paper ID mismatch')
     args.result.write_text(json.dumps(assemble(result, paper), ensure_ascii=False, indent=2) + '\n')

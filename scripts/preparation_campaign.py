@@ -22,6 +22,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import preparation_paths, site_progress
+from scripts.sample_scope import require_paper
 from scripts.preparation_record import DraftCorrectionNeeded, acquisition, directory_digest, skill_manifest
 from scripts.publication import inside, safe_regular
 
@@ -137,6 +138,7 @@ def set_state(root, pid, **changes):
 
 
 def check_pins(root, paper):
+    require_paper(root, paper['paper_id'])
     for name, digest in paper['input_hashes'].items():
         if sha(inside(root, name)) != digest:
             raise ValueError(f'Frozen {paper["paper_id"]} input changed: {name}')

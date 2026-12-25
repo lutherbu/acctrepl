@@ -7,6 +7,7 @@ import re
 import tempfile
 
 from scripts import publication as pub
+from scripts.sample_scope import excluded
 
 
 def workflow_for(root, path):
@@ -86,7 +87,8 @@ def preserve_replaced_extraction(root, workflow, paper_id, original, replacement
     root = Path(root).resolve()
     current, store = locations(root, workflow, paper_id)
     before, after = json.loads(original), json.loads(replacement)
-    if before.get('paper_id') != paper_id or after.get('paper_id') != paper_id:
+    if any(doc.get('paper_id') != paper_id and not (workflow == 'samples' and excluded(doc))
+           for doc in (before, after)):
         raise ValueError('Replacement extraction identity mismatch')
     if pub.safe_regular(current).read_bytes() not in (original, replacement):
         raise ValueError('Neither extraction version matches the current publication')

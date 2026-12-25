@@ -5,9 +5,15 @@ description: Extract accounting baseline specifications, their reported coeffici
 
 # Extract accounting models and results
 
+Check the paper’s sample record first. If `uses_archival_data` is false, stop at N/A without creating a downstream record. Hold `text_unavailable` for review. For mixed methods, extract only the archival study’s baseline family.
+
+If checking the primary design and results confirms **zero baseline regressions**, retain the sample and save a valid schema 3.0 model file with `status` and `results_status` set to `no_baseline_regression`, `models: []` and a review note citing the tables or sections checked. Validate this file. The paper is N/A in both workflows. Stop before feasibility. Matched means alone do not constitute a regression. Never infer zero from missing text, an incomplete search, a failed extraction or unreported coefficients. Hold those cases for review.
+
 Use variable-centered schema 3.0 in [output.schema.json](references/output.schema.json). Each outcome/predictor has `results` and `statistics` beside `definition`. For an existing specification inventory, write the tested compact [enrichment.schema.json](references/enrichment.schema.json) (the internal schema-2 enrichment format); the CLI merges, calculates and converts it to schema 3. Do not rewrite existing specifications. Read [results rules](references/results_rules.md) for field conventions, layout and helper interfaces. The method vocabulary remains [regression_methods.json](references/regression_methods.json).
 
 Use supplied input paths literally. A worklist's `reading_json` may be a verified reading outside `papers/parsed`; never reconstruct its path from the paper ID. Hash and validate the assigned version.
+
+After validating a nonempty baseline inventory, send JAR packages to [execution feasibility](../check-execution-feasibility/SKILL.md) and citation-ranked studies to [reconstruction feasibility](../check-replication-feasibility/SKILL.md). For an overlap, share this model record across both routes.
 
 ## Scope
 

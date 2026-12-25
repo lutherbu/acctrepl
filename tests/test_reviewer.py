@@ -115,6 +115,17 @@ class ReviewerTests(unittest.TestCase):
         self.assertEqual(exported, expected)
         self.assertEqual(self.fixture.read_text(), ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in self.rows))
 
+    def test_screened_records_filter_and_round_trip(self):
+        self.rows[0] = {'paper_id': 'W1', 'uses_archival_data': False}
+        self.rows[1].update(schema_version='1.1', uses_archival_data=True)
+        self.fixture.write_text(''.join(json.dumps(r) + '\n' for r in self.rows))
+        self.load()
+        self.assertIn('N/A', self.page.locator('#form').inner_text())
+        self.assertEqual(self.page.locator('#field-samples-0-sample_size').count(), 0)
+        self.page.locator('#status-filter').select_option('not_applicable')
+        self.assertEqual(self.page.locator('.paper-row').count(), 1)
+        self.assertEqual(self.download('#export').read_bytes(), self.fixture.read_bytes())
+
     def test_validation_nulls_and_failed_import_preserve_current_work(self):
         self.load()
         size = self.page.locator('#field-samples-0-sample_size')

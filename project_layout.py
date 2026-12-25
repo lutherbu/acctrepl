@@ -161,7 +161,7 @@ def legacy_model(record, root=None):
 
 def publish_feasibility(documents, info, summary, run, root=None):
     """Promote the verified papers from a local run without replacing other papers."""
-    from scripts import rebuild_indexes, publication
+    from scripts import rebuild_indexes, publication, sample_scope
     project = Path(root or PROJECT).resolve()
     destination = active_path('feasibility_records', project)
     destination.mkdir(parents=True, exist_ok=True)
@@ -171,6 +171,7 @@ def publish_feasibility(documents, info, summary, run, root=None):
             pid = doc['paper_id']
             if not rebuild_indexes.ID.fullmatch(pid):
                 raise ValueError(f'Invalid paper ID: {pid}')
+            sample_scope.require_paper(project, pid)
             data = json.loads(json.dumps(doc))
             proof = data.get('provenance', {})
             if proof.get('temporal_audit_file') and proof.get('temporal_audit_sha256'):

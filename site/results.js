@@ -12,7 +12,12 @@ function groups(items) {
 }
 
 function samples(data) {
-  const panel = el("div", "", facts([["Extraction", words(data.status)]]));
+  if (data.uses_archival_data === false) {
+    return el("div", "", facts([["Sample screen", "N/A"]]),
+      el("p", "", "This paper has no eligible archival study. Sample extraction stops here."));
+  }
+  const panel = el("div", "", facts([["Extraction", words(data.status)],
+    ...(data.uses_archival_data === true ? [["Archival study", "Yes"]] : [])]));
   for (const s of data.samples) {
     const p = s.sample_period || {};
     let period = "Not reported";
@@ -91,7 +96,9 @@ function models(data) {
     detail.open = i === 0;
     panel.append(detail);
   }
-  if (!data.models.length) panel.append(el("p", "", "This extraction contains no baseline regression."));
+  if (!data.models.length) panel.append(el("p", "", data.status === "no_baseline_regression"
+    ? "N/A · No baseline regression. Processing stops at model extraction."
+    : "Model extraction needs review. An empty result alone does not establish N/A."));
   return panel;
 }
 

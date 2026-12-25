@@ -34,6 +34,8 @@ DEFAULT_MANIFEST = Path(_layout.active_path("model_manifest", PROJECT)) if _layo
 def read_jsonl(path):
     with Path(path).open(encoding="utf-8-sig") as stream:
         values = [json.load(stream)] if Path(path).suffix == ".json" else [json.loads(line) for line in stream if line.strip()]
+    if any(v.get("uses_archival_data") is False and "paper_id" not in v for v in values):
+        raise ValueError("N/A sample. Stop after sample screening.")
     ids = [v["paper_id"] for v in values]
     if len(ids) != len(set(ids)):
         raise ValueError(f"Duplicate paper IDs in {path}")
@@ -45,6 +47,27 @@ def _resolve_source(path):
     if not path.is_absolute():
         path = PROJECT / path
     return path.resolve()
+
+
+def eligible_models(records):
+    """Skip confirmed N/A placeholders in imported inventories before allocating work."""
+    result = []
+    for record in records:
+        pid = record["paper_id"]
+        if _layout:
+            from scripts.sample_scope import no_regression
+            if no_regression(record):
+                continue
+        elif record.get("status") == "no_baseline_regression":
+            if record.get("models") != []:
+                raise ValueError(f"{pid}: inconsistent no-baseline placeholder")
+            continue
+        if record.get("status") == "text_unavailable" or (record.get("status") and record.get("models") == []):
+            raise ValueError(f"{pid}: review the incomplete model extraction before continuing")
+        result.append(record)
+    if not result:
+        raise ValueError("N/A, no baseline regression. Stop after model extraction.")
+    return result
 
 
 def prepare(args):
@@ -107,7 +130,7 @@ def prepare(args):
             raise ValueError("A full sweep includes the complete input inventory")
         if chosen - {m["paper_id"] for m in models}:
             raise ValueError("Unknown pilot paper ID")
-        selected = [m for m in models if not chosen or m["paper_id"] in chosen]
+        selected = eligible_models(m for m in models if not chosen or m["paper_id"] in chosen)
         confirmations = confirmation_refs(getattr(args, "confirmations", None),
                                           [m["paper_id"] for m in selected], PROJECT,
                                           [m["paper_id"] for m in models])
@@ -122,7 +145,12 @@ def prepare(args):
         payloads = []
         for record in selected:
             pid = record["paper_id"]
+            if _layout:
+                from scripts.sample_scope import require_paper
+                require_paper(PROJECT, pid)
             sample, manifest = samples[pid], manifests[pid]
+            if sample.get("uses_archival_data") is False or sample.get("status") == "text_unavailable":
+                raise ValueError(f"{pid}: sample screening prevents further assessment")
             reading = _resolve_source(record["paper_text_file"])
             pdf = _resolve_source(manifest["pdf_path"])
             if sha256(pdf) != manifest["pdf_sha256"]:

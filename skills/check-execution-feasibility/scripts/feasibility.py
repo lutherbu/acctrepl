@@ -35,6 +35,10 @@ def resource_module():
 
 
 def prepare(args):
+    if (ROOT/'scripts/sample_scope.py').is_file():
+        sys.path.insert(0, str(ROOT))
+        from scripts.sample_scope import require_package
+        require_package(ROOT, args.package_id)
     catalog=Path(args.catalog).resolve()
     if not catalog.is_file():
         raise ValueError(f"Supply an existing --catalog or build your local resource catalog first: {catalog}")

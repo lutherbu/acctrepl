@@ -5,7 +5,11 @@ description: Write and run original-period baseline accounting analyses using lo
 
 # Reproduce accounting models
 
-Read the assigned `work_item.json`. Use **Author deposit** when `route` is `author_deposit`. Otherwise follow **Prepare one paper** and the remaining independent reconstruction instructions. Work in the assigned private directory.
+Check the sample and model records before starting. Stop at N/A if the sample has `uses_archival_data: false` or a completed model extraction reports `status: no_baseline_regression` with `models: []`. Keep the record that established N/A and create no downstream record. Hold missing, unreadable or incomplete extractions for review. For mixed methods, use only the archival baseline.
+
+Check [reconstruction feasibility](../check-replication-feasibility/SKILL.md) for the assigned targets, including JAR referrals. Use the signed baseline review for earlier frozen assignments. If data preparation was required, verify the accepted `prepared` report first. Stop the affected route if either check is Blocked. Hold missing evidence, unresolved checks and pending approvals.
+
+Read the assigned `work_item.json`. Use **Author deposit** when `route` is `author_deposit`. Otherwise follow **Prepare one paper** and the remaining independent reconstruction instructions. Before each native launch verify the resolved working directory and every relative output path against the assigned private directory. Afterward, check the export locations recorded in the native log.
 
 ## Reassess feasibility
 
@@ -17,7 +21,7 @@ For `prepared_reconstruction`, read the assignment's frozen `preparation.json`. 
 
 The coordinator runs `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir PRIVATE_DIRECTORY` from the repository root. An execution fallback also supplies `--execution-review REVIEW.json`. Read the frozen input hashes, deposit and assessment paths, and the catalog paper ID, which can differ from the package ID. For a fallback, write code only for the targets in `handoff.uncovered_baselines`. For a deposit without runnable code, identify all baseline targets from the paper and deposit documentation.
 
-Write original analysis code using the deposited inputs. Combine them with verified local sources when the target requires additional variables. Follow the SAS preparation and Stata notebook conventions below where applicable, including direct package commands for the paper’s actual statistical procedure. Preserve experimental, repeated-measures and other nonregression tests in their original form. Document the comparison target, inputs, sample, estimator and omissions. Keep raw data and native logs in the private work directory.
+Write original analysis code using the deposited inputs. Combine them with verified local sources when the target requires additional variables. Follow the SAS preparation and Stata notebook conventions below where applicable, including direct package commands for the paper’s actual statistical procedure. Retain the eligible archival baseline models and their original estimators. Document the comparison target, inputs, sample, estimator and omissions. Keep raw data and native logs in the private work directory.
 
 Write `result.json` with `fits` and `limitations`. Give each fit a unique `model_id` and `result_set_id`, its `fidelity`, and an `execution_status` of `executed` or `blocked`. For each executed fit, give `execution_detail` and an `evidence_path` under `tables/` containing its native numerical result. Several fits can cite the same table. The review must include that table and the source code in `publish_files`. For a blocked fit, give the specific `blocked_reason`. For a fallback, supply the original `target_id` if it differs from the model ID. Keep numerical agreement separate from successful execution. Use relative paths in reviewed source, documentation and aggregate results.
 

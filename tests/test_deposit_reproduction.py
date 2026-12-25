@@ -31,6 +31,9 @@ class DepositReproductionTests(unittest.TestCase):
         self.assessment = self.root / f'output/feasibility_execution/packages/{self.pid}/assessment.json'
         self.catalog(self.folder)
         self.scope('no_runnable_code')
+        self.reconstruction = self.root / f'output/feasibility_reproduction/records/{self.paper}.json'
+        save(self.reconstruction, {'paper_id': self.paper, 'eligibility': 'eligible', 'classification': 'ready',
+                                   'assessments': [{'model_id': 'main', 'result_set_id': 'published'}]})
         self.review_file = self.case.parent / 'independent-review.json'
 
     def catalog(self, location):
@@ -43,6 +46,23 @@ class DepositReproductionTests(unittest.TestCase):
     def scope(self, readiness):
         save(self.assessment, {'package_id': self.pid, 'scopes': [
             {'id': 'full_pipeline', 'data_status': 'local_available', 'execution_readiness': readiness}]})
+
+    def test_new_deposit_requires_cleared_reconstruction_and_pins_its_check(self):
+        prior = deposit.read(self.reconstruction)
+        self.reconstruction.unlink()
+        with self.assertRaisesRegex(ValueError, 'check-replication-feasibility'):
+            deposit.freeze(self.root, self.pid)
+        for decision in ['blocked', 'not_applicable', 'undetermined', 'preparation_required']:
+            save(self.reconstruction, dict(prior, classification=decision))
+            with self.assertRaisesRegex(ValueError, 'feasibility is|preparation required'):
+                deposit.freeze(self.root, self.pid)
+        save(self.reconstruction, prior)
+        work = deposit.freeze(self.root, self.pid)
+        self.assertEqual(work['reconstruction_feasibility'], {
+            self.reconstruction.relative_to(self.root).as_posix(): pub.sha(self.reconstruction)})
+        save(self.reconstruction, dict(prior, classification='blocked'))
+        with self.assertRaisesRegex(ValueError, 'Checksum mismatch'):
+            deposit.verify_work(self.root, work, False)
 
     def test_ready_review_supersedes_an_unresolved_assessment_and_is_pinned(self):
         from scripts import feasibility_review as checks
@@ -112,7 +132,8 @@ class DepositReproductionTests(unittest.TestCase):
         save(sample, {'paper_id': self.paper, 'samples': [{'sample_id': 'participants',
              'sample_label': 'Experiment', 'sample_unit': 'participant',
              'sample_period': {'begin': None, 'end': None, 'years': []}, 'period_detail': 'Undated'}]})
-        save(models, {'paper_id': self.paper, 'models': []})
+        initial_models = [{'model_id': 'main', 'model_role': 'baseline'}]
+        save(models, {'paper_id': self.paper, 'models': initial_models})
         row.update(sample_path=sample.relative_to(self.root).as_posix(), model_path=models.relative_to(self.root).as_posix(),
                    reproduction_path=outcome.relative_to(self.root).as_posix(), execution_path=None,
                    feasibility_execution_path=self.assessment.relative_to(self.root).as_posix())
@@ -171,7 +192,7 @@ class DepositReproductionTests(unittest.TestCase):
             self.assertEqual(old_task['samples'][0]['sample_label'], 'Experiment')
             self.assertEqual(self.root/old_task['sources']['sample'], snapshots['samples'])
             self.assertEqual(self.root/old_task['sources']['models'], snapshots['models'])
-            self.assertEqual(extension.read(snapshots['models'])['models'], [])
+            self.assertEqual(extension.read(snapshots['models'])['models'], initial_models)
             self.assertEqual((extension.PUBLIC/self.paper/'report.json').read_bytes(), original_report)
             save(base/'years_7/inventory.json', inventory)
             original_snapshot = snapshots['samples'].read_bytes()
@@ -253,7 +274,7 @@ class DepositReproductionTests(unittest.TestCase):
         save(review, {'reviewer': 'author-reviewer', 'outcome': 'partial', 'publish_files': [],
                       'report': {'path': report.relative_to(self.root).as_posix(), 'sha256': pub.sha(report)},
                       'source_review': {'path': 'urn:sha256:' + 'a'*64, 'sha256': 'a'*64},
-                      'handoff': {'next_skill': 'reproduce-accounting-models', 'uncovered_baselines': ['main'],
+                      'handoff': {'next_skill': 'check-replication-feasibility', 'uncovered_baselines': ['main'],
                                   'coverage': {'done': {'verified': True, 'stage_id': 'table1', 'evidence': 'Verified rows.'},
                                                'main': {'verified': False, 'evidence': 'Required output missing.'}}}})
         other = self.root/'.local/unregistered'

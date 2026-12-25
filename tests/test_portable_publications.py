@@ -162,11 +162,13 @@ def test_new_campaign_adds_papers_and_publishes_only_the_accepted_attempt(tmp_pa
         reading=write(root/'papers/parsed'/f'{pid}.json',{})
         pdf=write(root/'papers/pdf'/f'{pid}.pdf',{})
         metadata.append({'paper_id':pid,'title':pid,'journal':'JAR','publication_year':2018})
-        write(root/'output/models/records'/f'{pid}.json',{'paper_id':pid,'models':[],'source_inputs':
+        baseline = {'model_id':'main', 'model_role':'baseline', 'dependent_variable':{'name':'Y'},
+                    'independent_variables':[], 'result_sets':[], 'dependencies':[]}
+        write(root/'output/models/records'/f'{pid}.json',{'paper_id':pid,'models':[baseline],'source_inputs':
               {key:{'path':str(p.relative_to(root)),'sha256':pub.sha(p)} for key,p in [('reading',reading),('pdf',pdf)]}})
         write(root/'output/samples/records'/f'{pid}.json',{'paper_id':pid,'samples':[]})
         write(root/'output/feasibility_reproduction/records'/f'{pid}.json',{'paper_id':pid,'requirements':[],
-              'assessments':[],'summary':{'baseline_models':0}})
+              'classification':'ready','assessments':[],'summary':{'baseline_models':1}})
     docs=root/'docs';docs.mkdir()
     (docs/'papers.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in metadata))
     runs.prepare('W1')
@@ -174,6 +176,12 @@ def test_new_campaign_adds_papers_and_publishes_only_the_accepted_attempt(tmp_pa
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(runs.prepare,['W2','W2']))
     assert [r['paper_id'] for r in json.loads(runs.CAMPAIGN.read_bytes())['papers']]==['W1','W2']
+    verdicts = root/'site/progress_overrides.json'
+    write(verdicts, {'cited': {'ids_by_verdict': {'blocked': ['W2']}}})
+    with pytest.raises(ValueError, match='decision is blocked'):
+        runs.assign('W2', 'build')
+    assert not (private/'papers/W2/attempt_01').exists()
+    write(verdicts, {})
     resource_catalog = root/'output/feasibility_reproduction/resources/catalog.json'
     resource_catalog.unlink()
     with pytest.raises(ValueError,match='local resource catalog'):

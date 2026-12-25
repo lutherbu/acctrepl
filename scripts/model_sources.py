@@ -11,6 +11,7 @@ import os
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import project_layout as layout
+from scripts.sample_scope import require_sample
 
 
 def regions(node):
@@ -53,6 +54,7 @@ def base_bytes(record, root=ROOT):
 
 
 def materialize(record, *, root=ROOT, crops=False, check=False, verify_inputs=False):
+    require_sample(root, record['paper_id'])
     save(root, record['base_specification'], base_bytes(record, root), check)
     if not (verify_inputs or crops):
         return

@@ -9,6 +9,11 @@ from pathlib import Path
 import re
 import tempfile
 
+if __package__:
+    from .sample_scope import excluded
+else:
+    from sample_scope import excluded
+
 
 PROJECT = Path(__file__).resolve().parents[1]
 # A record filename is its paper ID. A package directory is its package or paper ID.
@@ -83,7 +88,9 @@ def index_workflow(project, name):
             record, digest = payload(primary)
             if digest != receipt.get('outcome_sha256') or record.get('attempt') != attempt:
                 raise ValueError(f'Accepted outcome does not match receipt: {primary}')
-        if record.get(identity) != pid:
+        # An excluded paper has no extraction fields. Its canonical filename is the ID.
+        marker = name == 'samples' and excluded(record)
+        if not marker and record.get(identity) != pid:
             raise ValueError(f'{identity} does not match {pid}: {primary}')
         entry = {'id': pid, 'path': primary.relative_to(project).as_posix(), 'sha256': digest}
         if name in ('feasibility_reproduction', 'feasibility_execution'):
