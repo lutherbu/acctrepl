@@ -42,14 +42,18 @@ def save(root, ref, data, check=False):
         os.replace(f, dest)
 
 
-def materialize(record, *, root=ROOT, crops=False, check=False, verify_inputs=False):
+def base_bytes(record, root=ROOT):
+    """Recover the exact specification bytes for the distributed model record."""
     from importlib.util import spec_from_file_location, module_from_spec
     spec = spec_from_file_location('model_validation', root / 'skills/extract-accounting-models/scripts/validate_results.py')
     validator = module_from_spec(spec)
     spec.loader.exec_module(validator)
     base = validator.project_v1(layout.legacy_model(record, root))
-    data = (json.dumps(base, indent=2, ensure_ascii=False) + '\n').encode()
-    save(root, record['base_specification'], data, check)
+    return (json.dumps(base, indent=2, ensure_ascii=False) + '\n').encode()
+
+
+def materialize(record, *, root=ROOT, crops=False, check=False, verify_inputs=False):
+    save(root, record['base_specification'], base_bytes(record, root), check)
     if not (verify_inputs or crops):
         return
     refs = record['source_inputs']

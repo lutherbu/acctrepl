@@ -30,6 +30,58 @@ MARK = re.compile(r'\[redacted-path-[0-9a-f]{12}\]')
 AGENT = re.compile(r'/root/[\w.-]+(?:/[\w.-]+)*\Z')
 
 
+_PDF_PADDING = r'(?:[\x00-\x20\ufffd\s]|\[U\+00[01][0-9a-f]\])*'
+_FOOTER_PREFIX = r'\b(?:This\s+)?content\s+downloaded\s+from' + _PDF_PADDING
+_DOWNLOAD_FOOTER = re.compile(
+    _FOOTER_PREFIX +
+    r'(?:(?:[0-9]{1,3}\.){3}[0-9]{1,3}|[a-f0-9:]*:[a-f0-9:]*:[a-f0-9:]*)'
+    r'\s+on\s+[a-z]{3},\s+[0-9]{1,2}\s+[a-z]{3}\s+'
+    r'[0-9]{4}\s+[0-9]{1,2}:[0-9]{2}:[0-9]{2}\s+(?:UTC|GMT|AM|PM)\b'
+    r'(?:[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd]|\[U\+00[01][0-9a-f]\])*',
+    re.I)
+# Quotation length limits sometimes cut off the footer within the address.
+_CLIPPED_FOOTER = re.compile(_FOOTER_PREFIX + r'\d{1,3}(?:\.\d{1,3}){1,3}\.?\s*\Z', re.I)
+
+
+def redact_download_footer(text):
+    """Remove viewer-specific IP and timestamp stamps from portable PDF excerpts."""
+    marker = '[PDF download details removed]'
+    return _CLIPPED_FOOTER.sub(marker, _DOWNLOAD_FOOTER.sub(marker, text))
+
+
+_UNSAFE_DOWNLOAD = re.compile(
+    r'\bdownloaded\s+(?:by|from)\b.{0,128}?(?:(?:\d{1,3}\.){3}\d{1,3}\b|'
+    r'\b[a-f0-9:]*:[a-f0-9:]*:[a-f0-9:]+\s+on\b)', re.I | re.S)
+
+
+def check_download_privacy(value):
+    """Stop unfamiliar address stamps without guessing which text to delete."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            # Jupyter stores multiline text as either a string or an array of lines.
+            if (key in ('source', 'text', 'text/plain', 'text/html') and isinstance(item, list)
+                    and all(isinstance(line, str) for line in item)):
+                check_download_privacy(''.join(item))
+            else:
+                check_download_privacy(item)
+    elif isinstance(value, list):
+        for item in value:
+            check_download_privacy(item)
+    elif isinstance(value, str) and (_UNSAFE_DOWNLOAD.search(value) or _CLIPPED_FOOTER.search(value)):
+        raise ValueError('PDF download address in publication. Review the source excerpt privately.')
+
+
+def paper_excerpts(value):
+    """Leave the original document and every non-evidence field untouched."""
+    if isinstance(value, list):
+        return [paper_excerpts(item) for item in value]
+    if isinstance(value, dict):
+        return {key: (redact_download_footer(item)
+                      if key in ('data_section_full_text', 'quote') and isinstance(item, str)
+                      else paper_excerpts(item)) for key, item in value.items()}
+    return value
+
+
 def sha(file):
     with Path(file).open('rb') as f:
         return hashlib.file_digest(f, 'sha256').hexdigest()
@@ -187,6 +239,7 @@ class PublicPaths:
             clean = self.document(doc)
             if suffix == '.ipynb':
                 scrub_notebook_outputs(clean)
+            check_download_privacy(clean)
             if clean == doc:
                 return raw
             if suffix=='.ipynb':
@@ -196,6 +249,7 @@ class PublicPaths:
             return encode(clean)
         text = raw.decode('utf-8', errors='surrogateescape')
         clean = self.text(text)
+        check_download_privacy(clean)
         if suffix in ('.log', '.lst', '.smcl'):
             clean = public_runtime_text(clean)
         if suffix in CODE:

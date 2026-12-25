@@ -12,13 +12,13 @@ def _read(path):
 
 
 def display_paper_text(value):
-    """Expose PDF control glyphs in copied evidence without guessing the missing symbol."""
+    """Omit download stamps and display PDF control glyphs in copied evidence."""
     if isinstance(value, list):
         return [display_paper_text(entry) for entry in value]
     if isinstance(value, dict):
         return {
             key: (re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',
-                         lambda m: f'[U+{ord(m[0]):04X}]', entry)
+                         lambda m: f'[U+{ord(m[0]):04X}]', pub.redact_download_footer(entry))
                   if key in ('quote', 'data_section_full_text') and isinstance(entry, str)
                   else display_paper_text(entry))
             for key, entry in value.items()
@@ -106,6 +106,7 @@ def install(project, attempt):
                     doc.get('metadata', {}).pop('widgets', None)
                 else:
                     pub.scrub_notebook_outputs(doc)
+                pub.check_download_privacy(doc)
                 target.parent.mkdir(parents=True,exist_ok=True)
                 target.write_bytes(pub.encode(paths.document(doc)) if doc != _read(source) or paths.document(doc)!=doc
                                    else source.read_bytes())
@@ -116,7 +117,8 @@ def install(project, attempt):
         files = outcome['files']
         for name,digest in files.items():
             copy(name,digest)
-        copy('work_item.json')
+        # The work item is rebuilt below, after removing private PDF stamps.
+        original['work_item.json'] = pub.sha(pub.safe_regular(attempt/'work_item.json'))
         if prepared and pub.sha(copy('preparation.json', work['preparation_sha256'])) != work['preparation_sha256']:
             raise ValueError('The frozen preparation must already be portable')
         copy('stata.template.ipynb',work['template_sha256'])
@@ -146,6 +148,7 @@ def install(project, attempt):
             item['predecessor'] = None
         item['skill_sha256'] = tree_hash(out/'skill_snapshot')
         item['template_sha256'] = pub.sha(out/'stata.template.ipynb')
+        pub.check_download_privacy(item)
         (out/'work_item.json').write_bytes(pub.encode(item))
         statefile = attempt/'runtime/latest.json'
         state = _read(statefile) if statefile.is_file() else {'cells':{}}

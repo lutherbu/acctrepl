@@ -1,0 +1,93 @@
+{
+  "paper_id": "W3121545506",
+  "attempt": 2,
+  "required_commands": [
+    "asreg",
+    "esttab",
+    "estpost",
+    "estadd"
+  ],
+  "source_datasets": [
+    "AUDIT.FEED03_AUDIT_FEES",
+    "COMP.FUNDA",
+    "COMPSEG.WRDS_SEGMERGED",
+    "AUDIT.FEED01_AUDITORS",
+    "AUDIT.FEED08_AUDITOR_DURING",
+    "SDC.WRDS_MA_DETAILS",
+    "SDC.WRDS_NI_DETAILS",
+    "WRDSSEC.WCIKLINK_CUSIP",
+    "WRDSSEC.WCIKLINK_GVKEY",
+    "COMP.COMPANY",
+    "CRSP.CCMXPF_LINKTABLE",
+    "CRSP.DSENAMES"
+  ],
+  "samples": [
+    {
+      "sample_id": "uaf_firm_years",
+      "sas_file": "data/uaf.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "gvkey",
+        "year"
+      ],
+      "description": "Common complete-case positive USD audit-fee sample in 2000–2010, matched by dated CIK-GVKEY link to the unique nearest positive-assets Compustat annual row within 31 days; annual size deciles are formed among unique fee-linked clients before complete-case controls. SDC events use dated WCIKLINK_CUSIP links, supplemented only when absent by a unique issuer supported by overlapping CCM and historical DSENAMES NCUSIP intervals."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "uaf_audit_fee_model",
+      "result_set_id": "uaf_audit_fee_model_table1_panelB_mean",
+      "requirement_ids": [
+        "audit_fee_data",
+        "compustat_annual_panel",
+        "compustat_segments",
+        "auditor_engagement_identity",
+        "auditor_master",
+        "auditor_tenure",
+        "audit_opinion",
+        "merger_events",
+        "ipo_events",
+        "seo_events",
+        "public_debt_events",
+        "audit_compustat_link",
+        "sdc_issuer_link",
+        "size_decile_reference"
+      ],
+      "cell_id": "uaf_panel_b",
+      "table_basename": "tables/uaf_panelB_mean",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Use one positive USD fee row per AA company and actual FYE; exclude repeated fee keys rather than add snapshots or multiple auditor records.",
+        "Use unique nearest dated CIK-GVKEY-Funda match within 31 days; form annual size deciles among unique positive-asset matched fee clients before common complete-case filters.",
+        "Require observed same-currency contemporaneous geographic segments to compute FGN; unsupported SDC issuer links remain missing and do not become zero events.",
+        "Define LOSS from annual Compustat IB in the current and two prior fiscal years. IBC is a documented field alternative: it is missing on 40 final rows and changes nine flags on the common panel.",
+        "Define CLIENT from contiguous dated same-auditor FEED08 intervals clipped at fee FILE_DATE; require a supported current interval.",
+        "Use completed effective-date M&A events for acquirer or target; use settled, nonwithdrawn public primary common offerings and settled, nonwithdrawn public debt issues. Match events inside active dated issuer intervals. When the SEC CIK/CUSIP route is absent, supplement only with a unique dated CCM/NCUSIP issuer; preserve ambiguous and conflicting routes. Same-fiscal-year event matching is reported as a timing sensitivity.",
+        "Use pooled complete-case 1st/99th percentile winsorization for continuous variables and the documented conventional Francis high-litigation SIC ranges.",
+        "Average only estimable cell-specific coefficients; mean t statistics use the standard error of the available cell coefficient distribution."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "aa_fees",
+        "comp_funda",
+        "comp_segments",
+        "aa_auditors",
+        "aa_auditor_history",
+        "sdc_ma",
+        "sdc_new_issues",
+        "wrds_cik_cusip",
+        "wrds_cik_gvkey",
+        "comp_company"
+      ]
+    }
+  ],
+  "limitations": [
+    "The paper's reported 54,545 rows are a comparison target, not an eligibility rule. Conservative duplicate and date-link resolution may produce fewer rows.",
+    "Audit Analytics fee units are not independently verified; the intercept and mean log fee are therefore not directly comparable, though slope coefficients and log residuals are invariant to a common fee scale.",
+    "Size-decile ties are split deterministically using GVKEY and FYE after ordering on assets. The alternative complete-case breakpoint population is not used.",
+    "The paper does not specify fee snapshot selection, segment missingness, CLIENT interval handling, event timing/completion criteria, exact size population, or t-stat aggregation. These are documented best-effort choices.",
+    "The paper cites Francis et al. (1994) for LITRISK but does not reproduce its coding; the conventional SIC ranges need independent confirmation.",
+    "The paper's predicted-sign stars are partly one-tailed; exported p-values follow the template's two-sided convention.",
+    "The LOSS prose on p. 516 mentions discontinued operations, while the Table 1 note on p. 520 says income before extraordinary items and does not cite a Compustat item number. The legacy guide maps IB to A18 and IBC to A123; an aggregate common-panel check found nine loss-flag differences and 40 fewer IBC-complete rows. IB is retained as the primary interpretation."
+  ]
+}

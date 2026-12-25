@@ -41,4 +41,6 @@ Copy printed numeric text using the constructors. **Do not calculate** statistic
 
 Save the raw enrichment before finalization. Checkpoint each assigned paper with validation, source/raw/result hashes, concrete checks and unresolved items. Record text pages read separately from PDF pages actually viewed. Touch only assigned outputs, evidence and scratch files; keep worklists, sources, schemas and frozen instructions unchanged. Stop after completing the retained models and their related descriptives, without harvesting unrelated regressions.
 
+Keep download stamps out of quotes. For a passage spanning a stamp, the repository replaces the viewer's IP address and timestamp with `[PDF download details removed]` during publication and verifies the passage against the same cleaned source text. Preserve all article text and leave the original PDF and reading file unchanged.
+
 When publishing schema 3, pass the exact `--pdf`, `--paper-text` and `--project-root` to the derivation helper. Keep both relative paths and SHA-256 digests in `source_inputs`. Publish it from the repository root with `python3 scripts/publish_record.py models RECORD.json`.

@@ -12,6 +12,73 @@ from scripts import reproduction_runs as runs, update_paper_catalog as catalog
 from project_layout import runtime_executable
 
 
+@pytest.mark.parametrize('workflow', ['samples', 'models'])
+def test_extraction_publisher_removes_only_viewer_stamps(tmp_path, workflow):
+    root = tmp_path / 'checkout'
+    source = tmp_path / 'draft.json'
+    stamp = 'This content downloaded from\n\x00192.0.2.12 on Mon, 4 Jul 2022 12:04:30 UTC'
+    excerpt = 'Sales are in USD.\n' + stamp + '\nN=712.'
+    record = {'paper_id': 'W1', 'evidence': [{'page': 11, 'quote': excerpt}],
+              'data_section_full_text': excerpt, 'other': 'Filing downloaded from EDGAR.'}
+    source.write_bytes(pub.encode(record))
+    publish_record.publish(root, workflow, source)
+    target = root / 'output' / workflow / 'records/W1.json'
+    clean = json.loads(target.read_bytes())
+    assert clean['data_section_full_text'] == 'Sales are in USD.\n[PDF download details removed]\nN=712.'
+    assert clean['evidence'][0]['quote'] == clean['data_section_full_text']
+    assert clean['other'] == record['other']
+    assert source.read_bytes() == pub.encode(record)
+    assert publish_record.portable_extraction(clean) == clean
+    assert not (root / 'papers/extraction_snapshots').exists()
+    unknown = dict(record, other='Content downloaded by 192.0.2.12 at an unknown time')
+    source.write_bytes(pub.encode(unknown))
+    with pytest.raises(ValueError, match='PDF download address'):
+        publish_record.publish(root, workflow, source)
+    assert json.loads(target.read_bytes()) == clean
+
+
+def test_historical_snapshot_cannot_leak_a_download_address(tmp_path):
+    from scripts.frozen_extractions import preserve_replaced_extraction
+    old = {'paper_id': 'W1', 'data_section_full_text': 'Content downloaded from 192.0.2.12'}
+    p = tmp_path / 'output/samples/records/W1.json'
+    write(p, old)
+    write(tmp_path / 'output/feasibility_reproduction/records/W1.json',
+          {'paper_id': 'W1', 'provenance': {'sample_record_sha256': canonical_hash(old)}})
+    with pytest.raises(ValueError, match='PDF download address'):
+        preserve_replaced_extraction(tmp_path, 'samples', 'W1', p.read_bytes(),
+                                    pub.encode({'paper_id': 'W1', 'data_section_full_text': 'Clean'}))
+    assert not (tmp_path / 'papers/extraction_snapshots').exists()
+
+
+@pytest.mark.parametrize('partial', ['192.0', '192.0.2.', '192.0.2.1'])
+def test_clipped_download_stamps_match_public_page_marker(partial):
+    cut = 'Cash flows. This content downloaded from\n\x00' + partial
+    expected = 'Cash flows. [PDF download details removed]'
+    with pytest.raises(ValueError, match='PDF download address'):
+        pub.check_download_privacy({'quote': cut})
+    assert pub.redact_download_footer(cut) == expected
+    assert pub.redact_download_footer('Cash flows. This content downloaded from EDGAR.') == (
+        'Cash flows. This content downloaded from EDGAR.')
+
+
+def test_section_assembly_and_quote_validation_use_same_redaction():
+    import importlib
+    assemble = importlib.import_module('skills.extract-accounting-samples.scripts.assemble_data_sections')
+    source = 'Start.\nThis content downloaded from 2001:db8::1 on Mon, 4 Jul 2022 12:04:30 UTC\nEnd.'
+    page = {'page': 1, 'text': source}
+    result = assemble.assemble({'data_section_spans': [
+        {'page_begin': 1, 'page_end': 1, 'start_anchor': 'Start.', 'end_anchor': 'End.'}]},
+        {'pages': [page]})
+    clean = result['data_section_full_text']
+    assert clean == 'Start.\n[PDF download details removed]\nEnd.'
+    assert page['text'] == source
+    for name in ('samples.scripts.validate_extraction', 'models.scripts.validate_extraction',
+                 'models.scripts.validate_v1'):
+        validator = importlib.import_module('skills.extract-accounting-' + name)
+        assert validator.flat(source) == validator.flat(clean)
+        assert validator.flat(source) != validator.flat(clean.replace('End.', 'Different.'))
+
+
 @pytest.mark.parametrize('newline', ['\n', '\r\n'])
 def test_public_runtime_masks_software_registration_only(newline):
     paths = pub.PublicPaths('W123')

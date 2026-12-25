@@ -26,6 +26,27 @@ class ConversionTests(unittest.TestCase):
     def setUp(self):
         self.base, self.raw, self.data, self.paper = fixture()
 
+    def test_viewer_redaction_rebinds_base_and_migration_without_changing_estimates(self):
+        from scripts import model_sources, publication as pub, publish_record
+        row = deepcopy(self.data)
+        ev = row['models'][0]['independent_variables'][0]['evidence']
+        placeholder = 'This content downloaded from 192.0.2.2 on Mon, 4 Jul 2022 12:04:30 UTC'
+        ev[0] = {'page': 1, 'quote': ev[0]['quote'] + ' ' + placeholder}
+        paper = deepcopy(self.paper)
+        paper['pages'][0]['text'] += ' ' + placeholder
+        row['base_specification']['sha256'] = pub.byte_hash(model_sources.base_bytes(row))
+        original = layout.to_v3(row)
+        clean = publish_record.portable_extraction(original)
+        self.assertNotEqual(clean['base_specification'], original['base_specification'])
+        self.assertEqual(clean['base_specification']['sha256'], pub.byte_hash(model_sources.base_bytes(clean)))
+        self.assertEqual(clean['migration_provenance']['source_record_sha256'], layout.digest(layout.to_v2(clean)))
+        self.assertEqual(layout.to_v2(clean)['models'][0]['results'], row['models'][0]['results'])
+        self.assertEqual(validator.validate(clean, paper, base=json.loads(model_sources.base_bytes(clean))), [])
+        self.assertEqual(publish_record.portable_extraction(clean), clean)
+        original['base_specification']['sha256'] = '0' * 64
+        with self.assertRaisesRegex(ValueError, 'base specification'):
+            publish_record.portable_extraction(original)
+
     def assert_roundtrip(self, record):
         converted = layout.to_v3(record)
         self.assertEqual(layout.canonical(record), layout.canonical(layout.to_v2(converted)))

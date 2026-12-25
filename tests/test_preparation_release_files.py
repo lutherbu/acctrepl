@@ -32,6 +32,18 @@ class PublicationFileChecks(unittest.TestCase):
     def check(self, name, body):
         validate_public_file(name, body, paper_id=PID)
 
+    def test_pdf_stamps_are_rejected_in_notes_and_multiline_notebooks(self):
+        stamp = ['This content downloaded from\n', '192.0.2.1 on Thu, 1 Dec 2022 14:25:00 UTC']
+        with self.assertRaisesRegex(ValueError, 'PDF download address'):
+            self.check(BASE + '/design.md', ''.join(stamp).encode())
+        for source in (stamp, ''.join(stamp)):
+            notebook = {'cells': [{'cell_type': 'markdown', 'source': source}]}
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, 'PDF download address'):
+                self.check(BASE + '/stata.ipynb', encoded(notebook))
+        clean = {'cells': [{'cell_type': 'markdown', 'source': [
+            'Data downloaded from\n', 'EDGAR. [PDF download details removed]']}]}
+        self.check(BASE + '/stata.ipynb', encoded(clean))
+
     def test_public_metadata_and_clean_urls(self):
         self.check(PREPARATION, encoded({'paper_id': PID, 'notes': [
             'These are publicly available (https://www.sec.gov/edgar/search?year=2000).'],

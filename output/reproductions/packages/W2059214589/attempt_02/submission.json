@@ -1,0 +1,103 @@
+{
+  "paper_id": "W2059214589",
+  "attempt": 2,
+  "required_commands": [
+    "esttab",
+    "estpost"
+  ],
+  "source_datasets": [
+    "COMP.FUNDA",
+    "CRSP.CCMXPF_LINKTABLE",
+    "CRSP.DSENAMES",
+    "CRSP.MSENAMES",
+    "COMP.SECM"
+  ],
+  "samples": [
+    {
+      "sample_id": "eq4_matched",
+      "sas_file": "data/eq4_match.sas7bdat",
+      "dta_file": "data/eq4_matched/reg.dta",
+      "key": [
+        "variant",
+        "tripid",
+        "role"
+      ],
+      "description": "Outcome-complete, industry and asset matched short/medium/long tenure triplets for Equation (4), with primary broad opinion screen plus explicitly labeled sensitivity variants; repeated comparator firm-years are retained and counted."
+    },
+    {
+      "sample_id": "eq5_matched",
+      "sas_file": "data/eq5_match.sas7bdat",
+      "dta_file": "data/eq5_matched/reg.dta",
+      "key": [
+        "variant",
+        "tripid",
+        "role"
+      ],
+      "description": "Separate next-year-outcome complete, industry and asset matched short/medium/long tenure triplets for Equation (5), with primary broad opinion screen plus explicitly labeled sensitivity variants; repeated comparator firm-years are retained and counted."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "eq4_absolute_unexpected_accruals",
+      "result_set_id": "table2_eq4",
+      "requirement_ids": [
+        "r_compustat_financials",
+        "r_total_accruals",
+        "r_auditor_tenure",
+        "r_modified_opinion_events",
+        "r_auditor_change_events",
+        "r_operating_cashflows",
+        "r_crsp_ccm_link",
+        "r_crsp_listing_history"
+      ],
+      "cell_id": "w2059214589_eq4_baseline",
+      "table_basename": "tables/table2_eq4",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses direct OANCF for operating cash flow and IB minus OANCF for total accruals; the current annual vintage provides broad direct-cash-flow coverage from FY1988 and partial observations in FY1987.",
+        "Requires an identified clean AUOP code 1 at each annual record from t-2 through t+2; the broad modified-opinion screen excludes codes 2 through 5, including observed code 4 before 1988. Annual AU continuity is required at t-1, t, and t+1, with continuity across the 1989 mergers only from their legal effective dates.",
+        "Uses common SIC depth for both comparator groups, nearest book assets, deterministic GVKEY tie-breaks, and matching with replacement. The final one-percent cutoff removes whole triplets when any member is an extreme on an Equation (4) continuous variable.",
+        "Uses current-vintage Compustat with a dated CRSP SIC fallback only when SICH is missing, issuer-level CRSP listing age from the earliest qualifying common-share listing across date-valid P/C CCM links, and conventional OLS standard errors. A unique-PERMNO listing-age sample is reported as a sensitivity. The source-defined baseline uses PRCC_F. The price-verification sensitivity reads read-only COMP.SECM fiscal-dated rows in 1986–1995 with positive PRCCM and requires one same-date historical HIID-to-SECM IID match, CURCDM=USD, and PRCC_F/PRCCM agreement within 0.00001 before matching."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "in_comp_funda",
+        "in_crsp_ccm_link",
+        "in_crsp_names",
+        "in_crsp_msenames_sic"
+      ]
+    },
+    {
+      "model_id": "eq5_accrual_persistence",
+      "result_set_id": "table3_eq5",
+      "requirement_ids": [
+        "r_compustat_financials",
+        "r_auditor_tenure",
+        "r_modified_opinion_events",
+        "r_auditor_change_events",
+        "r_operating_cashflows",
+        "r_total_accruals"
+      ],
+      "cell_id": "w2059214589_eq5_baseline",
+      "table_basename": "tables/table3_eq5",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses the outcome-specific matched sample, direct OANCF and IB minus OANCF, and next-year OIADP divided by assets at t-1; direct OANCF limits the baseline to the usable observed overlap within FY1986-1995. Eq. (5) contains no share-price input; its accounting ratios use USD current, lagged, and next-year records.",
+        "Uses the same broad opinion, merger-aware tenure, SIC, nearest-asset, replacement, and triplet-level one-percent rules as the Equation (4) construction, but forms a separate pool and match before estimation.",
+        "The printed Equation (5) contains six regressors, no standalone SHORT or LONG terms, and conventional cross-sectional OLS standard errors. The Table 3 note uses one-tailed tests except for the intercept; exported Stata p-values are two-sided."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "in_comp_funda",
+        "in_crsp_ccm_link",
+        "in_crsp_msenames_sic"
+      ]
+    }
+  ],
+  "limitations": [
+    "Current Compustat vintage and local population differ from the 1995 research/full-coverage tapes. Event feeds provide aggregate dates only and are not bound to study issuers; annual AU/AUOP histories are used for the original period.",
+    "The inputs observe AUOP 4 in 22,330 annual rows from FY1974–1997 and AUOP 5 in five rows from FY1991–1996, while the code guide states a 1988 availability convention for codes 4 and 5. The broad primary screen treats code 4 as modified throughout its observed span; the narrow sensitivity allows code 4 and increases the final N to 2,064 in Eq. (4) and 3,258 in Eq. (5).",
+    "The baseline estimates use 747 Eq. (4) rows/249 triplets and 1,152 Eq. (5) rows/384 triplets, versus 2,463 and 2,280 published rows. Baseline triplets span FY1987–1995, with only one Eq. (4) and four Eq. (5) triplets in FY1987; direct OANCF is absent in FY1986, sparse in FY1987, and broader from FY1988. The article does not specify whether a one-percent tail exclusion should break matched triplets; the implementation removes a complete triplet when any member is outside a pooled cutoff, dropping 68 Eq. (4) and 105 Eq. (5) triplets. The Eq. (4) short estimate and Eq. (5) TA×SHORT estimate have signs opposite the paper; the TA×LONG estimate is positive and significant versus a positive but nonsignificant published estimate. No sample or specification is chosen by closeness to published results.",
+    "AGE is defined by the paper as years the company is listed. The issuer-level proxy takes the earliest CRSP common-share listing among P/C CCM links valid at the fiscal date. There are no firm-years with multiple concurrently valid linked PERMNOs in FY1986–1995, and a unique-link sensitivity has the same 747 Eq. (4) rows, 249 triplets and coefficients as baseline. This does not establish an earlier listing for a retired security whose CCM link has expired. The balance-sheet TA/derived OCF alternative uses a different eligible sample (N=912 Eq. (4), N=1,269 Eq. (5)) and does not isolate the definition change on identical rows. The 2004 Compustat guide identifies PRCCF as actual fiscal-year-end price and notes Canadian-company price currency; the annual extract has no separate security-price currency field, so price-currency uniformity is not certified by CURCD alone. A same-date COMP.SECM check finds 3,822 of 3,938 Eq. (4) eligible rows with unique HIID-to-IID currency links, all CURCDM=USD; 3,821 prices also agree within 0.00001. Among 747 baseline matched rows, 731 have the same verified USD price and 16 have no contemporaneous SECm security record. The verified-only sensitivity rebuilds the matched pool after this check. No confirmed currency mismatch is found among linked observations; CURCD and CURNCD alone do not establish traded-price currency. The pre-match strict-price check retains 3,821 of 3,938 eligible rows and yields 311 pre-trim and 244 final triplets (N=732). Its SHORT estimate is −0.0195685 (two-sided p=.025) and LONG is −0.009124 (p=.309), with signs and inference similar to baseline. The baseline remains qualified for 16 final observations without contemporaneous SECm issue coverage; the verified sensitivity excludes unverified rows before matching rather than imputing a price or currency."
+  ]
+}

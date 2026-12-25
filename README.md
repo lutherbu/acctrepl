@@ -73,6 +73,10 @@ Each model record binds the exact reading and PDF used for extraction. These can
 
 When a corrected extraction replaces an input to a published result, the original is retained under `papers/extraction_snapshots/<workflow>/<paper_id>/<sha256>.json`. Historical replications resolve their recorded input hashes there. A new per-paper assignment uses the current catalog records.
 
+Article PDFs and parsed pages stay local. The publisher replaces recognized viewer download stamps in sample sections, model quotes and feasibility evidence with `[PDF download details removed]`. Validators apply the same rule to the source excerpt. Publication stops if a download address remains, including in a proposed historical snapshot. Keep these records private until the passage and dependent checksums have been reviewed.
+
+In a reproduction work item, `skill_path` identifies the entry point. The `skill_sha256` field covers the entire `skill_snapshot/` directory. To verify it, use `tree_hash` in [reproduction_runs.py](scripts/reproduction_runs.py). It hashes a sorted mapping from relative filenames to file checksums and skips Python bytecode caches.
+
 ### Build a local resource catalog
 
 Build this catalog before starting a feasibility assessment or assigning a reproduction. Supply a directory containing your SAS `PROC CONTENTS` text listing named `data_description.txt` and a `README.md` describing your other resources. For SAS holdings, set `ACCTREPL_SAS_ROOT` to the absolute research-library root used in the listing. Sites using only the supported file or PostgreSQL resources can supply an empty `data_description.txt`. From the repository root, replace `../common` with your metadata directory.

@@ -1,0 +1,99 @@
+{
+  "paper_id": "W3126017435",
+  "attempt": 3,
+  "required_commands": [
+    "esttab",
+    "estpost",
+    "estadd",
+    "xtfmb"
+  ],
+  "source_datasets": [
+    "COMP.FUNDA",
+    "COMP.FUNDQ",
+    "CRSP.MSF",
+    "CRSP.MSI",
+    "CRSP.MSENAMES",
+    "CRSP.CCMXPF_LINKTABLE",
+    "IBES.STATSUM_EPSUS",
+    "IBES.STATSUMU_EPSUS",
+    "IBES.ACTU_EPSUS",
+    "WRDSAPPS.IBCRSPHIST",
+    "FRB.RATES_DAILY"
+  ],
+  "samples": [
+    {
+      "sample_id": "implied_risk_premium_firm_years",
+      "sas_file": "data/reg.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "gvkey",
+        "year"
+      ],
+      "description": "Firm-year observations for Table 7 Panel A Model 3 and labeled sensitivity comparisons, formed each June from 1979 through 1995 after date-valid forecasts, public accounting, a source-supported payout ratio, a stable June share basis, a valid EBO root, unique GVKEY-year keys, and complete model inputs."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "table7_panel_a_model3",
+      "result_set_id": "table7_panel_a_model3_mean",
+      "requirement_ids": [
+        "R-COMP-ANNUAL",
+        "R-COMP-QUARTERLY",
+        "R-CRSP-STOCK",
+        "R-CRSP-MARKET",
+        "R-CRSP-CLASS",
+        "R-COMPUSTAT-CRSP-LINK",
+        "R-IBES-SUMMARY",
+        "R-IBES-CRSP-LINK",
+        "R-IBES-SHARES",
+        "R-BM-BOOK",
+        "R-BM-MARKET",
+        "R-TREASURY-10Y",
+        "R-FF48-CLASSIFICATION",
+        "R-INDUS-LAGGED-PREMIUM"
+      ],
+      "cell_id": "fmb-estimation",
+      "table_basename": "tables/icc_model3",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "The Table 7 Panel A Model 3 response and lagged industry premium are estimated in percentage points; long-term growth remains decimal.",
+        "Four Newey-West lags are used because the paper does not report a bandwidth.",
+        "I/B/E/S unadjusted EPS forecasts and annual actuals are paired to current CRSP price/share units; CRSP shares substitute for unavailable current I/B/E/S shares.",
+        "June FPI 1 and FPI 2 forecasts share ticker and STATPERS, with FPI 2’s period end exactly twelve months after FPI 1’s; the latest June STATPERS is used.",
+        "Synthetic-book dividends are quarterly ex-date dollars per share from strictly after the prior fiscal year end through the current fiscal year end, converted to fiscal-year-end share units with COMP.FUNDQ AJEXQ; the prior Q4 dividend is excluded because its book value is already in the starting balance.",
+        "The synthetic update uses one date-valid ACTU record for EPS, its announcement date, and activation date; CRSP factors must be stable from fiscal year-end to June and from May to June.",
+        "Payout uses observed dividends over positive earnings, or observed dividends over 6% of positive total assets when observed earnings are negative; zero or missing earnings, missing dividends, and invalid denominators remain unsupported, and only valid ratios are clipped to [0,1].",
+        "The synthetic update follows the announcement-to-four-month month window even when a public quarterly CEQQ dated at or after the ACTU fiscal year end is available; the paper does not resolve whether such an interim book supersedes the synthetic balance within that interval.",
+        "Rows with a CRSP share-factor change between the May and June month ends are excluded because monthly data cannot establish whether that split occurred before or after the June I/B/E/S STATPERS.",
+        "The fit table includes a separate 1983+ timing sensitivity, same-observation CEQQ versus SEQQ B/M fits, and dated-SIC versus MSF.HSICCD header industry fits.",
+        "Only USD statement/forecast observations enter per-share valuation; statement currency switches are counted and adjacent-history ROE uses same-currency statements.",
+        "Quarterly RDQ and annual Q4RDQ must be strictly before STATPERS because date-only files do not identify within-day ordering; this conservative rule is not explicit in the paper."
+      ],
+      "input_ids": [
+        "local_comp_funda",
+        "local_comp_fundq",
+        "local_crsp_msf",
+        "local_crsp_msi",
+        "local_crsp_names",
+        "local_ccm_link",
+        "local_ibes_stats",
+        "local_ibes_link",
+        "local_frb_rates",
+        "ff48_sic_map",
+        "local_ibes_stats_unadj",
+        "local_ibes_actual_unadj"
+      ]
+    }
+  ],
+  "limitations": [
+    "The prepared FF48 SIC map does not identify its vintage, so equivalence to the paper’s cited 1997 map is unverified.",
+    "The repaired complete-case sample has 602–923 firms per year, below the Table 7 note’s reported 1,018–1,333 range; beta and forecast-dispersion coverage drive much of the difference. Repaired N is 847 in 1986 and 923 in 1995.",
+    "In 1979–1995, 21,742 matched June candidates include 99 with missing DVC, 83 with missing IB, and one observed zero IB; all 2,305 negative-IB observations have positive assets. Among 20,074 rows with other EBO inputs ready, payout support falls to 20,018. The predecessor step clipped 51 missing ratios to zero and formed five more ratios through its asset fallback despite missing or zero earnings. The broad panel retains 4,761 supported observed zero dividends as zero payout.",
+    "The payout correction reduces EBO roots by 56 (20,036 to 19,980) and lagged-industry peer observations by 51 (19,182 to 19,131), with the same 805 peer-industry-years covered. The full regression sample falls by 17 observations (13,788 to 13,771); mean adjusted R-squared changes from 0.62850939 to 0.62849850, and coefficient-specific inference conclusions are unchanged.",
+    "Across 1983–1995 there are 684 announcement-window requests, 561 supported synthetic books after date-valid actual, public book, dividend, currency, and share-basis checks, 558 unique EBO roots, and 353 complete-case baseline observations. An audit found and corrected an inclusive dividend-period lower bound that had counted the prior Q4 dividend twice.",
+    "The fitted Model 3 uses CRSP shares outstanding because no current I/B/E/S share-count field is present in the local EPS summary.",
+    "Table 7 reports Newey-West adjusted t-statistics but no bandwidth; the reconstruction uses four lags. xtfmb lag() stores diagonal coefficient covariance; the omnibus F is not interpreted.",
+    "Single matched I/B/E/S security forecasts can be imperfectly aligned with company-level market equity for issuers with multiple common share classes.",
+    "All final baseline rows have USD CURCDQ; the linked candidate population has no observed non-USD CURCDQ rows, though missing values are filtered. Annual ROE uses same-currency adjacent statements; no eligible FX conversion was required."
+  ]
+}

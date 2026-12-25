@@ -16,6 +16,7 @@ if (_layout_root / "project_layout.py").is_file():
     import sys as _layout_sys
     _layout_sys.path.insert(0, str(_layout_root))
     import project_layout as _layout
+    from scripts.publication import redact_download_footer
     Path = _layout.path_class(_layout_root)
 from urllib.parse import urlparse
 
@@ -155,6 +156,8 @@ def _local_path(locator, project):
 
 
 def _normalize(text):
+    if _layout:
+        text = redact_download_footer(text)
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
 
 
