@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from project_layout import runtime_executable
 from scripts import materialize_execution_inputs as inputs
+from scripts.sample_scope import require_package
 
 
 def runner():
@@ -49,6 +50,7 @@ def stata_libraries(resources, attempt, additional):
 
 def stage(package, attempt, *, authorization=None, stata_ado=()):
     recipe = json.loads((package / 'local_inputs.json').read_bytes())
+    require_package(ROOT, recipe['package_id'])
     if (attempt / 'work_item.json').exists() or (attempt / 'frozen').exists():
         raise ValueError('Use a fresh attempt directory')
     if not attempt.resolve().is_relative_to(ROOT / '.local'):
@@ -132,6 +134,7 @@ def main():
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     attempt = (args.attempt or ROOT / '.local/author_replays' / args.package_id / stamp).resolve()
     try:
+        require_package(ROOT, args.package_id)
         inputs.prepare(ROOT,args.package_id)
         print(stage(package,attempt,authorization=args.matlab_authorization,stata_ado=args.stata_ado))
     except (ValueError,OSError) as error:

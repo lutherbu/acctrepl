@@ -1,0 +1,20 @@
+
+|                      |          (1) |              |              |              |              |              |          (2) |              |              |              |              |              |
+|                      | FX supported |              |              |              |              |              |     USD only |              |              |              |              |              |
+|                      |        count |         mean |           sd |          p25 |          p50 |          p75 |        count |         mean |           sd |          p25 |          p50 |          p75 |
+| -------------------- | :----------: | :----------: | :----------: | :----------: | :----------: | :----------: | :----------: | :----------: | :----------: | :----------: | :----------: | :----------: |
+| Difference in future earnings response coefficient: high minus low |          134 |       -0.305 |       11.415 |       -4.864 |       -0.571 |        3.159 |          134 |       -0.305 |       11.415 |       -4.864 |       -0.571 |        3.159 |
+| Difference in relative firm-specific return variation |          134 |        0.190 |        0.081 |        0.133 |        0.175 |        0.236 |          134 |        0.190 |        0.081 |        0.133 |        0.175 |        0.236 |
+| Square root of total high- and low-pool firms |          134 |        6.816 |        1.498 |        5.657 |        6.633 |        7.746 |          134 |        6.816 |        1.498 |        5.657 |        6.633 |        7.746 |
+| Difference in mean log inflation-adjusted assets |          134 |        2.072 |        0.912 |        1.380 |        2.116 |        2.696 |          134 |        2.072 |        0.912 |        1.380 |        2.116 |        2.696 |
+| Difference in asset-weighted diversification |          134 |        1.077 |        0.843 |        0.404 |        0.970 |        1.649 |          134 |        1.077 |        0.843 |        0.404 |        0.970 |        1.649 |
+| Difference in five-year earnings-change volatility |          134 |        0.084 |        0.088 |        0.028 |        0.062 |        0.108 |          134 |        0.084 |        0.088 |        0.028 |        0.062 |        0.108 |
+| Difference in annual standard deviation of monthly betas |          134 |        0.029 |        0.025 |        0.010 |        0.023 |        0.038 |          134 |        0.029 |        0.025 |        0.010 |        0.023 |        0.038 |
+| Difference in annual variance of monthly betas |          134 |        0.013 |        0.012 |        0.003 |        0.010 |        0.021 |          134 |        0.013 |        0.012 |        0.003 |        0.010 |        0.021 |
+| Difference in conventional CAPM beta volatility |          134 |        0.553 |        0.344 |        0.312 |        0.496 |        0.761 |          134 |        0.553 |        0.344 |        0.312 |        0.496 |        0.761 |
+| Difference in asset-weighted institutional ownership |          134 |        0.198 |        0.121 |        0.111 |        0.183 |        0.277 |          134 |        0.198 |        0.121 |        0.111 |        0.183 |        0.277 |
+| Difference in asset-weighted research and development to assets |          134 |        0.021 |        0.021 |        0.004 |        0.015 |        0.028 |          134 |        0.021 |        0.021 |        0.004 |        0.015 |        0.028 |
+| Difference in prior-year value-weighted return |          134 |        0.221 |        0.160 |        0.092 |        0.197 |        0.341 |          134 |        0.221 |        0.160 |        0.092 |        0.197 |        0.341 |
+| Difference in future-dividend explanatory power |          134 |        0.003 |        0.313 |       -0.189 |       -0.005 |        0.162 |          134 |        0.003 |        0.313 |       -0.189 |       -0.005 |        0.162 |
+| Observations         |          134 |              |              |              |              |              |          134 |              |              |              |              |              |
+

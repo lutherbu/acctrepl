@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import project_layout as layout
 from scripts.materialize_execution_inputs import SAS_SUFFIXES, validate_sas_members
+from scripts.sample_scope import package_papers
 
 # Resolve filesystem IO without editing paths inside hash-bound legacy records.
 Path = layout.path_class(ROOT)
@@ -280,6 +281,9 @@ def initialize_paper(item_path, assessment_path, targets_path=None):
     assessment_path=plain(assessment_path,file=True)
     item, assessment=read(item_path),read(assessment_path)
     pid=assessment['package_id']
+    from scripts.feasibility_review import check_run_barriers
+    for paper in package_papers(ROOT, pid):
+        check_run_barriers(ROOT, paper, pid)
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*',pid):
         raise ValueError('Invalid package ID')
     scopes = {scope['id']: scope for scope in assessment['scopes']}
@@ -420,6 +424,9 @@ def _input_files(item, policy):
 
 
 def prepare(package_id,phase,case,*,campaign=BASE,policy_path=None):
+    from scripts.feasibility_review import check_run_barriers
+    for paper in package_papers(ROOT, package_id):
+        check_run_barriers(ROOT, paper, package_id)
     campaign,_=resolve(campaign)
     if phase not in {'pilot','full'} or type(case) is not int or case<1:
         raise ValueError('A valid pilot/full case number is required')
@@ -1147,7 +1154,7 @@ def baseline_handoff(targets, coverage, draft):
             missing.append(target)
         else:
             raise ValueError('Each target needs a boolean verified status')
-    return {'next_skill': 'reproduce-accounting-models' if missing else None,
+    return {'next_skill': 'check-replication-feasibility' if missing else None,
             'uncovered_baselines': missing, 'coverage': coverage}
 
 

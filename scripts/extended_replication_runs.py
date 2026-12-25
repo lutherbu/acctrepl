@@ -25,6 +25,7 @@ from scripts import reproduction_runs as reproduction
 from scripts import deposit_reproduction
 from scripts.feasibility_verdict import matches_frozen_input
 from scripts.frozen_extractions import find_extraction
+from scripts.sample_scope import require_paper
 
 BASE = ROOT / '.local/runs/extended_replications'
 SKILL = ROOT / 'skills/replicate-extended-samples'
@@ -110,6 +111,8 @@ def locked(path):
 
 
 def inventory(paper=None):
+    if paper is not None:
+        require_paper(ROOT, paper)
     with layout.active_path('papers_jsonl').open('rb') as f:
         selected = [row for row in map(json.loads, f)
                     if (paper is None or row['paper_id'] == paper)
@@ -119,6 +122,7 @@ def inventory(paper=None):
     result = []
     for row in selected:
         pid = row['paper_id']
+        require_paper(ROOT, pid)
         previous = read(inside(ROOT, row['reproduction_path'])) if row['reproduction_path'] else None
         # Keep separate deposit follow-ups out of the historical batch inventory.
         deposit = previous is not None and previous.get('route') == 'author_deposit'

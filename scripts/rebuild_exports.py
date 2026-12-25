@@ -10,6 +10,7 @@ import tempfile
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 from scripts import rebuild_indexes as indexes
+from scripts.sample_scope import excluded
 
 EXPORTS = {'samples': 'samples/sample_extractions.jsonl', 'models': 'models/model_results.jsonl',
            'feasibility_reproduction': 'feasibility_reproduction/feasibility_checks.jsonl',
@@ -43,6 +44,8 @@ def rebuild(project, names, destination, *, check=False):
                     record, digest = indexes.payload(project / item['path'])
                     if digest != item['sha256']:
                         raise ValueError(f"Record changed while exporting: {item['path']}")
+                    if name == 'samples' and excluded(record):
+                        record = {'paper_id': item['id'], **record}
                     out.write((json.dumps(record, ensure_ascii=False, allow_nan=False) + '\n').encode())
             if check and (not target.is_file() or indexes.sha(target) != indexes.sha(draft)):
                 raise ValueError(f'Missing or stale export: {target}')

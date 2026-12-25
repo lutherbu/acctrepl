@@ -7,10 +7,12 @@ from pathlib import Path
 import sys
 
 if __package__:
+    from .sample_scope import screened_out as outside_scope
     from .feasibility_verdict import LABELS, execution_verdict, reproduction_verdict
     from .rebuild_indexes import PROJECT, encoded, index_workflow
     from .update_paper_catalog import _atomic_write
 else:
+    from sample_scope import screened_out as outside_scope
     from feasibility_verdict import LABELS, execution_verdict, reproduction_verdict
     from rebuild_indexes import PROJECT, encoded, index_workflow
     from update_paper_catalog import _atomic_write
@@ -157,6 +159,7 @@ def _cohort_results(root, overrides=None):
     cited_ids = set()
     papers, packages = {}, {}
     package_papers = {}
+    screened_out = set()
     selected_papers = []
     with (root / 'docs/papers.jsonl').open(encoding='utf-8') as catalog:
         for line in catalog:
@@ -164,6 +167,8 @@ def _cohort_results(root, overrides=None):
                 continue
             row = json.loads(line)
             paper_id = row['paper_id']
+            if outside_scope(root, paper_id):
+                screened_out.add(paper_id)
             # A DOI can occur in more than one catalog row or more than one JAR package.
             identity = (row.get('doi') or '').strip().lower() or paper_id
             papers[paper_id] = identity
@@ -183,6 +188,8 @@ def _cohort_results(root, overrides=None):
     attempted, executed, from_scratch_ran = set(), set(), set()
     reconstructed_packages = set()
     for paper_id, path in _publications(root, 'reproductions').items():
+        if paper_id in screened_out:
+            raise ValueError(f'Archive the reproduction for N/A paper {paper_id}')
         run = json.loads(path.read_bytes())
         identity = papers[paper_id]
         # A JAR package may supply only documentation. Its assigned reconstruction
@@ -200,6 +207,9 @@ def _cohort_results(root, overrides=None):
             else:
                 from_scratch_ran.add(paper_id)
     for paper_id in sorted(cited_ids):
+        if paper_id in screened_out:
+            _count(cited, 'not_applicable', False, by_id.get(paper_id) == 'not_applicable')
+            continue
         assessment = _record(feasibility, paper_id)
         status = _paper_class(assessment, mappings['independent_reconstruction'])
         override = by_id.get(paper_id, rules.get(status))
@@ -219,6 +229,11 @@ def _cohort_results(root, overrides=None):
     if executions.keys() - packages.keys():
         raise ValueError('Author execution has no corresponding package in the catalog')
     for package_id, identity in sorted(packages.items()):
+        if package_papers[package_id] in screened_out:
+            if package_id in executions:
+                raise ValueError(f'Archive the execution for N/A package {package_id}')
+            _count(jar, 'not_applicable', False, by_id.get(package_id) == 'not_applicable')
+            continue
         assessment = _record(feasibility, package_id)
         report = _record(executions, package_id)
         selected = _package_inputs(assessment, report, mappings['author_package'])

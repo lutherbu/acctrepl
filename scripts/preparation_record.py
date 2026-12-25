@@ -13,6 +13,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 from scripts import publication as pub
 from scripts import preparation_paths as paths
+from scripts.sample_scope import require_paper
 from scripts.frozen_extractions import find_extraction
 from scripts.preparation_release_files import validate_public_file
 from scripts.rebuild_indexes import encoded
@@ -79,6 +80,7 @@ def skill_digest(root, pid=None):
 
 def template(root, pid, cohort=None):
     root = Path(root).resolve()
+    require_paper(root, pid)
     row = catalog_row(root, pid)
     if not cohort:
         from scripts.site_progress import preparation_selection
@@ -263,6 +265,7 @@ def validate_record(root, record, *, with_data=False, required_only=False):
         e = errors[0]
         raise ValueError(f'{e.json_path}: {e.message}')
     pid = record['paper_id']
+    require_paper(root, pid)
     try:
         check_public_text(record)
         validate_public_file((RECORDS / (pid + '.json')).as_posix(), encoded(record), paper_id=pid)

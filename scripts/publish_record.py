@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts import publication as pub, rebuild_indexes
+from scripts import publication as pub, rebuild_indexes, sample_scope
 from scripts.feasibility_verdict import classify
 from scripts.frozen_extractions import preserve_replaced_extraction
 
@@ -81,11 +81,21 @@ def publish(project, workflow, source, *, item=None, review=None):
     root = Path(project).resolve()
     source = pub.safe_regular(Path(source).absolute())
     raw = read(source)
-    pid = raw['package_id' if workflow=='feasibility_execution' else 'paper_id']
+    marker = workflow == 'samples' and sample_scope.excluded(raw)
+    if marker and source.suffix != '.json':
+        raise ValueError('Supply an N/A marker named PAPER_ID.json')
+    pid = source.stem if marker else raw['package_id' if workflow=='feasibility_execution' else 'paper_id']
     if not rebuild_indexes.ID.fullmatch(pid) or pid in ('.','..'):
         raise ValueError('Invalid publication identity')
     policy = pub.PublicPaths(pid)
+    if marker:
+        sample_scope.check_retirement(root, pid)
+    if workflow == 'models':
+        sample_scope.require_sample(root, pid)
+        if sample_scope.no_regression(raw):
+            sample_scope.check_retirement(root, pid, keep_model=True)
     if workflow=='feasibility_execution':
+        sample_scope.require_package(root, pid)
         if not item or not review:
             raise ValueError('Supply the frozen work item and its accepted independent review')
         item, review = (pub.safe_regular(Path(p).absolute()) for p in (item,review))

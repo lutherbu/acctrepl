@@ -126,6 +126,34 @@ class ManualVerdictTests(unittest.TestCase):
                      'jar': {'reclassify': {'undetermined': 'public_acquisition_required'}}}
         (self.root/'site/progress_overrides.json').write_text(json.dumps(overrides))
 
+    def test_sample_screen_survives_retirement_of_both_assessments(self):
+        folder = self.root / 'output/samples/records'
+        folder.mkdir(parents=True)
+        for paper in ['W100', 'jar-111111111111']:
+            (folder / (paper + '.json')).write_text('{"uses_archival_data":false}\n')
+        path = self.root / 'output/feasibility_execution/packages/jar-111111111111'
+        (path / 'assessment.json').unlink()
+        path.rmdir()
+        counts = cohort_progress(self.root)
+        for group in ('cited', 'jar'):
+            self.assertEqual(counts[group]['classes']['not_applicable'], {'executed': 0, 'unexecuted': 1})
+        self.assertEqual(counts['project']['executed_papers'], 0)
+
+    def test_zero_model_has_priority_and_text_unavailable_is_not_zero(self):
+        folder = self.root / 'output/models/records'
+        folder.mkdir(parents=True)
+        for paper in ['W100', 'W101', 'jar-111111111111']:
+            status = 'text_unavailable' if paper == 'W101' else 'no_baseline_regression'
+            (folder / (paper + '.json')).write_text(json.dumps(
+                {'paper_id': paper, 'status': status, 'models': []}))
+        path = self.root / 'output/feasibility_execution/packages/jar-111111111111'
+        (path / 'assessment.json').unlink()
+        path.rmdir()
+        counts = cohort_progress(self.root)
+        for group in ('cited', 'jar'):
+            self.assertEqual(counts[group]['classes']['not_applicable'], {'executed': 0, 'unexecuted': 1})
+        self.assertEqual(counts['project']['executed_papers'], 0)
+
     def test_id_assignments_and_scope_rule_are_distinct(self):
         before = {p: p.read_bytes() for p in (self.root/'output').rglob('assessment.json')}
         data = cohort_progress(self.root)
@@ -514,7 +542,9 @@ class PaperBrowserTests(unittest.TestCase):
         search.fill(doi)
         self.page.get_by_role('heading', name='1 catalog record', exact=True).wait_for()
         self.page.get_by_label('Journal', exact=True).select_option(row['journal'])
-        self.page.get_by_label('Workflow', exact=True).select_option('feasibility_execution')
+        self.assertEqual(len(row['jar_packages']), 1)
+        workflow = 'feasibility_execution' if row['feasibility_execution_path'] else 'samples'
+        self.page.get_by_label('Workflow', exact=True).select_option(workflow)
         saved = self.page.url
         self.page.locator('.paper-title').first.click()
         self.page.get_by_role('heading', name='Paper overview').wait_for()
@@ -525,6 +555,25 @@ class PaperBrowserTests(unittest.TestCase):
         self.assertEqual(search.input_value(), doi)
         self.page.go_forward()
         self.page.get_by_role('heading', name='Paper overview').wait_for()
+
+    def test_nonarchival_screen_without_sample_fields(self):
+        row = next(r for r in self.rows if r.get('sample_path'))
+        self.page.route(self.base + row['sample_path'], lambda route: route.fulfill(json={'uses_archival_data': False}))
+        self.visit(paper=row['paper_id'], view='samples')
+        self.page.get_by_text('This paper has no eligible archival study.', exact=False).wait_for()
+        self.page.get_by_text('Full JSON', exact=True).click()
+        self.page.get_by_text('uses_archival_data', exact=False).first.wait_for()
+
+    def test_empty_model_distinguishes_checked_zero_from_unavailable(self):
+        rows = [r for r in self.rows if r.get('model_path')]
+        for row, (status, message) in zip(rows, [
+                ('no_baseline_regression', 'N/A · No baseline regression.'),
+                ('text_unavailable', 'Model extraction needs review.')]):
+            self.page.route(self.base + row['model_path'], lambda route: route.fulfill(json={
+                'paper_id': row['paper_id'], 'status': status, 'results_status': status, 'models': []}))
+            self.visit(paper=row['paper_id'], view='models')
+            self.page.get_by_text(message, exact=False).first.wait_for()
+        self.assertGreaterEqual(len(rows), 2)
 
     def test_seven_workflow_summaries_and_full_json(self):
         flows = [('samples', 'sample_path'), ('models', 'model_path'),

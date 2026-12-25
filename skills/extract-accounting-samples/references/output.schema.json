@@ -4,8 +4,12 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "uses_archival_data": {
+      "type": "boolean",
+      "description": "At least one eligible substantive study analyzes archival observations. Statistical demonstrations, research-design comparisons, structural estimation and field experiments alone do not qualify. A separate archival study or an accounting measure tested on archival records can qualify. False is the entire N/A document, identified by its filename."
+    },
     "schema_version": {
-      "const": "1.0"
+      "enum": ["1.0", "1.1"]
     },
     "paper_id": {
       "type": "string",
@@ -496,17 +500,53 @@
       "maxItems": 50
     }
   },
-  "required": [
-    "schema_version",
-    "paper_id",
-    "doi",
-    "status",
-    "paper_text_file",
-    "primary_sample_id",
-    "samples",
-    "data_section_full_text",
-    "data_section_spans",
-    "data_section_status",
-    "review_notes"
-  ]
+  "if": {
+    "required": ["uses_archival_data"],
+    "properties": {"uses_archival_data": {"const": false}}
+  },
+  "then": {"maxProperties": 1},
+  "else": {
+    "required": [
+      "schema_version",
+      "paper_id",
+      "doi",
+      "status",
+      "paper_text_file",
+      "primary_sample_id",
+      "samples",
+      "data_section_full_text",
+      "data_section_spans",
+      "data_section_status",
+      "review_notes"
+    ],
+    "oneOf": [
+      {
+        "description": "Legacy extraction retained verbatim",
+        "properties": {"schema_version": {"const": "1.0"}},
+        "not": {"required": ["uses_archival_data"]}
+      },
+      {
+        "properties": {
+          "schema_version": {"const": "1.1"},
+          "status": {"const": "text_unavailable"},
+          "primary_sample_id": {"type": "null"},
+          "samples": {"maxItems": 0},
+          "data_section_full_text": {"const": ""},
+          "data_section_spans": {"maxItems": 0},
+          "data_section_status": {"const": "text_unavailable"},
+          "review_notes": {"minItems": 1}
+        },
+        "not": {"required": ["uses_archival_data"]}
+      },
+      {
+        "required": ["uses_archival_data"],
+        "properties": {
+          "schema_version": {"const": "1.1"},
+          "uses_archival_data": {"const": true},
+          "status": {"enum": ["complete", "needs_review"]},
+          "samples": {"minItems": 1}
+        }
+      }
+    ]
+  }
 }

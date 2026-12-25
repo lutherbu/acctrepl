@@ -5,7 +5,11 @@ description: Verify, pilot and acquire the original-period inputs to a paper's b
 
 # Prepare reproduction data
 
+Check the sample and model records before starting. Stop at N/A if the sample has `uses_archival_data: false` or a completed model extraction reports `status: no_baseline_regression` with `models: []`. Keep the record that established N/A and create no downstream record. Hold missing, unreadable or incomplete extractions for review. For mixed methods, use only the archival baseline.
+
 Work on the assigned catalog paper. Write one private draft conforming to [output.schema.json](references/output.schema.json). From the project root run `python scripts/preparation_record.py template --paper PAPER_ID --output DRAFT`. The template carries the input hashes and exact baseline fit IDs. The coordinator supplies the working directory and, for JAR, the deposit identity.
+
+Use this step when the selected feasibility decision calls for data preparation. For a JAR reconstruction referral, check the reconstruction assessment alongside the package scope. Match the same model IDs and document any dependency on deposited files. Stop a Blocked or N/A route. Return uncertainty or a pending approval for review. Only a verified, accepted `prepared` report releases required data to the selected execution or reproduction route.
 
 ## Scratch and final output
 

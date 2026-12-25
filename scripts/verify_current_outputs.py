@@ -16,6 +16,7 @@ from scripts import update_paper_catalog as catalog
 from scripts import feasibility_review, prepared_reproduction, publication as pub
 from scripts.feasibility_verdict import reviewed_bytes, classify, matches_frozen_input
 from scripts.frozen_extractions import find_extraction
+from scripts.sample_scope import check_retirement, excluded, no_regression
 from project_layout import PATHS
 
 
@@ -72,6 +73,10 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
             d = read(f)
             if wf in ('samples', 'models', 'feasibility_reproduction', 'feasibility_execution'):
                 pub.check_download_privacy(d)
+            if wf == 'samples' and excluded(d):
+                check_retirement(root, item['id'])
+            if wf == 'models' and no_regression(d):
+                check_retirement(root, item['id'], keep_model=True)
             parent = f.parent
             counts[wf] += 1
             if ix.WORKFLOWS[wf][0]=='records':

@@ -74,7 +74,7 @@ def validate(data, paper=None):
     registry = Registry().with_resource(databases_path.resolve().as_uri(), Resource.from_contents(databases))
     errors = [f"{'/'.join(map(str,e.absolute_path))}: {e.message}" for e in
               jsonschema.Draft202012Validator(schema, registry=registry).iter_errors(data)]
-    if errors:
+    if errors or data.get('uses_archival_data') is False:
         return errors
     commercial = {name:databases.get('x-aliases',{}).get(name,[]) for name in databases['enum']}
     known_spellings = {letters(alias) for name,aliases in commercial.items() for alias in [name]+aliases}
@@ -199,5 +199,8 @@ if __name__ == '__main__':
     data = json.loads(args.result.read_text())
     paper = json.loads(args.paper_text.read_text()) if args.paper_text else None
     errors = validate(data, paper)
+    if not errors and data.get('uses_archival_data') is False and paper is not None:
+        if args.result.name != f"{paper['paper_id']}.json":
+            errors.append('N/A filename does not match the reading copy paper_id')
     print(json.dumps({'valid': not errors, 'errors': errors}, ensure_ascii=False, indent=2))
     sys.exit(bool(errors))

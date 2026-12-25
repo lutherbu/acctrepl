@@ -9,10 +9,12 @@ import re
 import tempfile
 
 if __package__:
+    from .sample_scope import require_paper
     from . import publication as pub
     from .feasibility_verdict import execution_verdict
     from .rebuild_indexes import PROJECT, rebuild
 else:
+    from sample_scope import require_paper
     import publication as pub
     from feasibility_verdict import execution_verdict
     from rebuild_indexes import PROJECT, rebuild
@@ -79,7 +81,8 @@ def execution_handoff(review_path, report_path, pid, scope):
     if (not review.get('reviewer') or report.get('package_id') != pid or report.get('scope_id') != scope
             or report.get('outcome') not in {'blocked', 'failed', 'partial', 'completed'}
             or report.get('outcome') != review.get('outcome')
-            or handoff.get('next_skill') != 'reproduce-accounting-models'
+            # Previously signed handoffs used the name of the eventual builder.
+            or handoff.get('next_skill') not in ('check-replication-feasibility', 'reproduce-accounting-models')
             or not isinstance(missing, list) or not missing or not isinstance(coverage, dict)):
         raise ValueError('A reviewed execution with unresolved baseline targets is required')
     verified = {stage['stage_id'] for stage in report['stage_results']
@@ -145,6 +148,7 @@ def accepted_handoff(root, review_path, pid, scope):
 
 def freeze(root, package_id, execution_review=None):
     paper, unit, deposit = catalog_unit(root, package_id)
+    require_paper(root, paper['paper_id'])
     assessment_path = f'output/feasibility_execution/packages/{package_id}/assessment.json'
     assessment = pub.inside(root, assessment_path)
     record = read(assessment)
@@ -152,7 +156,7 @@ def freeze(root, package_id, execution_review=None):
     scope = scopes.get('analysis_only', scopes.get('full_pipeline'))
     if record['package_id'] != package_id or not scope:
         raise ValueError('The deposit and feasibility assessment must describe the same package')
-    from scripts.feasibility_review import reviewed_package_route
+    from scripts.feasibility_review import reconstruction_binding, reviewed_package_route
     verdict, route, scope, review = reviewed_package_route(root, package_id, assessment, scope, paper['paper_id'])
     handoff = None
     if verdict != 'ready':
@@ -163,7 +167,9 @@ def freeze(root, package_id, execution_review=None):
         handoff = accepted_handoff(root, execution_review, package_id, scope['id'])
     elif route != 'reproduce':
         raise ValueError('This package needs a reviewed author-code attempt before reproduction')
+    binding = reconstruction_binding(root, paper['paper_id'], package_id)
     return {'version': 1, 'route': ROUTE, 'paper_id': paper['paper_id'], 'package_id': package_id,
+            'reconstruction_feasibility': binding,
             'title': paper['title'], 'doi': paper['doi'], 'scope_id': scope['id'],
             'assessment_path': assessment_path, 'assessment_sha256': pub.sha(assessment),
             'deposit_path': unit['package_path'], 'input_hashes': input_hashes(root, deposit), 'handoff': handoff,
@@ -224,6 +230,17 @@ def verify_work(root, work, with_data):
     expected_routes = {'execute', 'prepare_and_execute'} if handoff else {'reproduce'}
     if verdict != 'ready' or route not in expected_routes:
         raise ValueError('The assignment differs from the assessed route')
+    # Previously accepted assignments predate the separate reconstruction check.
+    if 'reconstruction_feasibility' in work:
+        paper_id = paper['paper_id']
+        pins = work['reconstruction_feasibility']
+        main = f'output/feasibility_reproduction/records/{paper_id}.json'
+        allowed = {main, f'output/feasibility_reproduction/reviews/{paper_id}.json',
+                   f'output/preparations/records/{paper_id}.json'}
+        if not isinstance(pins, dict) or main not in pins or not set(pins) <= allowed:
+            raise ValueError('Invalid reconstruction feasibility references')
+        for name, digest in pins.items():
+            match_hash(pub.inside(root, name), digest)
     if handoff and (not handoff.get('uncovered_baselines') or any(not re.fullmatch('[a-f0-9]{64}', handoff[key])
                     for key in ('review_sha256', 'report_sha256'))):
         raise ValueError('Invalid execution handoff')

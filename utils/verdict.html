@@ -173,6 +173,23 @@ async function readAssessment(row, subject, contract, readJSON) {
   const subjects = subjectsFor(row);
   const {cohort, id} = subject;
   if (!subjects.some(s => s.cohort === cohort && s.id === id)) throw new Error("Subject does not belong to this paper.");
+  if (!row.feasibility_reproduction_path && !row.feasibility_execution_path) {
+    if (row.model_path) {
+      const path = "output/models/records/" + row.paper_id + ".json";
+      if (row.model_path !== path) throw new Error("Invalid model path for " + row.paper_id);
+      const record = await readJSON(path);
+      if (record.paper_id !== row.paper_id) throw new Error("Model ID does not match " + row.paper_id);
+      if (record.status === "no_baseline_regression") {
+        if (!Array.isArray(record.models) || record.models.length) throw new Error("Inconsistent model record for " + row.paper_id);
+        return {screenedOut:true, noBaseline:true};
+      }
+    } else if (row.sample_path) {
+      const path = "output/samples/records/" + row.paper_id + ".json";
+      if (row.sample_path !== path) throw new Error("Invalid sample path for " + row.paper_id);
+      const sample = await readJSON(path);
+      if (sample.uses_archival_data === false) return {screenedOut:true};
+    }
+  }
   const approach = cohort === "cited" ? "independent_reconstruction" : "author_package";
   const mapping = contract.x_status_mappings[approach];
   function mapped(status) {
@@ -226,6 +243,7 @@ async function readAssessment(row, subject, contract, readJSON) {
 }
 
 function classify(cohort, assessment, assignedData) {
+  if (assessment.screenedOut) return "not_applicable";
   const data = assignedData || assessment.data;
   if (!data) return assessment.noBaseline ? "not_applicable" : null;
   if (cohort === "cited") return contract.x_reproduction_classes[data];
@@ -357,6 +375,8 @@ function assessmentFor(row, subject) {
 async function effectiveClass(row, subject) {
   const {cohort, id} = subject;
   const manual = explicitVerdict(overrides, cohort, id);
+  if ((row.sample_path || row.model_path) && !row.feasibility_reproduction_path && !row.feasibility_execution_path
+      && (await assessmentFor(row, subject)).screenedOut) return "not_applicable";
   if (Object.hasOwn(contract.x_class_labels, manual)) return manual;
   if (manual && cohort === "cited") return classify(cohort, {}, manual);
   const assessment = await assessmentFor(row, subject);
@@ -399,6 +419,17 @@ function verdictField(row, subject) {
     if (!select.value) inherited.text = "Loading inherited verdict…";
     try {
       const assessment = await assessmentFor(row, subject);
+      if (assessment.screenedOut) {
+        inherited.text = assessment.noBaseline ? "N/A · no baseline regression" : "N/A · outside study scope";
+        select.value = "";
+        select.disabled = true;
+        select.title = assessment.noBaseline ? "Review model extraction before changing feasibility."
+          : "Review the sample screen before changing feasibility.";
+        drafts.delete(key);
+        showPending();
+        updateSaveControls();
+        return;
+      }
       const assigned = overrides[cohort]?.reclassify?.[assessment.data];
       const inheritedClass = classify(cohort, assessment, assigned);
       const text = inheritedClass ? labels[inheritedClass] + (assigned ? " (cohort rule)" : " (assessed)") : "No assessed class";
@@ -410,7 +441,7 @@ function verdictField(row, subject) {
       select.title = e.message;
     }
   }
-  if (!select.value || legacy) loadInherited();
+  if (!select.value || legacy || (row.sample_path && !row.model_path)) loadInherited();
   else select.addEventListener("focus", loadInherited, {once:true});
   select.addEventListener("change", () => {
     if (select.value === manual) drafts.delete(key);
