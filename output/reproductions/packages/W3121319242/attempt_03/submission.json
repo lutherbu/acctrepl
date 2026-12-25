@@ -1,0 +1,119 @@
+{
+  "paper_id": "W3121319242",
+  "attempt": 3,
+  "required_commands": [
+    "esttab",
+    "estpost",
+    "estadd",
+    "reghdfe"
+  ],
+  "source_datasets": [
+    "TFN.WRDS_DS2DSF",
+    "TRWS.WRDS_WS_FUNDA",
+    "WRDSAPPS.DS2WS_LINKTABLE",
+    "TFN.WRDS_DS_NAMES",
+    "CRSP.DSF",
+    "CRSP.DSENAMES",
+    "TRWS.WRDS_WS_COMPANY",
+    "TRWS.WRDS_WS_SEGMENTS"
+  ],
+  "samples": [
+    {
+      "sample_id": "liquidity_panel",
+      "sas_file": "data/liquidity_panel.sas7bdat",
+      "dta_file": "data/liquidity_panel/reg.dta",
+      "key": [
+        "code",
+        "calq"
+      ],
+      "description": "One observation per Worldscope company and calendar quarter from 2001Q1–2009Q4. The selected largest eligible domestic primary common-share issue supplies liquidity outcomes; company market value, turnover and value-weighted daily return variability aggregate eligible domestic common-share classes. The sample uses annual Worldscope 07536 standards, exact t-4 calendar-quarter controls, Campbell Company SIC, Table 1 country groups, a dated main-venue proxy, and dated U.S. cross-list exclusions. Panel A and Panel B retain separate flags. No Bloomberg quotes are imputed."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "table3_panel_a_col6",
+      "result_set_id": "table3_panel_a_col6",
+      "requirement_ids": [
+        "R_DS_DAILY",
+        "R_WS_ANNUAL",
+        "R_DS_WS_LINK",
+        "R_FIRM_COUNTRY",
+        "R_CRSP_SPREAD",
+        "R_BLOOMBERG_SPREAD",
+        "R_INDUSTRY_CLASS",
+        "R_EXCHANGE_CLASS",
+        "R_CROSSLIST_CLASS",
+        "R_MARKET_VALUE_SCREEN"
+      ],
+      "cell_id": "panel_a_col6",
+      "table_basename": "tables/table3_panel_a_col6",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "The latest annual Worldscope fiscal period end strictly before the quarter start supplies item 07536; treatment starts the calendar quarter after the first fiscal period end on or after the country mandate. Post-start U.S.-GAAP (03) firm-quarters in IFRS countries are removed; code 02 is non-IFRS in the baseline.",
+        "Company market value aggregates valid domestic primary common-share classes in USD; the largest eligible issue supplies the quarterly spread and daily return series. The t-4 control values use exact calendar-quarter joins and no carry-forward.",
+        "Datastream NAMES CmpyCtryCode is a character field containing mainly two-letter codes. It is explicitly mapped to the Table 1 alpha-3 country groups; an unmapped nonmissing company code is excluded and never treated as missing. PrimISO is used as fallback only when there is no dated NAMES interval across observed history; a present NAMES row with a blank country code remains unresolved.",
+        "The daily Region field contains mostly two-letter traded-market codes and is normalized through the explicit Table 1 country map. It remains distinct from company-country and DS2WS PrimISO.",
+        "Company SIC ITEM7021 is current-vintage. The main-market proxy uses the unique modal dated DS2WS link-table ExchIntCode within PrimISO and validates against dated primary-major NAMES mnemonics when available. Daily Region is used for domestic matching; a bounded source check found daily and link exchange codes can differ. Missing historical name intervals use the dated-link fallback. London LON does not distinguish AIM.",
+        "Datastream U.S. spreads are supplemented by same-date CRSP quotes through dated DSENAMES NCUSIP matches. Non-U.S. U.S.-cross-listed firms and unresolved cross-list periods are excluded. No Bloomberg spread supplement is available."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "datastream-daily",
+        "worldscope-annual",
+        "ds-worldscope-link",
+        "datastream-names",
+        "crsp-dsf",
+        "crsp-dsenames",
+        "worldscope-company"
+      ]
+    },
+    {
+      "model_id": "table3_panel_b_col6",
+      "result_set_id": "table3_panel_b_col6",
+      "requirement_ids": [
+        "R_DS_DAILY",
+        "R_WS_ANNUAL",
+        "R_DS_WS_LINK",
+        "R_FIRM_COUNTRY",
+        "R_CRSP_SPREAD",
+        "R_BLOOMBERG_SPREAD",
+        "R_INDUSTRY_CLASS",
+        "R_EXCHANGE_CLASS",
+        "R_CROSSLIST_CLASS",
+        "R_MARKET_VALUE_SCREEN",
+        "R_LOCAL_INDEX",
+        "R_TRADING_DAYS"
+      ],
+      "cell_id": "panel_b_col6",
+      "table_basename": "tables/table3_panel_b_col6",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "The local equal-weighted return is reconstructed from one observed primary common equity per issuer/Region/day, before treatment and financial screens; mixed-currency country-days are omitted and the return is not called a vendor index.",
+        "Total trading costs use the cited Lesmond likelihood with decimal Datastream returns converted jointly to percentage points. The build requires at least 24 pairs and 20% nonzero returns, both return signs, convergence, finite positive uncertainty and latent variance, interior opposite-sign thresholds, and cost at least one basis point.",
+        "The four liquidity inputs are pooled and complete-case for one common factor. Because the paper specifies factor analysis but leaves extraction and scoring unstated, the baseline uses Stata principal-factor extraction with regression-score prediction; PCA is retained as a method sensitivity. The first common-factor eigenvalue must exceed one and the score is oriented to positive quoted-spread correlation. The log outcome is retained only when 1+score is positive.",
+        "Company SIC ITEM7021 is current-vintage; dated segment SIC is an alternative only where segment support exists. The venue proxy consistently uses dated link-table exchange codes and dated primary-major name mnemonics; daily traded Region remains a separate domestic-market field. Country and U.S. cross-list mappings use dated evidence with disclosed historical-name fallback and ambiguity screens.",
+        "No Bloomberg spread supplement is available, so the four small EU markets retain only observed Datastream/CRSP quotes; missing quote support remains missing."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "datastream-daily",
+        "worldscope-annual",
+        "ds-worldscope-link",
+        "datastream-names",
+        "crsp-dsf",
+        "crsp-dsenames",
+        "worldscope-company",
+        "worldscope-segments"
+      ]
+    }
+  ],
+  "limitations": [
+    "No Bloomberg supplement is available for Czech Republic, Luxembourg, Slovakia, and Slovenia; absent quotes are not filled with zero.",
+    "The local-market equal-weighted return is reconstructed from available daily primary equities. Mixed-currency dates are dropped; breadth and the leave-one-issuer index-return shift are diagnostics, not proof of complete market coverage.",
+    "The unregulated-market screen uses dated primary-major exchange evidence; Datastream LON cannot distinguish London Main from AIM. The UK remains a venue-proxy limitation, with strict names-available and ex-UK checks.",
+    "Worldscope Company ITEM7021 is current-vintage and carries look-ahead risk; dated segment ITEM19506 is a sensitivity.",
+    "The U.S. quote bridge uses dated DSENAMES NCUSIP histories. Historical name and cross-list coverage is incomplete; unresolved records are removed and the residual coverage is reported.",
+    "Panel B factor scores with 1+score not positive and invalid Lesmond estimates remain missing. The paper calls the measure factor analysis and requires an eigenvalue above one, but does not specify extraction, scoring, or sign convention. The primary uses principal-factor extraction with regression scores; PCA is retained as a method sensitivity.",
+    "The table reports the estimates and fit from the observed local overlap; the article’s sample counts and published coefficients are benchmarks only."
+  ]
+}
