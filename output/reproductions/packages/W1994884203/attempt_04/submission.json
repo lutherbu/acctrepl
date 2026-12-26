@@ -1,0 +1,143 @@
+{
+  "paper_id": "W1994884203",
+  "attempt": 4,
+  "required_commands": [
+    "esttab",
+    "estpost",
+    "estadd",
+    "psmatch2",
+    "pstest"
+  ],
+  "samples": [
+    {
+      "sample_id": "main",
+      "sas_file": "data/main.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "gvkey",
+        "fyear"
+      ],
+      "description": "Unique GVKEY–FYEAR union of the three outcome-specific eligible populations for original-period fiscal years 1988–2006. Separate outcome variables and complete-case eligibility are retained for DA, RPEG, and ACCY; the union is not a shared regression sample. Supporting t−4 to t+2 annual history, exact fiscal-period links, currency, price, forecast, auditor and denominator conditions are enforced before each flag is built."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "baseline_da",
+      "result_set_id": "primary_matched_multivariate",
+      "requirement_ids": [
+        "R_COMP_ANNUAL",
+        "R_AUDITOR_HISTORY"
+      ],
+      "cell_id": "baseline_da",
+      "table_basename": "tables/da",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses average assets in t−1, (AT[t−1]+AT[t−2])/2, for KLW accrual scaling and lagged ROA/leverage; years and exact numerator timing follow the paper.",
+        "Primary CFO is OANCF−XIDOC only when both are observed. A separate OANCF-only residual sample is estimated without conditioning on XIDOC nonmissing.",
+        "Closest-ROA adjustment uses a distinct firm in the same fiscal year and SIC2 group; ties resolve by GVKEY after nearest-distance sorting.",
+        "Dated Audit Analytics names are used when unique, with Compustat AU 1–8 fallback. A separate sensitivity reclassifies Andersen as non-Big 4 while retaining those firm-years; it does not drop the clients. AU 9 and missing IDs are unclassified in the baseline. A separate AU=9-as-small sensitivity applies only when no dated AA span exists; ambiguous AA spans and blank AU remain unclassified.",
+        "Following footnote 9, global field-specific 1/99 cutpoints are applied to the raw Compustat DA source fields before the first-stage regressions, including AT, SALE, RECT, PPENT, IB, NI, OANCF, XIDOC, ACT, LCT, DLTT, DLC, PRCC_F and CSHO. Bounds are computed on the nonfinancial DA cutoff population after annual screens: fiscal years 1988–2006, valid t-year SIC 0100–9899 excluding 6000–6999, and the same SIC predicate used in the DA accrual stage. The same field bounds are applied to t and lagged source values, so the average lagged-assets denominator and closest-ROA performance match use consistently bounded inputs. The OANCF-only stage uses the same source bounds; an unbounded raw-source first-stage outcome is reported on the same matched pairs in tables/da_stage.",
+        "The main DA propensity logit uses the five Eq. (1) predictors plus ROA, LEV, and CURR at t−1, SIC2 and year effects. It uses the constructed ratios from the globally 1/99-bounded raw DA source fields directly, with no second post-construction winsorization. The source-only logit converges with Stata difficult and 100 iterations, retaining 92,307 of 92,314 eligible rows; seven complete-prediction removals are in SIC2 8. A separately labeled sensitivity winsorizes constructed DA score controls at 1/99. The footnote 6 all-controls and five-variable score sensitivities use those same derived-control bounds. The source-only score with Andersen reclassified as non-Big 4 does not converge within 100 iterations; its derived-control-bounded alternative is reported against the same-bounded inclusive match."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "in_comp_funda",
+        "in_audit_during",
+        "in_auditor_names"
+      ]
+    },
+    {
+      "model_id": "baseline_rpeg",
+      "result_set_id": "primary_matched_multivariate",
+      "requirement_ids": [
+        "R_COMP_ANNUAL",
+        "R_AUDITOR_HISTORY",
+        "R_CRSP_MONTHLY",
+        "R_IBES_SUMMARY",
+        "R_CRSP_GVKEY_LINK",
+        "R_IBES_PERMNO_LINK"
+      ],
+      "cell_id": "baseline_rpeg",
+      "table_basename": "tables/rpeg",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses exact same-STATPERS unadjusted forecast fiscal ends at t+12 and t+24 months, with price and annual controls from the fiscal-close month. FPI is not used as a horizon substitute.",
+        "Market beta uses CRSP.MSI VWRETD with dividends over 36 monthly observations ending in the fiscal-close month; EWRETD is the same-date fitted alternative.",
+        "CRSP.MSI supplies the value-weighted market-return series in the baseline and the equal-weighted series in the same-date sensitivity; source_datasets and design.md identify both series.",
+        "The main propensity logit adds BETA, VAR, GRWTH, and LOG_BTM; LOG_LEV is a related transformation of LEV and LOG_MKT an alternative size proxy. Footnote 6 all-controls and five-predictor-only matches are separate sensitivities.",
+        "Dated Audit Analytics names are used when unique, with Compustat AU 1–8 fallback; AU 9 and missing IDs are unclassified in the baseline. A separate Andersen sensitivity reclassifies those clients as non-Big 4 and retains them. A separate AU=9-as-small sensitivity applies only when no dated Audit Analytics span exists; ambiguous spans and blank AU remain unclassified.",
+        "A CRSP CFACSHR change within the STATPERS-to-month-end quote month is accepted only when STATPERS equals the quote date; otherwise the unresolved interval is excluded. Dividend-only CFACPR changes are not share-basis changes. Adjusted-versus-unadjusted STATSUM level differences are descriptive only because terminal bases may differ, not a same-basis error statistic.",
+        "The value-weighted and coefficient-of-variation sensitivities are exported separately in tables/rpeg_proxy to keep the native tables within page width."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "in_comp_funda",
+        "in_audit_during",
+        "in_auditor_names",
+        "in_crsp_msf",
+        "in_ibes_summary",
+        "in_ibes_summary_unadjusted",
+        "in_ccm_linktable",
+        "in_ibcrsphist"
+      ]
+    },
+    {
+      "model_id": "baseline_accy",
+      "result_set_id": "primary_matched_multivariate",
+      "requirement_ids": [
+        "R_COMP_ANNUAL",
+        "R_AUDITOR_HISTORY",
+        "R_CRSP_MONTHLY",
+        "R_IBES_DETAIL",
+        "R_CRSP_GVKEY_LINK",
+        "R_IBES_PERMNO_LINK"
+      ],
+      "cell_id": "baseline_accy",
+      "table_basename": "tables/accy",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Uses Behn et al. (2008) latest-analyst estimate timing, annual USD EPS across the I/B/E/S PDF labels, and exact t+1 Compustat/I/B/E/S fiscal-period end. Conflicting latest-date values are excluded; selected estimates are equal-weighted across distinct analysts.",
+        "Forecast and actual EPS are converted to t fiscal-close share basis using CRSP CFACSHR. Split-change months are excluded because monthly factors do not establish within-month event order.",
+        "The assigned adjusted DET_EPSUS source is paired to selected DETU_EPSUS rows. Raw estimates and ACTU actuals are converted to fiscal-close share basis with CRSP CFACSHR ratios; adjusted Detail values use the shared fiscal-close factor for terminal-basis checks. Blank CURRFL denotes US currency (C denotes Canadian); REPORT_CURR and ACTUAL CURR_ACT are USD.",
+        "STDROE is literal SD(NI[t−4:t]); SD(NI/AT) and funded-debt ZMIJ are fitted alternatives.",
+        "The main propensity logit adds SURPRISE, NETLOSS, ZMIJ, HORIZON, STDROE, NANA, and EL; LOG_MKT[t+1] is an alternative size proxy. Footnote 6 all-controls and five-predictor-only matches are separate sensitivities.",
+        "Dated Audit Analytics names are used when unique, with Compustat AU 1–8 fallback; AU 9 and missing IDs are unclassified in the baseline. A separate Andersen sensitivity reclassifies those clients as non-Big 4 and retains them. A separate AU=9-as-small sensitivity applies only when no dated Audit Analytics span exists; ambiguous spans and blank AU remain unclassified.",
+        "Each propensity logit is capped at 100 iterations and accepted only when Stata reports convergence; perfect-prediction exclusions are recorded from e(sample). The explicit pscore is 1 minus the predicted Big 4 probability for the non-Big 4 treatment indicator; matching uses seeded, sorted fyear–GVKEY order for deterministic tie handling.",
+        "For CRSP CFACSHR changes, exact estimate and actual dates are compared to their month-end quote dates; an interval is retained only when dates coincide or no share-factor change occurred. Dividend-only CFACPR changes do not trigger an EPS share-basis exclusion.",
+        "A same-pair adjusted-detail outcome sensitivity is exported as tables/accy_detail; both columns use only matched pairs with a valid adjusted-detail measure, and the unadjusted column is re-estimated on that same subset.",
+        "The absolute-surprise, funded-debt ZMIJ, and SD(NI/AT) variants are exported in the compact tables/accy_def panel; the same-pair adjusted-detail comparison is tables/accy_detail."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "in_comp_funda",
+        "in_audit_during",
+        "in_auditor_names",
+        "in_crsp_msf",
+        "in_ibes_detail",
+        "in_ccm_linktable",
+        "in_ibcrsphist"
+      ]
+    }
+  ],
+  "limitations": [
+    "Local licensed Compustat, Audit Analytics, CRSP and I/B/E/S vintages do not identify the publication’s original record-level vintage.",
+    "The monthly CRSP price is the same fiscal-close-month quote; it can differ from an exact fiscal date when the fiscal close is not a month-end.",
+    "The paper leaves some propensity-model terms, tie handling and analyst-accuracy measurement details unspecified; the declared implementation and variants retain those ambiguities.",
+    "The RPEG dispersion statistic is taken as I/B/E/S STDEV at the FY-end-month STATPERS; the article does not fully specify its scaling.",
+    "SAS and Stata logs report actual eligible and matched Ns; article Ns are comparison values and not screens."
+  ],
+  "source_datasets": [
+    "COMP.FUNDA",
+    "CRSP.MSF",
+    "CRSP.MSI",
+    "CRSP.CCMXPF_LINKTABLE",
+    "WRDSAPPS.IBCRSPHIST",
+    "AUDIT.FEED08_AUDITOR_DURING",
+    "AUDIT.FEED01_AUDITORS",
+    "IBES.STATSUM_EPSUS",
+    "IBES.STATSUMU_EPSUS",
+    "IBES.DET_EPSUS",
+    "IBES.DETU_EPSUS",
+    "IBES.ACTU_EPSUS"
+  ]
+}

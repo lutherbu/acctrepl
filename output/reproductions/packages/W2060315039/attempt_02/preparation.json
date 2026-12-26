@@ -1,0 +1,704 @@
+{
+  "schema_version": "1.0",
+  "paper_id": "W2060315039",
+  "package_id": null,
+  "cohort": "cited",
+  "status": "prepared",
+  "recommended_verdict": null,
+  "provenance": {
+    "sample": {
+      "path": "output/samples/records/W2060315039.json",
+      "sha256": "78456250dffa4674704ed2f4fbf73ecb8fc5704b2050b127349a05f9f46b45c6"
+    },
+    "model": {
+      "path": "output/models/records/W2060315039.json",
+      "sha256": "dccf744f00f0df39f4b3a5c95abd02efa31f7f46bb67e240628bef704cea1933"
+    },
+    "feasibility": {
+      "path": "output/feasibility_reproduction/records/W2060315039.json",
+      "sha256": "123004db6cf606c13756f9dea536901ce0ba9e304d2412d4cb58b236d631ef36"
+    },
+    "reading": {
+      "path": "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json",
+      "sha256": "ffdaa2a1994a0da01664968ea69484e78af5abb88a86aa4c63b936bab3ced0cc"
+    },
+    "pdf": {
+      "path": "papers/pdf/W2060315039.pdf",
+      "sha256": "5bad3d35fcd8289a4bcd799f291e03efba8283dd684b5ca7b1ef5d757012ffff"
+    },
+    "skill_sha256": "fd3d6c818a7c589beab395c147384a4a1fae67a2201ace95930886780cc345f6"
+  },
+  "inputs": [
+    {
+      "id": "comp_funda",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "COMP.FUNDA local Compustat annual table",
+      "fields": [
+        "gvkey",
+        "datadate",
+        "fyear",
+        "fyr",
+        "indfmt",
+        "consol",
+        "datafmt",
+        "popsrc",
+        "fic",
+        "cik",
+        "curcd",
+        "at",
+        "ib",
+        "ibc",
+        "ni",
+        "sale",
+        "revt",
+        "oancf",
+        "ppent",
+        "sich",
+        "au",
+        "csho",
+        "cshfd",
+        "prcc_f",
+        "mkvalt"
+      ],
+      "identifiers": [
+        "gvkey",
+        "datadate",
+        "fyear",
+        "cik"
+      ],
+      "coverage": "COMP.FUNDA is cataloged with 941,340 observations. Under INDL/C/STD/D, aggregate coverage has rows in all 14 fiscal years 1992-2005 (164,479 rows; one row per GVKEY-year). The paper period is 1993-2004; 1992-2005 supplies the support-model lag and lead. IBC (A123), OANCF (A308), AT, SALE (A12), PPENT (A8), SICH and AU are observed in every required calendar year; IBC/OANCF/AT are jointly nonmissing in each. CURCD is present on every row, but non-USD currency appears in every year; use date-matched currency guards before market values, sales growth and cross-client asset ranks. CSHO and PRCC_F overlap each year; MKVALT is present only 1998-2005. Item 123 IBC is primary; IB (A18), REVT and MKVALT are alternatives/cross-checks, not silent substitutions.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "comp/d_na/funda.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": 7258374144,
+      "recipe": "Read annual COMP.FUNDA with the declared historical fields and standard INDL/C/STD/D restrictions. Retain 1992-2005 for lag/lead construction and age/tenure history from 1950 or the earliest available date. Check period-specific CURCD before cross-firm dollar comparisons and every lagged ratio; use period-end PRCC_F times CSHO for equity market value and compare MKVALT only on its observed overlap.",
+      "evidence": [
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA",
+        "output/feasibility_reproduction/records/W2060315039.json#comp_support_raw",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "S&P Research Insight North America Data Guide (2004): A123=IBC p.850; A308=OANCF p.871; A18=IB p.250; A12=SALE p.270; A8=PPENT p.173; A6=AT p.136; A25=CSHO p.196; A171=CSHFD p.235."
+      ]
+    },
+    {
+      "id": "auditor_spans",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "AUDIT.FEED08_AUDITOR_DURING dated auditor spans",
+      "fields": [
+        "COMPANY_FKEY",
+        "AUDITOR_FKEY",
+        "EVENT_TYPE",
+        "DEDUCED_BEGIN_DATE",
+        "DEDUCED_END_DATE",
+        "EVENT_DATE"
+      ],
+      "identifiers": [
+        "COMPANY_FKEY",
+        "AUDITOR_FKEY",
+        "DEDUCED_BEGIN_DATE",
+        "DEDUCED_END_DATE"
+      ],
+      "coverage": "A dated auditor-identity cross-check for annual Compustat CIKs; the aggregate validation covers 1989-2006 periods and checks only date-valid, unique auditor spans. The intervals can be retrospectively inferred and CIKs can be current mappings; use this as corroboration of AU names, not as an unqualified replacement for missing Compustat AU.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "audit/audit_comp/feed08_auditor_during.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Match numeric COMP.FUNDA CIK to COMPANY_FKEY at fiscal datadate; require the observation date inside a single valid deduced auditor interval, then map AUDITOR_FKEY through FEED01_AUDITORS. Keep ambiguous or missing spans separate.",
+      "evidence": [
+        "output/feasibility_reproduction/resources/catalog.json#AUDIT.FEED08_AUDITOR_DURING",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "auditor_names",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "AUDIT.FEED01_AUDITORS unique auditor names",
+      "fields": [
+        "AUDITOR_KEY",
+        "AUDITOR_NAME"
+      ],
+      "identifiers": [
+        "AUDITOR_KEY"
+      ],
+      "coverage": "The local name table supports unique keyed auditor-name checks for the date-valid FEED08 spans. Names are used to corroborate code-family assignments; raw Compustat auditor codes remain the primary dated series.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "audit/audit_comp/feed01_auditors.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Join AUDITOR_KEY to the unique dated AUDITOR_FKEY spans and retain only keys with one recorded normalized auditor name.",
+      "evidence": [
+        "output/feasibility_reproduction/resources/catalog.json#AUDIT.FEED01_AUDITORS",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "sdc_ma",
+      "kind": "local_resource",
+      "role": "observations",
+      "name": "SDC WRDS M&A detail table",
+      "fields": [
+        "MASTER_DEAL_NO",
+        "DATEEFF",
+        "ACUSIP",
+        "MASTER_CUSIP",
+        "FORM",
+        "STATUS",
+        "REPURCH"
+      ],
+      "identifiers": [
+        "MASTER_DEAL_NO",
+        "DATEEFF",
+        "ACUSIP",
+        "MASTER_CUSIP"
+      ],
+      "coverage": "The named SDC table supports completed deal effective dates in all 14 years 1992-2005 in the reviewed aggregate. The primary event definition excludes repurchases and buyback/recapitalization forms, with main forms Merger, Acquisition, Acq. Maj. Int., Acq. Rem. Int. and Acq. of Assets. This is an observed local route, not a claim that every historical event was recorded.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "tfn/sdc_ma/wrds_ma_details.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Use DATEEFF in 1992-2005, STATUS=Completed, remove REPURCH=Y and buyback/recapitalization forms. Build separate acquirer and target roles from six-character ACUSIP and MASTER_CUSIP, date-match them to CRSP/CCM, and flag either role in the trailing fiscal-year window; compare announcement/in-year and role-specific alternatives.",
+      "evidence": [
+        "output/feasibility_reproduction/resources/catalog.json#SDC.WRDS_MA_DETAILS",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "output/feasibility_reproduction/reviews/W2060315039.json"
+      ]
+    },
+    {
+      "id": "crsp_dsenames",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "CRSP.DSENAMES historical security-name/CUSIP intervals",
+      "fields": [
+        "PERMNO",
+        "NCUSIP",
+        "NAMEDT",
+        "NAMEENDT"
+      ],
+      "identifiers": [
+        "PERMNO",
+        "NCUSIP",
+        "NAMEDT",
+        "NAMEENDT"
+      ],
+      "coverage": "A dated historical six-character NCUSIP bridge used for SDC role identification. The reviewed event-route diagnostic finds date-valid name links across 1992-2005 and reports ambiguous issuer links separately.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "crsp/a_stock/dsenames.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Match the six-character SDC role CUSIP to NCUSIP where NAMEDT <= DATEEFF <= NAMEENDT; do not use the security header CUSIP as a date-valid identity.",
+      "evidence": [
+        "output/feasibility_reproduction/resources/catalog.json#CRSP.DSENAMES",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "ccm_linktable",
+      "kind": "local_resource",
+      "role": "identifiers",
+      "name": "CRSP.CCMXPF_LINKTABLE dated security-to-Compustat links",
+      "fields": [
+        "gvkey",
+        "lpermno",
+        "linktype",
+        "linkprim",
+        "linkdt",
+        "linkenddt"
+      ],
+      "identifiers": [
+        "lpermno",
+        "gvkey",
+        "linkdt",
+        "linkenddt",
+        "linktype",
+        "linkprim"
+      ],
+      "coverage": "A dated CCM bridge from PERMNO to GVKEY. For SDC role matches use LC/LU and P/C links valid on the SDC effective date; omit ambiguous multiple-GVKEY links rather than converting unmatched activity to zero.",
+      "source_url": null,
+      "locator": {
+        "prefix": "ACCTREPL_SAS_ROOT",
+        "relative_path": "crsp/a_ccm/ccmxpf_linktable.sas7bdat"
+      },
+      "sha256": null,
+      "bytes": null,
+      "recipe": "Join PERMNO to LPERMNO and enforce LINKDT/LINKENDDT at DATEEFF, allowing missing interval endpoints; retain LINKTYPE in LC/LU and LINKPRIM in P/C, then count distinct GVKEY and exclude ambiguous links.",
+      "evidence": [
+        "output/feasibility_reproduction/resources/catalog.json#CRSP.CCMXPF_LINKTABLE",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "ff48_map",
+      "kind": "public_download",
+      "role": "reference",
+      "name": "Fama-French 48-industry four-digit SIC crosswalk",
+      "fields": [
+        "SIC interval lower endpoint",
+        "SIC interval upper endpoint",
+        "FF48 industry number",
+        "FF48 industry label"
+      ],
+      "identifiers": [
+        "four-digit SIC interval",
+        "FF48 industry number"
+      ],
+      "coverage": "The accepted offline file is the complete Siccodes48.zip source member: 9,551 bytes, member Siccodes48.txt (32,927 bytes), CRC passes, 48 numbered groups and 598 SIC intervals. It supplies the documented 4-digit SIC to FF48 map; the file has no year/vintage tag, so retain the vintage limitation.",
+      "source_url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Siccodes48.zip",
+      "locator": {
+        "path": "output/reproductions/resources/prepared_inputs/W2060315039/ff48_sic_map/Siccodes48.zip"
+      },
+      "sha256": "f37edffc024fe7b91b794dd933244430da2de212df2549dc448c0dfcca45d740",
+      "bytes": 9551,
+      "recipe": "Reuse the accepted donor file through acquire.py --offline. Apply the 4-digit SIC interval crosswalk to prior-year Compustat SIC for main FF48 industry fixed effects and industry sales growth; use SIC2 separately for specialist client-asset shares.",
+      "evidence": [
+        "work/ff48-offline-plan.json#sha256=12091e455e140f18a17bdd99101a51991537765a265bb9c886c1de6928a4e8f5",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039",
+        "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/det_48_ind_port.html (official detail page checked 2026-11-26)"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "code": "design_note",
+      "requirement_ids": [
+        "comp_support_raw",
+        "comp_age_history",
+        "auditor_tenure_history",
+        "big_n_classification",
+        "merger_exclusion",
+        "ff48_map",
+        "specialist_benchmark",
+        "cfo_delta_interval",
+        "support_cfo_lag_scaling",
+        "roa_lag_definition"
+      ],
+      "evidence": [
+        "output/feasibility_reproduction/reviews/W2060315039.json",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=8",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ],
+      "description": "Use the paper’s 1993-2004 window; keep 1992-2005 raw history for the Equation (1) t-1/t/t+1 CFO terms. Item 123 is IBC (cash-flow statement), not IB; use IBC−OANCF for ACC. Under the paper’s common average-assets scaling, ΔCFO is exactly collinear with CFO_t and CFO_{t-1}; preserve the full column space, check residual equivalence after dropping only that redundant main column, and retain the negative-change indicator and interaction. ROA numerator/timing and the ΔCFO interval remain design choices among supported definitions; the paper leaves those details open. Use Compustat age from first appearance since 1950, not the first regression-eligible year. For audit history, preserve predecessor continuity across 2→4, 8→5, and 3→7; do not bridge missing years, and keep AU=9 pooled other and blank AU unclassified. SDC is the principal M&A route: separate acquirer/target roles, use date-valid NCUSIP→PERMNO→GVKEY links, exclude ambiguous joins, and state the primary completed-deal/ effective-date/either-party/trailing-year screen; announcement date, same-year and role-specific choices plus the paper’s include-with-dummy test are alternatives because the article does not specify the screen. Use FF48 for main industry effects and IndGrow, and SIC2 for specialist client-asset shares; rank the full currency-compatible Big N client universe before sample screening and compare the eligible-only ranking. Use period-end PRCC_F×CSHO for market value; keep CSHFD out of that measure and use MKVALT only over its observed 1998-2005 overlap. CURCD is observed but non-USD observations occur in every year, so guard the currency before market values, asset-share ranks and lagged ratios; use USD-compatible observations for primary cross-firm amount comparisons and report the resulting attrition and an unconverted non-USD comparison separately. The available FF48 map has no file-level vintage tag. The broader checks establish source support only; model eligibility, exclusions, and final counts remain for reproduction."
+    }
+  ],
+  "requirements": [
+    {
+      "id": "comp_support_raw",
+      "description": "Compustat annual accounting inputs for baseline controls and Ball-Shivakumar discretionary-accrual estimation, including income before extraordinary items, cash flow, average assets, sales, net PPE, SIC, auditor and firm identifiers.",
+      "fields": [
+        "gvkey",
+        "datadate",
+        "fyear",
+        "indfmt",
+        "consol",
+        "datafmt",
+        "popsrc",
+        "curcd",
+        "at",
+        "ibc",
+        "ib",
+        "ni",
+        "oancf",
+        "sale",
+        "revt",
+        "ppent",
+        "sich",
+        "au",
+        "csho",
+        "cshfd",
+        "prcc_f",
+        "mkvalt"
+      ],
+      "identifiers": [
+        "gvkey",
+        "datadate",
+        "fyear"
+      ],
+      "coverage": "The 1993-2004 anchor period plus the required CFO lead/lag years 1992-2005 is present in all 14 periods under INDL/C/STD/D. Aggregate rows are unique by GVKEY-year. IBC (annual item 123) and OANCF (item 308) with AT are jointly available each year; the broad row counts show incomplete values, so ordinary missing-data screens remain necessary. Use IBC, not IB, for the paper-named accrual numerator; keep IB and REVT as definition alternatives. Use period-end PRCC_F times year-end CSHO for equity value; do not use diluted EPS shares CSHFD. MKVALT begins in 1998 and is only an overlap cross-check. CURCD is nonmissing but non-USD values are present, requiring currency guards for all cross-firm amounts and lagged ratios.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "S&P Research Insight North America Data Guide (2004): A123=IBC p.850; A308=OANCF p.871; A18=IB p.250; A12=SALE p.270; A8=PPENT p.173; A6=AT p.136; A25=CSHO p.196; A171=CSHFD p.235.",
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "comp_age_history",
+      "description": "Compustat firm-year appearance history to calculate age since 1950 for every regression firm.",
+      "fields": [
+        "gvkey",
+        "fyear"
+      ],
+      "identifiers": [
+        "gvkey",
+        "fyear"
+      ],
+      "coverage": "The local annual panel has 55 fiscal years 1950-2004, 29,055 firms and 359,707 distinct firm-year keys. Every one of 20,882 broad GVKEYs with a 1993-2004 record has an appearance history. Compute age from full pre-screen history since 1950, not from the first regression-eligible year; keep elapsed years and count of observed years distinct where gaps matter.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "auditor_tenure_history",
+      "description": "Firm-year auditor identity history to count consecutive retained years and carry auditor-client relationships across merger name changes.",
+      "fields": [
+        "gvkey",
+        "datadate",
+        "fyear",
+        "au",
+        "cik",
+        "COMPANY_FKEY",
+        "AUDITOR_FKEY",
+        "DEDUCED_BEGIN_DATE",
+        "DEDUCED_END_DATE",
+        "AUDITOR_KEY",
+        "AUDITOR_NAME"
+      ],
+      "identifiers": [
+        "gvkey",
+        "au",
+        "fyear",
+        "cik",
+        "AUDITOR_FKEY",
+        "DEDUCED_BEGIN_DATE",
+        "DEDUCED_END_DATE"
+      ],
+      "coverage": "COMP.FUNDA AU is observed each year of 1992-2005 and includes identified 1-8, unaudited 0, pooled other 9 and blank codes. Dated Audit Analytics span/name checks corroborate historical identities in 1989-2006 periods but have residual mismatches and potential retrospective/current-CIK mapping. Preserve predecessor continuity 2→4 (1989-10-01), 8→5 (1989-12-04), 3→7 (1998-07-01); do not bridge missing fiscal years or treat AU=9/blank as identified non-Big auditors. AU=1 dissolution is not a merger chain.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda",
+        "auditor_spans",
+        "auditor_names"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039",
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA",
+        "output/feasibility_reproduction/resources/catalog.json#AUDIT.FEED08_AUDITOR_DURING",
+        "output/feasibility_reproduction/resources/catalog.json#AUDIT.FEED01_AUDITORS"
+      ]
+    },
+    {
+      "id": "big_n_classification",
+      "description": "Historical firm-year classification of engagements as Big 6/5/4 through the paper period.",
+      "fields": [
+        "gvkey",
+        "datadate",
+        "fyear",
+        "au",
+        "cik",
+        "COMPANY_FKEY",
+        "AUDITOR_FKEY",
+        "DEDUCED_BEGIN_DATE",
+        "DEDUCED_END_DATE",
+        "AUDITOR_KEY",
+        "AUDITOR_NAME"
+      ],
+      "identifiers": [
+        "gvkey",
+        "au",
+        "fyear",
+        "cik",
+        "AUDITOR_FKEY",
+        "DEDUCED_BEGIN_DATE",
+        "DEDUCED_END_DATE"
+      ],
+      "coverage": "The paper retains Big 6/5/4 engagements. COMP.FUNDA AU is present each 1992-2005 period. Use the actual period-specific family codes and merger predecessors for Big N status; code 9 is pooled and cannot identify an auditor, and blank AU is missing, not non-Big by itself. Audit Analytics date/name checks are corroborative with remaining mismatches, not a backfill.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda",
+        "auditor_spans",
+        "auditor_names"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039",
+        "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA"
+      ]
+    },
+    {
+      "id": "merger_exclusion",
+      "description": "Firm-years screened for mergers and acquisitions under the paper’s main sample definition.",
+      "fields": [
+        "MASTER_DEAL_NO",
+        "DATEEFF",
+        "ACUSIP",
+        "MASTER_CUSIP",
+        "FORM",
+        "STATUS",
+        "REPURCH",
+        "PERMNO",
+        "NCUSIP",
+        "NAMEDT",
+        "NAMEENDT",
+        "gvkey",
+        "lpermno",
+        "linktype",
+        "linkprim",
+        "linkdt",
+        "linkenddt",
+        "datadate",
+        "fyear"
+      ],
+      "identifiers": [
+        "MASTER_DEAL_NO",
+        "DATEEFF",
+        "ACUSIP",
+        "MASTER_CUSIP",
+        "PERMNO",
+        "NCUSIP",
+        "gvkey",
+        "lpermno",
+        "linkdt",
+        "linkenddt"
+      ],
+      "coverage": "SDC effective-date events and both buyer/target role routes are observed across 1992-2005. The reviewed route maps six-character ACUSIP and MASTER_CUSIP through date-valid CRSP DSENAMES NCUSIP and dated CCM LC/LU P/C links. Unique-GVKEY and ambiguous outcomes are counted separately. Audit Analytics FEED18 starts in 1999 and is not used as the full-period event source. The paper does not specify event form, date basis, role or lookback; use completed non-repurchase events in either role within the trailing year as primary and retain role/date/form alternatives and the paper’s include-plus-dummy sensitivity.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda",
+        "sdc_ma",
+        "crsp_dsenames",
+        "ccm_linktable"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "output/feasibility_reproduction/reviews/W2060315039.json",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "ff48_map",
+      "description": "Fama-French 48-industry classification for main industry indicators and industry sales growth.",
+      "fields": [
+        "SIC interval lower endpoint",
+        "SIC interval upper endpoint",
+        "FF48 industry number",
+        "FF48 industry label"
+      ],
+      "identifiers": [
+        "four-digit SIC interval",
+        "FF48 industry number"
+      ],
+      "coverage": "The accepted offline Siccodes48.zip contains the complete map member with 48 numbered groups and 598 SIC intervals. The paper cites Fama-French (1997) FF48 groups; use the available official mapping and record that the file has no vintage field. Main FF48 use is distinct from SIC2 specialist benchmark; the paper’s footnote 14 makes SIC2 IndGrow/dummies a sensitivity.",
+      "status": "verified",
+      "input_ids": [
+        "ff48_map",
+        "comp_funda"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=8",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039",
+        "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/det_48_ind_port.html (official detail page checked 2026-11-26)"
+      ]
+    },
+    {
+      "id": "specialist_benchmark",
+      "description": "Annual SIC2 client-asset shares among Big N auditors; the largest share identifies an industry specialist.",
+      "fields": [
+        "gvkey",
+        "datadate",
+        "fyear",
+        "sich",
+        "at",
+        "au",
+        "curcd"
+      ],
+      "identifiers": [
+        "gvkey",
+        "fyear",
+        "sich",
+        "au"
+      ],
+      "coverage": "The required AT, historical SICH, AU and CURCD fields are present in every 1992-2005 period. Compute SIC2 from the fiscal-date two-digit historical SICH and rank Big N client assets on a currency-compatible pre-screen client universe before shrinking to M&A-free/model-eligible rows. Compare the eligible-firm-only ranking; use FF48 only for its distinct industry fixed-effect and IndGrow roles.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=8",
+        "S&P Research Insight North America Data Guide (2004): A123=IBC p.850; A308=OANCF p.871; A18=IB p.250; A12=SALE p.270; A8=PPENT p.173; A6=AT p.136; A25=CSHO p.196; A171=CSHFD p.235.",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "cfo_delta_interval",
+      "description": "Annual operating-cash-flow changes and the negative-change indicator in the Ball-Shivakumar supporting accrual model.",
+      "fields": [
+        "gvkey",
+        "fyear",
+        "oancf",
+        "at",
+        "curcd"
+      ],
+      "identifiers": [
+        "gvkey",
+        "fyear"
+      ],
+      "coverage": "Equation (1) uses CFO at t-1, t and t+1 and defines the indicator for negative changes but does not restate the change interval. Annual OANCF/AT support is available in 1992-2005; use adjacent ΔCFO=CFO_t−CFO_{t-1} as the primary interval and preserve an alternative if another annual difference convention is justified.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "S&P Research Insight North America Data Guide (2004): A123=IBC p.850; A308=OANCF p.871; A18=IB p.250; A12=SALE p.270; A8=PPENT p.173; A6=AT p.136; A25=CSHO p.196; A171=CSHFD p.235.",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "support_cfo_lag_scaling",
+      "description": "Prior/lead operating cash flows and average-assets scaling in the supporting accrual model.",
+      "fields": [
+        "gvkey",
+        "fyear",
+        "oancf",
+        "at",
+        "curcd"
+      ],
+      "identifiers": [
+        "gvkey",
+        "fyear"
+      ],
+      "coverage": "Annual OANCF and AT are observed across all required years 1992-2005. The paper says variables are scaled by average beginning/end assets; use the anchor-year average-assets denominator for the paper’s displayed full equation and retain own-year denominators as a labeled sensitivity. Under the common denominator, ΔCFO is exactly CFO_t−CFO_{t-1}, collinear with those level columns.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "S&P Research Insight North America Data Guide (2004): A123=IBC p.850; A308=OANCF p.871; A18=IB p.250; A12=SALE p.270; A8=PPENT p.173; A6=AT p.136; A25=CSHO p.196; A171=CSHFD p.235.",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    },
+    {
+      "id": "roa_lag_definition",
+      "description": "One-period lagged ROA in the supporting accrual model, with a declared numerator and average-assets scaling denominator.",
+      "fields": [
+        "gvkey",
+        "fyear",
+        "at",
+        "ib",
+        "ni",
+        "curcd"
+      ],
+      "identifiers": [
+        "gvkey",
+        "fyear"
+      ],
+      "coverage": "The paper requires ROA at t-1 but does not specify numerator or denominator timing. IB, NI and AT fields have observed support in every 1992-2005 period. Use lagged IB over lagged average assets as a transparent primary choice and compare lagged NI and a common anchor-year scaling variant; guard CURCD before constructing any lagged ratio.",
+      "status": "verified",
+      "input_ids": [
+        "comp_funda"
+      ],
+      "evidence": [
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=4",
+        "papers/parsed/verified/W2060315039_ffdaa2a1994a0da0.json#page=5",
+        "S&P Research Insight North America Data Guide (2004): A123=IBC p.850; A308=OANCF p.871; A18=IB p.250; A12=SALE p.270; A8=PPENT p.173; A6=AT p.136; A25=CSHO p.196; A171=CSHFD p.235.",
+        "work/verification-evidence.json#sha256=1a9c109043e0a70f35c5840416d8743998490af37a3273e7bc7b3c8a4c390039"
+      ]
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "baseline_all",
+      "result_set_id": "baseline_all_table2",
+      "requirement_ids": [
+        "comp_age_history",
+        "auditor_tenure_history",
+        "big_n_classification",
+        "comp_support_raw",
+        "ff48_map",
+        "support_cfo_lag_scaling",
+        "roa_lag_definition",
+        "cfo_delta_interval",
+        "merger_exclusion",
+        "specialist_benchmark"
+      ]
+    },
+    {
+      "model_id": "baseline_non_specialists",
+      "result_set_id": "baseline_non_specialists_table2",
+      "requirement_ids": [
+        "comp_age_history",
+        "auditor_tenure_history",
+        "big_n_classification",
+        "comp_support_raw",
+        "ff48_map",
+        "support_cfo_lag_scaling",
+        "roa_lag_definition",
+        "cfo_delta_interval",
+        "merger_exclusion",
+        "specialist_benchmark"
+      ]
+    },
+    {
+      "model_id": "baseline_specialists",
+      "result_set_id": "baseline_specialists_table2",
+      "requirement_ids": [
+        "comp_age_history",
+        "auditor_tenure_history",
+        "big_n_classification",
+        "comp_support_raw",
+        "ff48_map",
+        "support_cfo_lag_scaling",
+        "roa_lag_definition",
+        "cfo_delta_interval",
+        "merger_exclusion",
+        "specialist_benchmark"
+      ]
+    }
+  ],
+  "download_budget": {
+    "limit_bytes": 500000000000,
+    "limit_seconds": 0,
+    "estimated_bytes": 22235,
+    "estimated_seconds": 14,
+    "actual_bytes": 22235,
+    "actual_seconds": 13.219,
+    "basis": "Current acquire.py budget after offline FF48 donor reuse; normalized plan SHA-256 733f2fe5ac8ce0b3a9066efff165a2eda9eb368d17e4fb8cc8c60755f950a6dc. The recipient FF48 copy added no network response bytes.",
+    "approval": null
+  },
+  "review": {
+    "status": "accepted",
+    "reviewer": "coordinator",
+    "notes": [
+      "Verified the three ordered target pairs and all ten requirements against the article, original assessment and current data. Confirmed 50 named SAS fields, the FF48 offline receipt, Compustat IBC and lead/lag support, role-specific dated merger links, currency exclusions and audit-code histories. Preserve the common-scaling rank condition, FF48 versus SIC2, coded merger continuity and actual matching losses. These preflight counts are not an estimation sample."
+    ]
+  }
+}

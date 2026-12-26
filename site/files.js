@@ -67,8 +67,15 @@ function delimitedPreview(text, delimiter) {
   const rows = [];
   let row = [], field = "", quoted = false;
   text = text.replace(/^\uFEFF/, "");
+  // esttab wraps every cell in ="...". Recognize this dialect only for a
+  // consistently wrapped CSV preview. Never evaluate spreadsheet expressions.
+  const candidate = text.replace(/^[\r\n]+/, "");
+  const esttab = delimiter === "," && candidate.startsWith('="') &&
+    candidate.split(/\r\n?|\n/, 102).every(line => !line || /^="(?:[^"]|"")*"(?:,="(?:[^"]|"")*")*$/.test(line));
+  if (esttab) text = candidate;
   for (let i = 0; i < text.length && rows.length < 102; i++) {
     const char = text[i];
+    if (esttab && !quoted && !field && char === "=" && text[i + 1] === '"') continue;
     if (char === '"' && (quoted || !field)) {
       if (quoted && text[i + 1] === '"') {
         field += '"';

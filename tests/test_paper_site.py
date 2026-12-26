@@ -6,6 +6,7 @@ from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 from threading import Thread
@@ -663,10 +664,36 @@ class PaperBrowserTests(unittest.TestCase):
         self.visit(paper=row['paper_id'], view='reproductions', file=file)
         self.page.locator('.reading .data-table').wait_for()
         with (ROOT/base/file).open(encoding='utf-8-sig', newline='') as f:
-            self.assertEqual(self.page.locator('.reading th').all_text_contents(), next(csv.reader(f)))
+            header = next(f)
+            if header.startswith('="'):
+                header = re.sub(r'(^|,)=(?=")', r'\1', header)
+            self.assertEqual(self.page.locator('.reading th').all_text_contents(), next(csv.reader([header])))
         with self.page.expect_download() as event:
             self.page.get_by_role('link', name='Download file', exact=True).click()
         self.assertEqual(event.value.suggested_filename, Path(file).name)
+        self.assertEqual(event.value.path().read_bytes(), (ROOT/base/file).read_bytes())
+
+    def test_stata_and_standard_table_cells(self):
+        self.visit()
+        cases = [
+            ('esttab.csv', '\ufeff\r\n="Term",="(1)",="(2)"\r\n'
+             '="Cost, ""net""",="-0.150***",=""\r\n="",="(0.002)",="=1+2"\r\n',
+             [['Term', '(1)', '(2)'], ['Cost, "net"', '-0.150***', ''], ['', '(0.002)', '=1+2']]),
+            ('standard.csv', 'Term,Estimate\n"A, B",=1+2\n"multi\nline","=""literal"""\n',
+             [['Term', 'Estimate'], ['A, B', '=1+2'], ['multi\nline', '="literal"']]),
+            ('standard.tsv', 'Term\tEstimate\n="literal"\t1.23\n',
+             [['Term', 'Estimate'], ['="literal"', '1.23']]),
+        ]
+        for name, contents, expected in cases:
+            with self.subTest(name=name):
+                self.page.route(self.base+name, lambda route: route.fulfill(body=contents, content_type='text/plain'))
+                actual = self.page.evaluate("""async name => {
+                    const {previewFile} = await import('./site/files.js');
+                    const preview = await previewFile(name);
+                    return Array.from(preview.querySelectorAll('tr'),
+                        row => Array.from(row.cells, cell => cell.textContent));
+                }""", name)
+                self.assertEqual(actual, expected)
 
     def test_documentation_headings_and_sources(self):
         self.visit(doc='README.md')
