@@ -1,0 +1,45 @@
+# Design and source mapping
+
+## Target, sample, and observed window
+
+The assigned target is Equation (1), Table 2 column (1), with its frozen model and result-set IDs. The paper reports the full-period 1997–2012 sample as 6,725,844 applications to 830 BHCs (printed pp. 244, 253–254; Table 1 on p. 250). Accepted sources cover only 2004–2010. I retain that overlap and the assigned IDs. The overlap includes the 2008–2009 recession but excludes the 2001 recession. Its observations and estimates cannot identify the full-period result.
+
+The prepared files are the seven NARA Ultimate LAR year archives, seven year-specific Panel files, same-year Q4 Call reports, quarterly FR Y-9C files through 2010Q4, and CPI-U series. The CPI-U input segment for 1987–1996 is unused because the prepared application window and the required applicant-value adjustments begin in 2004. The complete LAR archives contain 184,802,874 fixed-width records. The physical records are 82 bytes including CRLF; each application field occupies the first 80 bytes. The build reads the actual year-specific archive member and checks the year field while streaming.
+
+## Bank linkage and bridge diagnostics
+
+For each application year, the ten-byte LAR respondent ID plus one-byte agency code joins to the same-year Panel key. Panel NIC RSSD joins to same-year Q4 Call RSSD9001. Parent RSSD9348 is primary; RSSD9364 is used only when no primary RSSD9348 is reported. The parent RSSD then joins to the prior-year Q4 Y-9C record. No parent mapping is carried between application years. Ambiguous parent assignments are not used.
+
+Running `build.sas` creates two local diagnostics for the construction sample and lender links. The package includes the regression counts by year in [the attrition table](tables/regression_attrition_by_year.csv). The local link diagnostic reports aggregate Panel row and lender counts, repeated lender keys, partially unmatched repeated keys, parent conflicts, Call ID duplicates and parent conflicts, and current/prior Y-9C bank-year coverage. The construction excludes duplicate Q4 Y-9C `(year,RSSD)` keys before financial joins; duplicate counts are reported. The diagnostics distinguish unmatched joins from duplicate identifiers and from a matched report with missing financial fields. They contain no application or bank-level rows.
+
+LAR applicant year is bytes 1–4; respondent bytes 5–14; agency byte 15; purpose byte 17; occupancy byte 18; amount bytes 19–23; Action Taken byte 24; property MSA/MD bytes 25–29; sex byte 42; applicant income bytes 44–47; first applicant race byte 57. The Panel keys use respondent bytes 1–10 and agency byte 16. The 2010 NIC respondent RSSD occupies bytes 160–169; earlier Panel layouts are 169 bytes, while the 2010 layout is 276 bytes.
+
+## Application outcome and Action Taken populations
+
+The Cochran population is linked Actions 1–5, with the denial probability equal to Action 3 divided by all such applications. The fixed draw includes Actions 4 and 5; Action 6 purchased loans are outside the application draw. The decision-only primary regression uses Actions 1–3: originated and approved-not-accepted applications are zero, and denied applications are one. Withdrawn and incomplete applications are not treated as approvals because they do not establish an approved decision.
+
+The published Table 1 reports a 0.20 denial mean for 6,725,844 stratified-sample applications; the Table 2 note defines Denial as 1 for rejected and 0 for approved. Neither table note specifies Actions 4/5. In this overlap, selected Actions 1–5 sum to 2,038,898; Actions 1–3 sum to 1,902,263, including 354,442 denials, so the decision-only denial share is 0.1863. The identity supports a possible full-draw construction but does not establish that withdrawals or incomplete applications were treated as approved. The primary regression uses Actions 1–3 only. A fixed-draw sensitivity keeps the same selected Actions 1–5 proposals and codes Action 3 as denial and other Actions 1–5 as not denied; Actions 4/5 are not labeled approvals. Additional draw sensitivities use Actions 1–3 and Actions 1/3 as their Cochran populations.
+
+## Bank-year eligibility and draw
+
+The first pass streams each full LAR file and aggregates Action Taken counts by linked parent BHC and application year. For each BHC-year, the draw target is the ceiling of the finite-population Cochran formula with z=1.96 and d=0.01, capped at N. A zero estimated variance produces target n=0 and fails the paper’s n≥200 criterion. The primary financial screen uses application-year Q4 BHCK2170 assets (at least $500 million in 2006 dollars), home loans `(BHDM1797+BHDM5367+BHDM5368)/BHCK2122` (at least 25%), and all four quarter-over-quarter asset growth observations (maximum no greater than 10%). Missing any quarterly growth observation fails that screen. The target draw must also be at least 200.
+
+After eligibility is fixed, each proposal receives a uniform priority within its year from seed `20261225+year`; original NARA file order and record number break ties. The seed and ordering are declared reconstruction choices, not the authors’ unknown randomization. The same priority order is reused for the denominator and screen sensitivities so the selected populations change only through their specified eligibility and target rules.
+
+## Accounting variables and timing
+
+Financial screens use same-year Q4 Y-9C. All regression bank controls are lagged one application year. Trading FV is BHCK3545/assets; AFS FV is BHCK1773/assets; HTM BV is BHCK1754/assets. NPL is `(BHCK5525+BHCK5526)/BHCK2122`. Realized securities gains are BHCK3196+BHCK3521; the article’s p. 246 note 21 says this aggregate includes recognized OTTI losses, so no separate 10-K amount is added. Realized nonsecurities gains are BHCK4340 net income less realized securities gains. Both realized-gain measures are scaled by the arithmetic mean of Q4 assets in the earnings year and prior year. Core deposits use the eight Appendix components; wholesale funding uses the Appendix’s deposits, foreign-office deposits, subordinated debt, federal funds, repos, and other-borrowed-money components. WSF growth is the annual change scaled by the same average-assets convention. Tier 1 leverage is BHCK7204. Bank size is the natural log of assets in 2006 dollars.
+
+The loan amount field is reported in thousands and is converted to 2006 dollars before taking its log. The Appendix (printed p. 271) defines applicant income as the natural log of thousands of 2006 dollars, so income remains in thousands after CPI adjustment. Both annual-average CPI-U and December CPI-U variants are retained. Positive values are required for logged amount and income; unavailable values are not replaced with zero. The code treats the 9999 income code as unavailable.
+
+**Table-reading key.** The income, mortgage-amount, and bank-size labels name the CPI-adjusted inputs before natural logs. Descriptive means 4.131 for applicant income and 11.148 for mortgage amount are natural-log values in the displayed input units.
+
+## Estimation and inference
+
+The baseline is the OLS linear probability model. It includes trading FV, AFS FV, and HTM BV interactions with the 2008–2009 recession indicator, lagged bank controls, applicant income, mortgage amount, male, Black, White, refinance, and owner occupancy. The Table 2 includes HTM BV × Recession. Bank RSSD and direct property MSA/MD-by-year fixed effects are absorbed, and standard errors are clustered by BHC. MSA and year main effects are spanned by the MSA-year cells. The recession main effect is year-only and is absorbed; the three exposure interactions remain. Recession-period trading and AFS slopes are reported as linear-combination tests.
+
+All continuous regression variables are winsorized at their year-specific 1st and 99th percentiles. Cutpoints are computed separately for each model variant within that variant’s complete-case estimation population, before `reghdfe` singleton removal. Indicators, outcome, year, and fixed-effect identifiers are not winsorized. The Stata `e(sample)` is captured immediately after each fit. Complete-case observations, estimator N, bank clusters, and singleton losses are reported separately. Descriptive statistics use the main model’s actual estimation observations and the winsorized regressors.
+
+## Sensitivities and limitations
+
+The additional fitted variants change one construction choice: Actions 1–3 FPC/draw, Actions 1/3 FPC/draw, lag-year rather than sample-year financial screen, December CPI, and fixed-draw Actions 1–5 not-denied coding. The first four keep the decision-only outcome. The paper’s historical MSA crosswalk is unavailable; direct dated MSA/MD codes are used only over 2004–2010. There is no author seed or complete-period input coverage. Missing bank-control components and missing applicant values reduce complete-case N. Action 4/5 handling in the authors’ binary regression is not fully described; results under the separate fixed-draw not-denied coding are not described as approvals.

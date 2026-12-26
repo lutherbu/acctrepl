@@ -1,0 +1,221 @@
+{
+  "paper_id": "W2528295441",
+  "attempt": 3,
+  "required_commands": [
+    "ivreg2",
+    "ranktest",
+    "esttab",
+    "estpost",
+    "estadd"
+  ],
+  "samples": [
+    {
+      "sample_id": "main",
+      "sas_file": "data/main.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "iso3",
+        "year"
+      ],
+      "description": "Country-year medians for the original 1992–2001 period. Firm inputs require positive annual forecasts and growth inputs, the actual unique month+10 STATPERS price, consistent local denominations, valid dated Datastream country links, and a valid root under each of the four cost-of-equity models. Country-years need at least five contributing firm-years, reported signed INFL at or below 25 percent, institutional values, complete controls, industry shares and MACVAR components. The source reports 358 country-year observations from 40 countries."
+    },
+    {
+      "sample_id": "strict_third_thursday",
+      "sas_file": "data/strict.sas7bdat",
+      "dta_file": "data/strict/reg.dta",
+      "key": [
+        "iso3",
+        "year"
+      ],
+      "description": "Strict date sensitivity rebuilt from only successful firm roots with STATPERS on the calendar third Thursday; country-year outcomes, firm controls, industry shares and minimum-five eligibility are recomputed. MACVAR is held at the primary-sample value."
+    },
+    {
+      "sample_id": "eps3_observed",
+      "sas_file": "data/e3obs.sas7bdat",
+      "dta_file": "data/e3obs/reg.dta",
+      "key": [
+        "iso3",
+        "year"
+      ],
+      "description": "Stricter EPS3-observed sensitivity rebuilt from successful firm roots with no EPS3 imputation; country-year outcomes, firm controls, industry shares and minimum-five eligibility are recomputed. MACVAR is held at the primary-sample value."
+    },
+    {
+      "sample_id": "stable_per_share_basis",
+      "sas_file": "data/stable.sas7bdat",
+      "dta_file": "data/stable/reg.dta",
+      "key": [
+        "iso3",
+        "year"
+      ],
+      "description": "Stable per-share-basis sensitivity rebuilt from successful firm roots where adjusted and unadjusted EPS1–2 and observed EPS3–5 agree within 1 percent, Datastream CLOSE and ADJCLOSE agree within 1 percent, and Worldscope book value per share agrees within 1 percent with common equity divided by shares. MACVAR is held at the primary-sample value."
+    },
+    {
+      "sample_id": "dated_worldscope_available",
+      "sas_file": "data/available.sas7bdat",
+      "dta_file": "data/available/reg.dta",
+      "key": [
+        "iso3",
+        "year"
+      ],
+      "description": "Dated-availability sensitivity rebuilt from successful firm roots whose annual Worldscope STOCK.DATE_ is on or before the actual month+10 STATPERS; country-year outcomes, firm controls, industry shares and minimum-five eligibility are recomputed. MACVAR is held at the primary-sample value."
+    },
+    {
+      "sample_id": "cpi_annual_fallback",
+      "sas_file": "data/annual.sas7bdat",
+      "dta_file": "data/annual/reg.dta",
+      "key": [
+        "iso3",
+        "year"
+      ],
+      "description": "Separately rebuilt inflation sensitivity that uses the observed monthly CPI measure where available and the annual headline inflation rate for the same forward calendar year only when the monthly series is missing. It never treats annual values as monthly observations; Taiwan remains unavailable. Country-year outcomes, controls, industry shares, minimum-five screens and the MACVAR principal component are rebuilt for this sample."
+    },
+    {
+      "sample_id": "uk_bpn_100",
+      "sas_file": "data/bpn.sas7bdat",
+      "dta_file": "data/bpn/reg.dta",
+      "key": [
+        "iso3",
+        "year"
+      ],
+      "description": "Full-panel UK denomination sensitivity using monthly-CPI-eligible years. It retains each non-UK primary country-year once and rebuilds UK from same-currency roots plus unique BPN-normalized roots, excluding repeated code–FYE estimates. Forecast EPS and actuals stay in BPN; GBP price and Worldscope book value per share are multiplied by 100 once, and forecast bias is recomputed using the converted price. The baseline PCA scoring transformation is applied to the UK component medians; the strict-currency baseline is unchanged."
+    }
+  ],
+  "fits": [
+    {
+      "model_id": "table4_disreq_law",
+      "result_set_id": "table4_selected_column",
+      "requirement_ids": [
+        "r_ws_funda",
+        "r_ws_stock",
+        "r_ibes_forecasts",
+        "r_price_returns",
+        "r_cpi",
+        "r_ws_ibes_link",
+        "r_ws_ds_link",
+        "r_securities_index",
+        "r_law_index",
+        "r_gdp",
+        "r_fx",
+        "r_ibes_actuals",
+        "r_ws_company",
+        "r_industry_classification",
+        "r_sample_rebuild"
+      ],
+      "cell_id": "table4_models",
+      "table_basename": "tables/table4_selected",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Firm-level rAVG is the arithmetic mean of four accepted model-specific positive roots before country-year medians; the article does not specify the order of averaging and median aggregation. A second outcome averages the four model medians within country-year.",
+        "FPI 0 is retained as long-term growth without an FPEDATS requirement; FPI 1 and 2 are required, observed annual forecasts with month-aligned fiscal horizons. Observed FPI 3–5 horizons are checked, while missing EPS3–EPS5 are filled from the prior forecast and positive LTG. EPSUS is used only for U.S. matches.",
+        "U.S. and Canadian candidate identifiers use direct eight-character CUSIP matching; international candidates use the six-character SEDOL core carried in I/B/E/S CUSIP. Distinct competing issuer codes are excluded; dated rank-1/rank-1 country-consistent equity links are required.",
+        "The published Table 1 LAW scale is used as printed. Payout and GLS target fallbacks, negative inflation treatment, and one-time month+10 price annualization follow the article appendix. Firm-level input and root losses are reported separately.",
+        "Newey-West bandwidth is not reported by the paper. The primary one-calendar-lag Bartlett panel HAC uses xtset country_id_num year before ivreg2 robust bw(2); bw(3) is the two-calendar-lag comparison. Gaps are not bridged and panels are not concatenated.",
+        "RETVAR uses the 12 monthly RI returns ending at month+10; the observed month+10 price is discounted once by each model-specific (1+r)^(-10/12) factor.",
+        "Worldscope current-vintage company country and SIC headers are used as the available classifications; the dated Datastream link is validated at the I/B/E/S snapshot. These are source-vintage limitations.",
+        "Primary forecasts and month+10 price use each source month’s unique actual STATPERS. The strict-third-Thursday sensitivity is rebuilt from strict-date firm roots, with country-year outcomes, firm controls, industry shares and minimum-five eligibility recomputed; MACVAR is held at its primary-sample country-year value.",
+        "The stable per-share-basis sensitivity requires adjusted/unadjusted EPS1–2 and observed EPS3–5, raw/adjusted Datastream prices, and Worldscope book value per share/common equity per share to agree within 1 percent; it is a separately rebuilt country-year sample.",
+        "Worldscope annual STOCK is joined on CODE, YEAR_, FREQ and SEQ. ITEM5350 remains the fiscal-end date; STOCK.DATE_ is retained for the separately rebuilt dated-availability sensitivity.",
+        "The CPI sensitivity uses annual headline inflation, converted from percentage points to a proportion, for the same forward calendar year only where a complete monthly window is unavailable. Annual observations are never treated as monthly data; Taiwan remains missing. Firm roots, country-year screens, industry shares and MACVAR are rebuilt. Negative annual rates require an observed historical monthly median for terminal growth.",
+        "GBP/BPN rows are excluded unless forecast, actual and month+10 price currencies match exactly. Price-to-forecast-EPS and Worldscope-EPS scale diagnostics are reported; no pence conversion is imposed without empirical support.",
+        "The UK GBP/BPN sensitivity is separate from the strict-currency baseline and uses monthly-CPI-eligible years only. It retains all non-UK primary country-years exactly once and rebuilds UK country-years from same-currency roots plus unique BPN-normalized roots. Forecast EPS and observed actuals remain in BPN; GBP price and Worldscope book value per share are multiplied by 100 once, payout and forecast inputs are unchanged, and FBIAS uses the converted price. The baseline PC scoring transformation is applied to the rebuilt UK component medians.",
+        "Annual history is keyed to the calendar year of Worldscope ITEM5350 fiscal year-end (FYE). Payout uses exact annual FUNDA/STOCK CODE, YEAR_, and SEQ pairs with DPS ITEM5101 divided by nonmissing, nonzero EPS (ITEM5210, falling back to ITEM10010); the three ratios must occupy the target and two preceding FYE calendar years, span three distinct FYE years, and have no paired FYE after the target FYE. Missing or out-of-range payout falls back to the country-year median. The GLS sector target requires three nonmissing ITEM8301 ROE observations in the three preceding distinct FYE years. MACVAR EPS and ROE variability each require five observations in five distinct FYE years, with no future FYE. Count-only and distinct-FYE window totals are retained in an aggregate diagnostic.",
+        "Worldscope SIC numeric codes 100–9999 are converted to the two-digit prefix using integer division by 100; shorter values below 100 are treated as uncertain. Campbell (1996) Table 1A twelve group lists are applied; missing, uncertain, and out-of-list firm-years remain in the industry-share denominator as the unclassified residual. All twelve shares are used in the primary model, with an eleven-share Leisure-omitted specification reported on the identical observations as a sensitivity, subject to design-matrix rank."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "input_ws_funda",
+        "input_ws_stock",
+        "input_ibes_summary",
+        "input_ds_daily",
+        "input_ws_company",
+        "input_ws_ibes_link",
+        "input_ws_ds_link",
+        "input_wdi_archive_2023_12",
+        "input_global_inflation_monthly_cpi",
+        "input_published_country_indices"
+      ]
+    },
+    {
+      "model_id": "table4_secreg_law",
+      "result_set_id": "table4_selected_column",
+      "requirement_ids": [
+        "r_ws_funda",
+        "r_ws_stock",
+        "r_ibes_forecasts",
+        "r_price_returns",
+        "r_cpi",
+        "r_ws_ibes_link",
+        "r_ws_ds_link",
+        "r_securities_index",
+        "r_law_index",
+        "r_gdp",
+        "r_fx",
+        "r_ibes_actuals",
+        "r_ws_company",
+        "r_industry_classification",
+        "r_sample_rebuild"
+      ],
+      "cell_id": "table4_models",
+      "table_basename": "tables/table4_selected",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Firm-level rAVG is the arithmetic mean of four accepted model-specific positive roots before country-year medians; the article does not specify the order of averaging and median aggregation. A second outcome averages the four model medians within country-year.",
+        "FPI 0 is retained as long-term growth without an FPEDATS requirement; FPI 1 and 2 are required, observed annual forecasts with month-aligned fiscal horizons. Observed FPI 3–5 horizons are checked, while missing EPS3–EPS5 are filled from the prior forecast and positive LTG. EPSUS is used only for U.S. matches.",
+        "U.S. and Canadian candidate identifiers use direct eight-character CUSIP matching; international candidates use the six-character SEDOL core carried in I/B/E/S CUSIP. Distinct competing issuer codes are excluded; dated rank-1/rank-1 country-consistent equity links are required.",
+        "The published Table 1 LAW scale is used as printed. Payout and GLS target fallbacks, negative inflation treatment, and one-time month+10 price annualization follow the article appendix. Firm-level input and root losses are reported separately.",
+        "Newey-West bandwidth is not reported by the paper. The primary one-calendar-lag Bartlett panel HAC uses xtset country_id_num year before ivreg2 robust bw(2); bw(3) is the two-calendar-lag comparison. Gaps are not bridged and panels are not concatenated.",
+        "RETVAR uses the 12 monthly RI returns ending at month+10; the observed month+10 price is discounted once by each model-specific (1+r)^(-10/12) factor.",
+        "Worldscope current-vintage company country and SIC headers are used as the available classifications; the dated Datastream link is validated at the I/B/E/S snapshot. These are source-vintage limitations.",
+        "Primary forecasts and month+10 price use each source month’s unique actual STATPERS. The strict-third-Thursday sensitivity is rebuilt from strict-date firm roots, with country-year outcomes, firm controls, industry shares and minimum-five eligibility recomputed; MACVAR is held at its primary-sample country-year value.",
+        "The stable per-share-basis sensitivity requires adjusted/unadjusted EPS1–2 and observed EPS3–5, raw/adjusted Datastream prices, and Worldscope book value per share/common equity per share to agree within 1 percent; it is a separately rebuilt country-year sample.",
+        "Worldscope annual STOCK is joined on CODE, YEAR_, FREQ and SEQ. ITEM5350 remains the fiscal-end date; STOCK.DATE_ is retained for the separately rebuilt dated-availability sensitivity.",
+        "The CPI sensitivity uses annual headline inflation, converted from percentage points to a proportion, for the same forward calendar year only where a complete monthly window is unavailable. Annual observations are never treated as monthly data; Taiwan remains missing. Firm roots, country-year screens, industry shares and MACVAR are rebuilt. Negative annual rates require an observed historical monthly median for terminal growth.",
+        "GBP/BPN rows are excluded unless forecast, actual and month+10 price currencies match exactly. Price-to-forecast-EPS and Worldscope-EPS scale diagnostics are reported; no pence conversion is imposed without empirical support.",
+        "The UK GBP/BPN sensitivity is separate from the strict-currency baseline and uses monthly-CPI-eligible years only. It retains all non-UK primary country-years exactly once and rebuilds UK country-years from same-currency roots plus unique BPN-normalized roots. Forecast EPS and observed actuals remain in BPN; GBP price and Worldscope book value per share are multiplied by 100 once, payout and forecast inputs are unchanged, and FBIAS uses the converted price. The baseline PC scoring transformation is applied to the rebuilt UK component medians.",
+        "Annual history is keyed to the calendar year of Worldscope ITEM5350 fiscal year-end (FYE). Payout uses exact annual FUNDA/STOCK CODE, YEAR_, and SEQ pairs with DPS ITEM5101 divided by nonmissing, nonzero EPS (ITEM5210, falling back to ITEM10010); the three ratios must occupy the target and two preceding FYE calendar years, span three distinct FYE years, and have no paired FYE after the target FYE. Missing or out-of-range payout falls back to the country-year median. The GLS sector target requires three nonmissing ITEM8301 ROE observations in the three preceding distinct FYE years. MACVAR EPS and ROE variability each require five observations in five distinct FYE years, with no future FYE. Count-only and distinct-FYE window totals are retained in an aggregate diagnostic.",
+        "Worldscope SIC numeric codes 100–9999 are converted to the two-digit prefix using integer division by 100; shorter values below 100 are treated as uncertain. Campbell (1996) Table 1A twelve group lists are applied; missing, uncertain, and out-of-list firm-years remain in the industry-share denominator as the unclassified residual. All twelve shares are used in the primary model, with an eleven-share Leisure-omitted specification reported on the identical observations as a sensitivity, subject to design-matrix rank."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "input_ws_funda",
+        "input_ws_stock",
+        "input_ibes_summary",
+        "input_ds_daily",
+        "input_ws_company",
+        "input_ws_ibes_link",
+        "input_ws_ds_link",
+        "input_wdi_archive_2023_12",
+        "input_global_inflation_monthly_cpi",
+        "input_published_country_indices"
+      ]
+    }
+  ],
+  "limitations": [
+    "The exact public-world input vintage and all matched historical security links cannot be reconstructed from current-vintage Worldscope company headers and prepared local link tables. Ambiguous issuer candidates and missing dated currency/price links are counted and excluded.",
+    "The original bandwidth is unspecified; panel HAC bandwidth and gapped-calendar behavior are explicit and compared.",
+    "The original paper does not state whether model averaging precedes or follows the country-year median; the primary order and alternative are both reported.",
+    "The Table 1 country indices are transcribed from the assigned article; the printed LAW scale is not rescaled a second time.",
+    "The strict-date sensitivity recomputes country-year outcomes and firm controls from strict-date firm roots, while holding the primary-sample MACVAR PC fixed.",
+    "Annual Worldscope STOCK.DATE_ is not the fiscal-end date. The primary uses the matched annual CODE/YEAR_/SEQ record and retains the current-vintage timing risk; a separate sample restricts STOCK.DATE_ to no later than STATPERS.",
+    "The stable per-share-basis sample uses a 1 percent agreement threshold for the paired adjusted/unadjusted forecasts, CLOSE/ADJCLOSE, and book-value-per-share checks; the exact support and attrition are reported.",
+    "Annual headline inflation is a separately labelled fallback for missing monthly CPI and does not provide a fabricated monthly or historical inflation series; Taiwan remains unavailable.",
+    "GBP/BPN denomination differences are tested with per-share scale diagnostics, while the baseline keeps strict same-currency eligibility.",
+    "A separate UK denomination sensitivity tests the empirically supported 100:1 GBP/BPN per-share scale. It keeps non-UK primary country-years once and rebuilds UK from same-currency and unique normalized roots, recomputes forecast bias, and uses the baseline PCA scoring transformation on UK component medians.",
+    "Worldscope SIC values below 100 are treated as uncertain; valid codes outside the twelve Campbell (1996) groups remain in the industry denominator as an unclassified residual. The twelve-share model is full rank on the reported samples and an eleven-share Leisure-omitted comparison is reported."
+  ],
+  "source_datasets": [
+    "TRWS.WRDS_WS_FUNDA",
+    "TRWS.WRDS_WS_STOCK",
+    "IBES.STATSUM_EPSINT",
+    "IBES.STATSUM_EPSUS",
+    "TR_DS.WRDS_DS2DSF",
+    "TRWS.WRDS_WS_COMPANY",
+    "WRDSAPPS.DSWSLINK",
+    "WRDSAPPS.DS2WS_LINKTABLE",
+    "IBES.STATSUMU_EPSINT",
+    "IBES.STATSUMU_EPSUS"
+  ],
+  "construction_sources": [
+    "scripts/import_macro.py"
+  ]
+}

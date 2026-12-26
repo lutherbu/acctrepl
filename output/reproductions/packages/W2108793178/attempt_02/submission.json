@@ -1,0 +1,96 @@
+{
+  "paper_id": "W2108793178",
+  "attempt": 2,
+  "required_commands": [
+    "esttab",
+    "estpost",
+    "estadd"
+  ],
+  "samples": [
+    {
+      "sample_id": "ifrs_synch_15382",
+      "sas_file": "data/ifrs_synch_15382.sas7bdat",
+      "dta_file": "data/reg.dta",
+      "key": [
+        "code",
+        "fyear"
+      ],
+      "description": "All mapped non-U.S./non-Canadian Worldscope annual firm-years in 1998–2004, across the 34 paper countries and excluding general-industry codes 04, 05, and 06; the SAS file retains separate complete-case eligibility flags for the baseline and variants."
+    }
+  ],
+  "source_datasets": [
+    "COMP.G_EXRT_DLY",
+    "COMP.G_FUNDA",
+    "IBES.STATSUM_EPSINT",
+    "TRWS.WRDS_WS_COMPANY",
+    "TRWS.WRDS_WS_FUNDA",
+    "TRWS.WRDS_WS_FUNDQ",
+    "TRWS.WRDS_WS_SEGMENTS",
+    "TRWS.WRDS_WS_STOCK_HEADER",
+    "TRWS.WRDS_WS_STOCK",
+    "TR_DS.WRDS_DS2DSF",
+    "WRDSAPPS.DS2WS_LINKTABLE"
+  ],
+  "construction_sources": [
+    "scripts/wdi_extract.py"
+  ],
+  "fits": [
+    {
+      "model_id": "ifrs_synch_baseline",
+      "result_set_id": "table4_panelb_col1",
+      "requirement_ids": [
+        "datastream_returns",
+        "worldscope_annual",
+        "worldscope_datastream_link",
+        "comp_global",
+        "ibes_international",
+        "gdiff_source",
+        "imf_macro",
+        "worldbank_macro",
+        "vargdp_window"
+      ],
+      "cell_id": "baseline",
+      "table_basename": "tables/baseline",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "The build uses current-vintage Worldscope country and general-industry headers and dated highest-ranked Worldscope–Datastream links for the weekly return construction.",
+        "The assigned WDI archive supplies 33 of 34 paper countries; observations missing required country or firm inputs remain in the construction frame but are excluded by the declared eligibility flag.",
+        "The SAS site restricts VALIDVARNAME=V7. The WDI helper reads workbook cells by explicit Excel references or the implicit next-column rule, checks Country Name, Country Code, and Indicator Code, and passed guards for 264 rows, 33 countries, 231 in-window country-years, and no in-window GDP gaps. The source header's initial cells have no explicit Excel references; the parser handles them by advancing from the prior column.",
+        "ForSale is the annual Worldscope segments item 8731 percentage divided by 100; absent values remain missing. ITEM7101 and reported geographic segment sales are used only for scale and reconciliation diagnostics. The SAS SUM diagnostic notes all-missing geography arguments; geoshare requires at least one reported component and stays missing when all components are absent.",
+        "The first-stage inverse Mills term uses the direct probit index and generalized Heckman formula; the second-stage regression matches the Table 4 Panel B column 1 controls and fixed effects.",
+        "The probit and outcome model start from the same declared complete-case input frame. Stata tags the probit e(sample) before prediction, computes signed generalized inverse Mills values only for rows retained by the probit, tags the outcome regression e(sample), and verifies exact equality between that outcome sample and the first-stage-retained complete-case flag. Rows dropped from the first stage by perfect prediction do not re-enter through inverse Mills predictions or descriptives. The paper reports equal N in Panels A and B, but this reconstruction preserves the actual e(sample) when perfect prediction drops rows.",
+        "Interim report frequency uses catalog-listed TRWS.WRDS_WS_FUNDQ because the assigned FUNDA member is annual-only. Rows are keyed by code/year/frequency/report date, repeated same-date rows retain the highest sequence, and exact selected annual endpoints are excluded. The baseline uses documented Q counts, falling back to S if Q is absent; no S rows were observed. The undefined @ code is diagnostic only, and @-only firm-years remain missing rather than being coded as zero or interpreted as semiannual. No interim row is zero. The supplemental binding does not change the frozen preparation.",
+        "Worldscope stock items 8001 and 8002 are translated using the latest positive same-date currency cross-rate no more than five calendar days before the stock date, then divided by 1,000,000 and logged in EUR millions. The Worldscope guide defines item 8001 as year-end market price times shares (for non-U.S. firms the year-end price is at fiscal year-end), item 8002 as fiscal-period-end market value, and item 7210 as year-end market value in U.S. dollars. The 1,099-row item-8001/item-7210 ratio is a currency/timing diagnostic, not evidence for the million divisor because the same divisor is applied to both amounts.",
+        "Baseline Cross uses Worldscope TRWS.WRDS_WS_STOCK_HEADER.ITEM5427, the current stock-exchange listing field, one row per CODE (FREQ=C, YEAR_=0), joined by CODE to the assigned firm-year frame. The SAS step preserves leading spaces and embeds the one-based 126-position exchange-country mapping from Worldscope Data Definitions Guide Issue 16, Field 05427. Any recognized foreign X marker yields 1; a mapped home X with no foreign or unresolved marker yields 0; blank, unsupported, and ambiguous-only cases remain missing. Seven guide positions are ambiguous; unusual symbols and markers beyond position 126 are unresolved.",
+        "Supplemental source binding: relative to ACCTREPL_SAS_ROOT, TRWS.WRDS_WS_STOCK_HEADER is tfn/worldscope/wrds_ws_stock_header.sas7bdat (SHA-256 6885d4f60ca1660c2acac114aaefa38f34fddc208206e1e27367b952a8a41e96; 61,210,624 bytes; 2025-12-04 file vintage). Item 05427 uses X at one-based exchange positions; DATE_ is not treated as a listing-event date. This is a current snapshot and may not establish 1998–2004 listing history.",
+        "The dated Datastream venue construction remains in cross_ds as a best-effort sensitivity. It uses positive Volume and Region through all contemporaneous active InfoCode links, with ambiguous issuer/date or region records unresolved. The current data contain no positive cross_ds issuer-years, so this diagnostic is not included in the Stata analysis export or descriptives.",
+        "The 137,308-row source frame yields 4,171 complete baseline rows in 31 countries; 14 countries have no adoption variation. Stata's probit perfect-prediction exclusions remove 1,911 rows, leaving N=2,260 in 17 countries with Lambda available for every retained row. This differs from the paper's N=15,382 and is documented with source coverage and current-vintage Cross limitations in design.md.",
+        "The template regression export uses three decimal places for coefficients; the native Accr estimate is 9.39e-6 (clustered SE 8.59e-7, t=10.93, p<0.001) and is displayed as 0.000***.",
+        "Supplemental local Worldscope bindings used by the construction are TRWS.WRDS_WS_FUNDQ (`tfn/worldscope/wrds_ws_fundq.sas7bdat`, 6,312,034,304 bytes), TRWS.WRDS_WS_SEGMENTS (`tfn/worldscope/wrds_ws_segments.sas7bdat`, 1,438,330,880 bytes), and TRWS.WRDS_WS_STOCK_HEADER (`tfn/worldscope/wrds_ws_stock_header.sas7bdat`, 61,210,624 bytes). Their local file modification times are 2025-12-04; these are mirror metadata, not separately documented provider as-of dates. The catalog-listed supplements are named in source_datasets and described in design.md; the frozen preparation has no separate input IDs for them."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "worldscope_funda_local",
+        "comp_global_funda_local",
+        "datastream_dsf_local",
+        "ibes_statsum_epsint_local",
+        "ws_ds_link_local",
+        "worldscope_company_local",
+        "worldscope_stock_local",
+        "comp_fx_rates_local",
+        "bae_gaap_table1b",
+        "wdi_land_33",
+        "wdi_listed_33",
+        "wdi_archive_2023_12"
+      ]
+    }
+  ],
+  "limitations": [
+    "Worldscope company country and industry headers are current-vintage; historic classifications and country changes cannot be recovered from these fields.",
+    "A full 34-country WDI overlap is unavailable, so the 594 Taiwan firm-years reported in the paper cannot receive the required country controls.",
+    "The direct foreign-sales share is observed only for firms with a matching Worldscope annual segment record and a valid 0–100 percentage; missing values are not coded as zero.",
+    "Datastream weekly aggregation and dated issue linkage are best-effort interpretations of the paper’s incompletely specified construction.",
+    "Worldscope ITEM5427 is a current snapshot, not historical listing-event data; its 2025-12-04 access vintage may not reflect 1998–2004 listing changes, and missing/inactive or unsupported exchange vectors stay unknown. The dated Datastream sensitivity finds no positive cross-listed issuer-years under its volume and venue screens.",
+    "Complete-case firm and country-control coverage, in addition to perfect prediction in 14 countries, reduces the estimation sample to 2,260 versus the published 15,382; the retained adoption coefficient is negative but statistically insignificant."
+  ]
+}
