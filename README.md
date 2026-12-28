@@ -173,6 +173,22 @@ Run `python3 scripts/preparation_publish.py pending` to inspect the latest snaps
 
 The publisher preserves a decision supported by a published baseline review while its preparation report remains unchanged. To retain a manual verdict independently of that check, list the paper ID in the private JSON array `campaign/publication/retain_verdicts.json` under preparation scratch. The preview identifies each retained decision and pins the list for approval.
 
+### Replay a prepared reconstruction from a fresh checkout
+
+For packages with `route` set to `prepared_reconstruction` in `work_item.json`, copy the accepted attempt into a private, writable directory. Keep the published files for comparison. Commands in older packages that use the registered runner assume access to the original campaign's private state. To replay the study manually, work from the copy.
+
+1. Read `design.md` and `preparation.json`. Obtain the authorized inputs and verify their sizes and available checksums. Set the environment variables listed in `prepared_file_variables` in `work_item.json` to the corresponding local filenames. If it also lists `prepared_file_list`, set `ACCTREPL_INPUT_LIST` to a private, tab-separated file with the header `ordinal`, `input_id`, `filename`. Preserve the original input ordinals. See [the binding code](scripts/prepared_reproduction.py) for selection and ordering.
+2. Create the output directories named in the source and `submission.json`. Follow the study's instructions for any preliminary processing, run `build.sas` and check its log. For each entry in `submission.json` under `samples`, substitute the values of `sas_file` and `dta_file` below and list the variables in `key` separated by spaces.
+
+   ```stata
+   import sas using "SAS_FILE", clear
+   assert _N > 0
+   isid KEY_VARIABLES
+   save "DTA_FILE", replace
+   ```
+
+3. Check the commands in `required_commands` and adjust any relative ado paths for your copy. Run the cells in `stata.ipynb` in order from the same directory. Compare sample counts, omitted variables and estimates with the published tables.
+
 ## Publishing one paper
 
 After validation, use `python3 scripts/publish_record.py samples RECORD.json` or substitute `models`. For a reviewed author-package assessment, run `python3 scripts/publish_record.py feasibility_execution ASSESSMENT.json --item WORK_ITEM.json --review REVIEW.json` with the finalized patch proposal alongside the assessment. The command checks the review and source quotations before preparing the public files.

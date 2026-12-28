@@ -1,0 +1,38 @@
+# Independent original-period review
+
+## Scope and construction
+
+This reconstruction covers the four assigned 1991–2005 Table 6 regressions: Equation (4) with DTAX and BTD as dependent variables, and Equation (5) with DFIN as dependent variable and DTAX or BTD as the explanatory tax measure. The paper prints 45,235 observations for each regression. The reconstruction uses annual Compustat, dated CCM and CRSP security histories, dated I/B/E/S ticker links, and the latest eligible annual EPS forecast summary before the actual announcement. It does not include the earlier shelter-sample analyses or logit.
+
+I checked the equation definitions and footnote 9 against the typeset article. The final Equation (1) code zero-fills missing TXFO and TXS before reconstructing missing TXFED from TXT, TXDI, and those zero-filled components. The lagged PERMDIFF alternative requires USD at t, t−1, and t−2. DTAX is estimated by historical Compustat two-digit SICH and fiscal year, with a dated CRSP SICCD fill only when SICH is missing. IBC is used for Compustat item #123, and RECCH's as-reported sign produces the stated ΔSALE + RECCH construction. DFIN subtracts the leave-one-out median from its Equation (3) residual within SIC2, fiscal year, and current PTROA decile.
+
+The main I/B/E/S analyst count and EM3 use the latest positive-estimate FPI=1 annual snapshot before the announcement; the median and actual are paired from that snapshot. Verified noncoverage receives zero for AF_D and the applicable otherwise-zero analyst fields, while unresolved or unusable links remain missing. EM1–EM3 use the strict positive one-cent interval with a 1e−7 guard. The prepared unadjusted summary and actual are used for source-basis comparison only; no unadjusted value enters a fitted model. Each final baseline observation is USD at t, t−1, and t−2.
+
+The portable replay mapping enumerates inputs 1–10: COMP.FUNDA, adjusted IBES.STATSUM_EPSUS, WRDSAPPS.IBCRSPHIST, CRSP.CCMXPF_LINKTABLE, COMP.COMPANY, CRSP.STKSECURITYINFOHIST, unadjusted IBES.STATSUMU_EPSUS, unadjusted IBES.ACTU_EPSUS, and the two statutory-rate references. The clean-copy instructions include the empty output folders, SAS invocation, exact SAS-to-Stata handoff, notebook order, and required `estout` commands. The exported set contains 23 named tables, four headline estimates, and 66 regression equations; all four Markdown, RTF, CSV, and TeX forms are present for every table.
+
+## Sample and primary estimates
+
+The 1991–2005 extract contains 174,445 unique annual firm-years. The dated US-incorporation, non-subsidiary, positive-equity, and valid-SICH intersection contains 65,869 premeasurement rows; 65,557 pass the primary construct branch. Equation (1) has 38,001 complete and 35,390 first-stage-supported observations in 520 SIC-year groups. Equation (3) has 53,160 complete and 52,306 supported observations in 720 groups. All four Table 6 regressions use the same final 22,578 observations from 4,458 firms. Their sample is 22,657 below the paper's printed 45,235. The footnote 9 TXFED correction adds 2,157 rows relative to the prior strict-fallback version with N=20,421; it does not remove rows.
+
+| Model | Printed focal slope | Reconstructed focal slope | Reconstructed fit |
+| --- | ---: | ---: | ---: |
+| Panel A, DTAX on DFIN | 0.101*** | 0.124*** | R² 0.078; adjusted R² 0.077 |
+| Panel A, BTD on DFIN | 0.031*** | 0.056*** | R² 0.626; adjusted R² 0.626 |
+| Panel B, DFIN on DTAX | 0.063*** | 0.143*** | R² 0.217; adjusted R² 0.216 |
+| Panel B, DFIN on BTD | 0.088*** | 0.130*** | R² 0.208; adjusted R² 0.208 |
+
+The four native estimates have positive slopes and robust p-values below .001. Native score, HC1 standard-error, test-statistic, p-value, and fit checks agree with the exports. The baseline descriptive table uses the same 22,578 estimation observations. These are positive conditional associations in both model directions; the results do not identify causal effects. The substantial sample-size difference means the reported fit statistics are descriptive comparisons rather than a same-population reproduction of the published fits.
+
+The printed Panel A DTAX FOR_D coefficient is 0.050 without a significance star and is retained. With the printed rounded numbers, the DTAX reciprocal pair implies a control-only FOR_D coefficient in [0.0036165, 0.0047373], while the BTD reciprocal pair implies [0.0010426, 0.0021497]. The intervals do not overlap. The reconstruction does not infer or substitute a corrected published value. Its own reciprocal checks pass on common rows; its implied control-only FOR_D coefficient is about −0.0039064 from either pair.
+
+## Sensitivity outcomes and limits
+
+On common support N=22,510, the Panel A DFIN slopes are 0.124 for primary DTAX, 0.123 with the goodwill alternative, 0.072 under t−2 lag scaling, 0.188 for the zero-filled change-in-NOL definition, and 0.056 for BTD. The Panel B tax slopes on those same support rows are 0.143, 0.142, 0.107, 0.131, and 0.130. Requiring observed source fields for both NOL_D and FOR_D gives N=8,615, with Panel A slopes 0.129 (DTAX) and 0.088 (BTD), and Panel B slopes 0.139 and 0.186. The natural zero-filled change-in-NOL sample is N=35,420; its Panel A slopes are 0.195 and 0.058, and Panel B slopes are 0.119 and 0.138. These alternatives distinguish indicator missingness from the observed current/prior TLCF needed for ΔNOL.
+
+The DFIN-definition comparison uses N=22,554. Panel A DTAX/BTD slopes are 0.123/0.056 using leave-one-out peer medians, 0.135/0.060 when the focal row enters the median, 0.123/0.055 with the common RECCH construction, and 0.123/0.058 using ΔRECT. Panel B DTAX/BTD slopes are 0.143/0.131, 0.132/0.119, 0.143/0.130, and 0.143/0.135. The primary leave-one-out, RECCH specification is retained.
+
+Across dated-US, current-FIC, STKO 0/3, and dated-SIC screens, the focal estimates are 0.124/0.086/0.124/0.123 for Panel A DTAX, 0.056/0.034/0.056/0.056 for Panel A BTD, 0.143/0.066/0.143/0.142 for Panel B DTAX, and 0.130/0.165/0.131/0.131 for Panel B BTD. The corresponding Ns are 22,578/22,778/22,578/22,682. Historical SICH remains primary; dated SICCD fills only missing SICH. Among the bounded dated-SIC preflight rows, 3,143 paired codes differ on industry-exclusion status, which supports keeping the fallback separate.
+
+The observed-forecast-only sample is N=18,812; Panel A slopes are 0.109/0.073 and Panel B slopes are 0.141/0.158. Requiring actual and median forecast in the same adjusted summary snapshot leaves 18,812 covered observations in the primary sample. Across the 46,555 matched adjusted/unadjusted source pairs, 46,538 are USD aligned; adjusted-only and unadjusted-only EM3 flags number 1,157 and 333. In the baseline complete sample, the guarded and raw-double EM3 definitions mark 2,858 and 1,650 rows. On the N=22,574 common-support analyst-count/precision comparison, Panel A DTAX stays at 0.124 across guarded/raw and latest/peak variants; Panel A BTD ranges from 0.055 to 0.056; Panel B DTAX stays at 0.143; and Panel B BTD ranges from 0.128 to 0.130.
+
+The primary complete sample has 18,812 covered and 3,766 verified noncovered analyst-status observations. The full linked summary universe retains unresolved statuses separately; neither missing identity nor unusable coverage is changed to AF_D=0. The main remaining qualifications are the materially smaller complete sample than the reported Table 6 N, the local input vintage and dated/current screen constraints, and the paper's internally disjoint rounded FOR_D implications. No sensitivity was selected to approach the published estimates.

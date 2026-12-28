@@ -1,0 +1,45 @@
+# Independent reproduction review
+
+## Main findings
+
+The corrected analysis uses the 1993–2010 CEO firm-year window, current-year crash outcomes, and lagged predictors. The SAS output has 31,479 unique GVKEY–fiscal-year observations across 3,638 firms and all 18 fiscal years. The three crash-risk outcomes are jointly observed for 30,339 rows; controls plus all outcomes leave 20,596 rows. Lagged calculable moneyness is available for 17,853 of those rows. Current OC_SZ is complete for 16,376, and the common current OC_SZ/OC_MSZ support is also 16,376; the strict-history MSZ alternative has 15,589 rows with the same lag-option screen. I reconciled all nine Table 3 native Stata sample counts and focal estimates to complete-case support, including the CRASH perfect-prediction exclusions. The SZ and MSZ models share identical current-score support in each outcome.
+
+Table 3’s printed counts and this reconstruction remain different. The page 6 prose says 16,229 for specifications using the second and third proxies; Table 3 instead reports 16,254 for their CRASH columns and 16,299 for their NCSKEW and DUVOL columns. This reconstruction gives larger Ns in every column. Those differences and estimates are retained without selecting screens to match a published count.
+
+| Outcome | Proxy | N | Published N | ΔN | Estimate | p | Fit statistic |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CRASH | OC_CJRS | 17,696 | 17,513 | +183 | 0.0968 | 0.043 | Pseudo R² 0.036 |
+| CRASH | OC_SZ | 16,258 | 16,254 | +4 | 0.0808 | 0.197 | Pseudo R² 0.037 |
+| CRASH | OC_MSZ | 16,258 | 16,254 | +4 | 0.0721 | 0.142 | Pseudo R² 0.037 |
+| NCSKEW | OC_CJRS | 17,853 | 17,568 | +285 | 0.0372 | 0.015 | Adjusted R² 0.021 |
+| NCSKEW | OC_SZ | 16,376 | 16,299 | +77 | 0.0203 | 0.293 | Adjusted R² 0.023 |
+| NCSKEW | OC_MSZ | 16,376 | 16,299 | +77 | 0.0194 | 0.205 | Adjusted R² 0.023 |
+| DUVOL | OC_CJRS | 17,853 | 17,568 | +285 | 0.0173 | 0.012 | Adjusted R² 0.024 |
+| DUVOL | OC_SZ | 16,376 | 16,299 | +77 | 0.0058 | 0.536 | Adjusted R² 0.025 |
+| DUVOL | OC_MSZ | 16,376 | 16,299 | +77 | 0.0073 | 0.334 | Adjusted R² 0.025 |
+
+OC_CJRS remains positive and significant at 5 percent in all three outcomes. OC_SZ and OC_MSZ estimates are smaller than the printed Table 3 estimates and are not significant at 5 percent in this shared complete-score sample. The NCSKEW and DUVOL fit statistics are materially below the published adjusted R² values. This is a substantive reproduction difference.
+
+## Construction and support
+
+The sample rule on pp. 6–7 requires option data for the base sample. I operationalize that as calculable lagged exercisable-option moneyness, not merely nonmissing raw ExecuComp fields: the exercisable count must be positive, aggregate realizable value observed and at least zero, fiscal-year-end price positive, and inferred exercise price positive. A zero aggregate realizable value remains eligible. This calculability rule is stricter than raw field availability. The sixth sensitivity omits the lagged calculability screen and preserves the earlier strict-history MSZ rule.
+
+For OC_CJRS, moneyness is realizable value per exercisable option divided by the inferred exercise price. At a CEO transition, the current firm-year uses the prior firm-year CEO proxy; no EXECID continuity screen is applied because the paper specifies lagged predictors but no turnover exclusion. The main threshold is strictly greater than 100 percent on at least two CEO-year occasions, with the indicator turned on at the first qualifying year and then retained. OC_SZ requires a complete score from all five criteria. OC_MSZ turns on at the first observed positive OC_SZ score for an EXECID and stays on; before that trigger, an observed OC_SZ zero maps to OC_MSZ zero. History before ExecuComp coverage is left-censored. The older strict-history rule is retained as a sensitivity.
+
+The approved daily value-weighted industry panel and SIC map were verified against their prepared input hashes. The SIC file has 48 named groups, 598 nonoverlapping ranges covering 5,054 SIC codes, and its names and order match all 48 return-panel columns. The daily panel has 5,547 paired dates in 1990–2011 with no missing sentinels. Friday-ending compounding yields 1,148 consecutive market weeks: 959 with five sessions, 187 with four, one with one, and one with three. Thirteen weeks span June and July; 40 end before Friday, changing the ending month in four. The code assigns a week to the formation year from its Friday week-end date and shifts factors by consecutive market-week index before restricting to firm-years.
+
+Among 8,683,512 observed CRSP PERMNO-week groups, 173,160 have at least one missing or invalid daily return; 771,046 daily records in those groups are missing or invalid. The expanded weekly return model includes the current, two lead, and two lag terms for both market and industry returns. At least 26 complete weekly regressions are required, and transformed residuals must satisfy log(1 + residual). Eight residuals fall outside that log domain: six in 1998, one in 2008, and one in 2009. They remain missing in the transformed series and are counted in the SAS diagnostics. The annual mean W × 100 tail ranges from −22.026 to −0.000141, with no positive values; this valid negative tail is retained without winsorization. The outcome panel has a 15.2 percent CRASH rate. NCSKEW ranges from −4.55 to 5.34 (1st/99th percentiles −1.65/2.15); DUVOL ranges from −1.62 to 1.73 (1st/99th percentiles −0.75/0.84). NCSKEW uses SAS’s finite-sample sample-skewness definition; the article does not specify a finite-sample correction. DUVOL uses strict below/above-mean partitions and is missing unless both have at least two observations and positive sample SD.
+
+The strict-history, no-screen SZ/MSZ sensitivity has separate proxy-specific supports: CRASH N is 18,795 for SZ and 17,916 for strict MSZ; NCSKEW and DUVOL Ns are 18,930 and 18,031. The independent predecessor comparison confirms that all 180 displayed numeric entries across its six regressions match attempt 1. Only the intended persistent-score variables changed in the handoff: the permissive first-observed MSZ adds zeros where current scores are observed but strict history previously withheld the score.
+
+## Inference and limitations
+
+The three crash logits use the installed `vce2way` wrapper. Perfectly predictive SIC categories cause 157 exclusions for OC_CJRS and 118 for each shared-support SZ/MSZ model. The wrapper reports a non-positive-semidefinite raw two-way covariance matrix in each logit and replaces negative eigenvalues with zero. Its default omnibus Wald chi-square is missing; I do not interpret that statistic. Coefficient-level z tests are printed.
+
+The six main OLS fits use native Stata `regress` with firm and fiscal-year clustering. Each reports a non-positive-semidefinite multiway covariance warning and a missing overall F statistic; the year dimension has 18 clusters and the displayed denominator degrees of freedom are 17. Coefficient-level standard errors and p-values are available, but the covariance warnings and small year-cluster count limit confidence in inference. The regression coefficients, p-values, sample counts, and fit statistics are reported as produced.
+
+The paper does not specify the number of Fama–French industry portfolios for the weekly model, the weekly boundary convention, the OC_SZ peer universe beyond three-digit SIC, a finite-sample NCSKEW correction, or the discretionary-accrual estimator. The build and design document the FF48 end-June mapping, Friday-week convention, separate USD annual Compustat peer universe, sample-skewness definition, and modified-Jones accrual construction with its stated alternative. These choices remain limits on exact historical comparability.
+
+All baseline and pre-specified sensitivity regressions and model-specific descriptive tables were generated in Markdown, RTF, CSV, and LaTeX. Each regression CSV’s reported N matches its native Stata log; the tables include the corresponding pseudo R² or adjusted R². The one-paper review gate verified all 228 outputs, found no broken table references, repeated numeric rows, or technical row labels, and compiled all 57 TeX panels. The width advisory found no RTF over 6.2 inches and no A4 TeX warnings.
+
+A standalone clean-copy replay used the copied portable `build.sas` and all seven notebook cells with a rebased relative ado path, direct native SAS/Stata commands, and the eight prepared inputs whose hashes are recorded in the replay receipt. SAS, the SAS-to-Stata handoff, and the Stata analysis all returned zero. The rebuilt SAS and DTA datasets match the registered 31,479-by-32 data in values and column order. All 228 tables agree in content: 171 Markdown/CSV/TeX files are byte-identical; all 57 RTF tables agree after normalizing only their `creatim` minute metadata, with 3 byte-identical as written. Native logs, source hashes, input hashes, output hashes, and exit status are recorded in `.work/manual_replay/runtime/manual_receipt.json`.

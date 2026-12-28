@@ -352,19 +352,28 @@
       "id": "local_compustat_auditor",
       "kind": "local_resource",
       "role": "observations",
-      "name": "WRDS Compustat North America annual auditor fields (COMP.FUNDA; US-only secondary candidate)",
+      "name": "Compustat North America annual fundamentals and auditor fields (COMP.FUNDA; Canadian bridge)",
       "fields": [
         "gvkey",
         "datadate",
         "fyear",
+        "indfmt",
+        "datafmt",
+        "consol",
+        "popsrc",
+        "fic",
+        "sich",
         "au"
       ],
       "identifiers": [
         "gvkey",
         "datadate",
-        "fyear"
+        "indfmt",
+        "datafmt",
+        "consol",
+        "popsrc"
       ],
-      "coverage": "Partial U.S. candidate only. The main international historical auditor source is COMP.G_FUNDA.AU below; do not treat COMP.FUNDA alone as the paper’s international hand-classified Big-5 series.",
+      "coverage": "Annual COMP.FUNDA is the Canadian branch because the checked 1994–2007 COMP.G_FUNDA records have no FIC=CAN rows. The bridge matches a date-valid nine-character CUSIP taken from the 12-character CA Worldscope ISIN to one GVKEY, then to one same-fiscal-month COMP.FUNDA row with INDFMT=INDL, DATAFMT=STD, CONSOL=C, POPSRC=D, and FIC=CAN; SICH and AU provide the Canadian industry and auditor fields. A separate read-only support diagnostic, not the production sample construction, found 6,862 linked Canadian issuer-years (1,392 Worldscope codes), including 3,405 with both SICH and AU, before other model and country screens. COMP.FUNDA remains a Canadian bridge, not the international hand-classified Big-5 series.",
       "source_url": null,
       "locator": {
         "prefix": "ACCTREPL_SAS_ROOT",
@@ -372,10 +381,10 @@
       },
       "sha256": null,
       "bytes": 7258374144,
-      "recipe": "Read-only SAS feasibility probe, row_limit=1000; no observations exported.",
+      "recipe": "Read-only use of the catalogued annual COMP.FUNDA table. For Worldscope annual observations with fiscal dates in 1994–2007, take the latest row per code and calendar year when it has a 12-character ISIN beginning CA; derive the complete nine-character CUSIP from characters 3–11. Match COMP.SEC_IDHIST rows with ITEM=CUSIP and effective dates covering the Worldscope fiscal end, requiring one GVKEY. Join COMP.FUNDA by GVKEY and fiscal month after filtering INDFMT=INDL, DATAFMT=STD, CONSOL=C, POPSRC=D, and FIC=CAN; require one COMP.FUNDA row and one Worldscope code per GVKEY/fiscal month. Read SICH and AU from that annual row. No observations exported.",
       "evidence": [
         "output/feasibility_reproduction/resources/catalog.json#COMP.FUNDA",
-        "Verified country score and WDI archive diagnostics, checked 2026-12-24"
+        "Read-only Canadian bridge diagnostic code, SHA-256 03523623c860952d1bf642b289b28ffbd5a4719f06a1ce560e87b4e5d3fe8753; checked aggregate output, SHA-256 53d2cd5ced3640fc259f0eb0954e93f08b467eeb8ca433aa4e9504e04486c003. The separate support diagnostic reports 6,862 linked issuer-years, 1,392 Worldscope codes, 3,405 with both SICH and AU, and 2,849 single-IID rows (1,021 with both fields). Checked 2026-12-27."
       ]
     },
     {
@@ -2055,7 +2064,7 @@
         "country",
         "industry"
       ],
-      "coverage": "Original reference is 97,799 firm-years, 46 countries, 1994–2007. The checked restricted joint candidate window is 2004–2007: 6,329 pairs on 2,537 Worldscope codes across 20 represented countries after key/standard/auditor filters; stricter DSWSLINK one-to-one support is 2,472 pairs, 896 codes and 20 countries. Counts precede remaining controls and return-history exclusions; exact original N is not a target.",
+      "coverage": "Original reference is 97,799 firm-years, 46 countries, 1994–2007. The checked restricted joint candidate window is 2004–2007: 6,329 pairs on 2,537 Worldscope codes across 20 represented countries after key/standard/auditor filters; stricter DSWSLINK one-to-one support is 2,472 pairs, 896 codes and 20 countries. Counts precede remaining controls and return-history exclusions; exact original N is not a target. The separate read-only Canada bridge diagnostic (not the production sample) found 6,862 linked pre-screen issuer-years; Canadian production rows enter through a date-valid nine-character CUSIP bridge to a unique FIC=CAN COMP.FUNDA row.",
       "status": "verified",
       "input_ids": [
         "local_worldscope_annual",
@@ -2071,7 +2080,8 @@
         "private_asdi46",
         "private_lps_table2",
         "private_daske_table6a_dates",
-        "public_wdi_2008_12"
+        "public_wdi_2008_12",
+        "local_compustat_auditor"
       ],
       "evidence": [
         "papers/parsed/verified/W2004501113.json#page=8",
@@ -2441,10 +2451,11 @@
         "datadate",
         "fyear"
       ],
-      "coverage": "Use dated COMP.G_FUNDA.AU for the fiscal-year auditor. Preserve unaudited 0, pooled 9, blanks, local affiliate issues, and predecessor codes; named class sensitivity is required.",
+      "coverage": "Use dated COMP.G_FUNDA.AU for the fiscal-year auditor. Preserve unaudited 0, pooled 9, blanks, local affiliate issues, and predecessor codes; named class sensitivity is required. Because checked 1994–2007 COMP.G_FUNDA records have no FIC=CAN rows, Canadian years use AU from the unique same-fiscal-month COMP.FUNDA row matched through date-valid CUSIP/GVKEY; the separate support diagnostic contains 3,405 linked candidates with both SICH and AU before remaining screens.",
       "status": "verified",
       "input_ids": [
-        "local_compustat_global"
+        "local_compustat_global",
+        "local_compustat_auditor"
       ],
       "evidence": [
         "papers/parsed/verified/W2004501113.json#page=8",
@@ -2880,7 +2891,8 @@
     "status": "accepted",
     "reviewer": "coordinator",
     "notes": [
-      "Checked the original twelve fits, public receipts, country-source tables, licensed field names and dated link diagnostics. A restricted 2004–2007 overlap supports a best-effort build. Require security-level link, coverage and rank checks before estimating. A detected venue is an alternative control. Missing or unmatched histories do not establish negative ADR status. Preserve the disclosed MEDIA and industry substitutions and report losses from the full 1994–2007 frame."
+      "Checked the original twelve fits, public receipts, country-source tables, licensed field names and dated link diagnostics. A restricted 2004–2007 overlap supports a best-effort build. Require security-level link, coverage and rank checks before estimating. A detected venue is an alternative control. Missing or unmatched histories do not establish negative ADR status. Preserve the disclosed MEDIA and industry substitutions and report losses from the full 1994–2007 frame.",
+      "The Canadian branch uses the same annual North American file as the original source inventory. Verified FIC, SICH, and AU on the dated Canadian match, including its use in the annual characteristics passed to Table 6. Checked all twelve fit dependencies and the unchanged source locations, reference documents and forecast-unit alternatives. The Canadian match supplements the global records. It does not reconstruct the authors’ auditor classifications."
     ]
   }
 }
