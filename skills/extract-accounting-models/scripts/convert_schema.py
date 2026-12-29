@@ -118,6 +118,7 @@ def to_v2(record):
     data['schema_version'] = '2.0'
     data.pop('migration_provenance')
     data.pop('source_inputs', None)
+    data.pop('verification', None)
     groups = unique_index(data.pop('descriptive_groups'), 'group_id', 'descriptive group IDs')
     # Keep one canonical descriptive row and reconstruct original link ordering.
     rows = {gid: {} for gid in groups}

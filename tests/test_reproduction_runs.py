@@ -154,6 +154,64 @@ class ReproductionTests(unittest.TestCase):
         (self.p / "x").write_text("two")
         self.assertFalse(r.cache_valid(self.p, state, "s", ["x"]))
 
+    def attempt_with_one_cell(self):
+        cell = ('version 18\nset more off\nuse "data/reg.dta", clear\nregress y x\nest store m1\n' + ''.join(
+            f'esttab m1 using "tables/t1.{ext}", cells(b(star fmt(3)) p(par)) starlevels(* 0.1 ** 0.05 *** 0.01) r2 ar2 replace label\n'
+            for ext in ('md', 'rtf', 'csv', 'tex')) + 'est clear\n')
+        (self.p / 'skill_snapshot').mkdir()
+        template = self.p / 'stata.template.ipynb'
+        template.write_text('{}')
+        r.write(self.p / 'work_item.json', {'paper_id': 'W1', 'attempt': 1, 'expected_scopes': [{'model_id': 'm', 'result_set_id': 's'}],
+                'skill_sha256': r.tree_hash(self.p / 'skill_snapshot'), 'template_sha256': r.sha(template), 'source_hashes': {}})
+        r.write(self.p / 'stata.ipynb', {'cells': [{'cell_type': 'code', 'id': 'c1', 'source': cell}]})
+        fit = {'model_id': 'm', 'result_set_id': 's', 'cell_id': 'c1', 'table_basename': 'tables/t1', 'estimate': 'm1',
+               'fidelity': 'best_effort', 'assumptions': [], 'blocked_reason': None}
+        sample = {'sample_id': 'a', 'sas_file': 'data/a.sas7bdat', 'dta_file': 'data/reg.dta', 'key': ['id']}
+        r.write(self.p / 'submission.json', {'paper_id': 'W1', 'attempt': 1, 'samples': [sample], 'fits': [fit], 'limitations': []})
+        (self.p / 'build.sas').write_text('data work.a; id=1; run;\n')
+        (self.p / 'design.md').write_text('Design\n')
+        (self.p / 'data').mkdir()
+        for name in ('a.sas7bdat', 'reg.dta'):
+            (self.p / 'data' / name).write_text('data')
+        with patch.object(r, 'CAMPAIGN', self.p / 'absent.json'):
+            r.sync(self.p)
+        sub, names = r.read(self.p / 'submission.json'), ['data/a.sas7bdat', 'data/reg.dta']
+        (self.p / 'runtime').mkdir()
+        r.write(self.p / 'runtime/latest.json', {'cells': {}, 'sas': {
+            'ok': True, 'signature': r.construction_signature(self.p, sub), 'outputs': r.outputs_fingerprint(self.p, names)}})
+        return fit
+
+    def test_runner_saves_estimates_and_leaves_the_cell_unchanged(self):
+        fit, seen = self.attempt_with_one_cell(), []
+
+        def stata(code, attempt, runtime, name, timeout):
+            seen.append(code)
+            for ext in ('md', 'rtf', 'csv', 'tex'):
+                (attempt / f'tables/t1.{ext}').write_text('table')
+            (attempt / 'estimates/c1.tsv').write_text('format\t1\nfit\ttables/t1\tm1\t1\nb\t/var(e.y)\t_cons\t1\n')
+            (runtime / 'c.log').write_text('. exit, clear\n')
+            return {'ok': True, 'returncode': 0, 'seconds': 1, 'log': str(runtime / 'c.log'), 'stdout': ''}
+        with patch.object(r, 'CAMPAIGN', self.p / 'absent.json'), patch.object(r, 'RUNS', self.p / 'runs'), patch.object(r, 'exec_stata', stata):
+            before = r.source(r.read(self.p / 'stata.ipynb')['cells'][0])
+            self.assertTrue(r.run(self.p, stage='stata')['ok'])
+            self.assertEqual(before, r.source(r.read(self.p / 'stata.ipynb')['cells'][0]))
+            r.run(self.p, stage='stata')
+        self.assertEqual(1, len(seen))                              # the second run found everything unchanged
+        self.assertIn('quietly review_capture m1, table("tables/t1") out("estimates/c1.tsv")\nesttab m1 using "tables/t1.csv"', seen[0])
+        self.assertIn('estimates/c1.tsv', r.read(self.p / 'runtime/latest.json')['cells']['c1']['outputs'])
+        self.assertIn('b\tvar(e.y)\t', (self.p / 'estimates/c1.tsv').read_text())
+        sub = r.read(self.p / 'submission.json')
+        self.assertEqual('executed', r.execution_outcomes(self.p, sub)[0]['execution_status'])
+        sub['fits'] = [fit | {'estimate': 'm9'}]
+        self.assertIn('m9', r.execution_outcomes(self.p, sub)[0]['execution_detail'])
+
+    def test_estimate_must_be_a_stata_name(self):
+        fit = self.attempt_with_one_cell()
+        with patch.object(r, 'CAMPAIGN', self.p / 'absent.json'):
+            self.assertTrue(r.validate(self.p)['valid'])
+            r.write(self.p / 'submission.json', r.read(self.p / 'submission.json') | {'fits': [fit | {'estimate': 'model 1'}]})
+            self.assertFalse(r.validate(self.p)['valid'])
+
     def test_quota_is_per_paper_and_precedes_any_mutation(self):
         campaign = self.p / "campaign.json"
         for limit in (3, 6):

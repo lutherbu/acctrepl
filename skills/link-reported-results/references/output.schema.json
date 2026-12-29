@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Links from reported results to Stata terms, version 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "paper_id", "status", "inputs", "fits", "review_notes"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "paper_id": {"type": "string", "minLength": 1},
+    "status": {"enum": ["complete", "needs_review"]},
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_record", "notebook"],
+      "properties": {"model_record": {"$ref": "#/$defs/file"}, "notebook": {"$ref": "#/$defs/file"}}
+    },
+    "fits": {"type": "array", "items": {"$ref": "#/$defs/fit"}},
+    "review_notes": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {"path": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+    },
+    "fit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_id", "result_set_id", "cell_id", "table", "estimate", "estimate_basis", "links"],
+      "properties": {
+        "model_id": {"type": "string"},
+        "result_set_id": {"type": "string"},
+        "cell_id": {"type": ["string", "null"], "description": "Null when only published tables exist."},
+        "table": {"type": "string"},
+        "estimate": {"type": ["string", "null"], "description": "Stored estimate that reproduces this column; null only when there is none."},
+        "estimate_basis": {"type": "string", "minLength": 1},
+        "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+        "tests": {"type": "array", "items": {"$ref": "#/$defs/test"}, "description": "Only for rows that the model record lists in verification.research_tests."}
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter_id", "link", "scalars", "difference", "basis", "reason"],
+      "properties": {
+        "parameter_id": {"type": "string"},
+        "link": {"enum": ["linked", "no_counterpart", "unclear"]},
+        "scalars": {
+          "description": "Stored scalars of the fit's own estimate that hold this test.",
+          "oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["statistic", "p"],
+            "properties": {"statistic": {"type": ["string", "null"]}, "p": {"type": "string", "minLength": 1}}}]
+        },
+        "difference": {
+          "description": "First minus second coefficient of two separate fits. Their covariance is taken as zero.",
+          "oneOf": [{"type": "null"}, {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "object", "additionalProperties": false,
+            "required": ["model_id", "result_set_id", "expression"],
+            "properties": {"model_id": {"type": "string"}, "result_set_id": {"type": "string"}, "expression": {"type": "string", "minLength": 4}}}}]
+        },
+        "basis": {"type": ["string", "null"]},
+        "reason": {"type": ["string", "null"]}
+      },
+      "if": {"properties": {"link": {"const": "linked"}}},
+      "then": {
+        "properties": {"basis": {"type": "string", "minLength": 5}, "reason": {"type": "null"}},
+        "oneOf": [{"properties": {"scalars": {"type": "object"}, "difference": {"type": "null"}}},
+                  {"properties": {"scalars": {"type": "null"}, "difference": {"type": "array"}}}]
+      },
+      "else": {"properties": {"scalars": {"type": "null"}, "difference": {"type": "null"}, "reason": {"type": "string", "minLength": 5}}}
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter_id", "research_interest", "estimate", "link", "expression", "statistic_expression", "scale", "method", "basis", "reason"],
+      "properties": {
+        "parameter_id": {"type": "string"},
+        "research_interest": {"type": "boolean"},
+        "estimate": {"type": ["string", "null"], "description": "Another stored estimate of the same table that holds this row; null for the fit's own."},
+        "link": {"enum": ["linked", "no_counterpart", "unclear"]},
+        "expression": {"type": ["string", "null"], "description": "Linear arithmetic on _b[term], such as _b[_cons] + _b[4.stage]."},
+        "statistic_expression": {"type": ["string", "null"], "description": "Only when the printed SE, t or p tests something else than the printed coefficient, such as a total printed with the t of its increment."},
+        "scale": {"type": ["number", "null"], "description": "Multiply the Stata value by this to get the paper's units or coding. Null for a linked row means the units differ by an unknown positive factor, so only direction and significance are compared."},
+        "method": {"enum": ["name", "label", "definition", "order", "drafted", "script"]},
+        "basis": {"type": ["string", "null"]},
+        "reason": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"link": {"const": "linked"}}},
+         "then": {"properties": {"expression": {"type": "string", "minLength": 4}, "scale": {"type": ["number", "null"], "not": {"const": 0}}, "reason": {"type": "null"}}},
+         "else": {"properties": {"expression": {"type": "null"}, "scale": {"type": "null"}, "reason": {"type": "string", "minLength": 5}}}},
+        {"if": {"properties": {"method": {"const": "drafted"}, "link": {"const": "linked"}}},
+         "then": {"properties": {"basis": {"type": "string", "minLength": 5}}}}
+      ]
+    }
+  }
+}

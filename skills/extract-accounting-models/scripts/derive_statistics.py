@@ -36,8 +36,9 @@ merge_enrichment, load_records = core.merge_enrichment, core.load_records
 def calculate(data):
     if data.get('schema_version') == '3.0':
         result = layout.to_v3(core.calculate(layout.to_v2(data)))
-        if 'source_inputs' in data:
-            result['source_inputs'] = data['source_inputs']
+        for name in ('source_inputs', 'verification'):
+            if name in data:
+                result[name] = data[name]
         return result
     return core.calculate(data)
 

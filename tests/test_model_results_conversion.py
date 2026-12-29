@@ -47,6 +47,36 @@ class ConversionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'base specification'):
             publish_record.portable_extraction(original)
 
+    def test_verification_block_is_optional_checked_and_kept_out_of_schema_2(self):
+        import derive_statistics
+        record = layout.to_v3(self.data)
+        model = record['models'][0]
+        row = model['independent_variables'][0]['results'][0]
+        key = {'model_id': model['model_id'], 'result_set_id': row['result_set_id'], 'parameter_id': row['parameter_id']}
+        anchor = key | {'field': 'estimate', 'page': 1, 'line': 3, 'image_only': False}
+        record['verification'] = {'text_anchors': [anchor], 'fit_statistics': []}
+        self.assertEqual([], validator.validate(record, self.paper, base=self.base))
+        self.assertNotIn('verification', layout.to_v2(record))
+        self.assertEqual(record['verification'], derive_statistics.calculate(record)['verification'])
+        for block, message in (([anchor, anchor], 'listed twice'), ([anchor | {'parameter_id': 'none'}], 'no such parameter'),
+                               ([anchor | {'line': None}], 'give a line'), ([anchor | {'line': None, 'image_only': True}], 'PDF-region')):
+            record['verification']['text_anchors'] = block
+            self.assertTrue(any(message in e for e in validator.validate(record, self.paper, base=self.base)), message)
+        record['verification'] = {'text_anchors': [], 'fit_statistics': [key | {'kind': 'n', 'scale': 1}]}
+        self.assertTrue(any('auxiliary' in e for e in validator.validate(record, self.paper, base=self.base)))
+        test = key | {'reason': 'The joint test answers the research question.'}
+        record['verification'] = {'text_anchors': [], 'fit_statistics': [], 'research_tests': [test]}
+        self.assertTrue(any('not an auxiliary row' in e for e in validator.validate(record, self.paper, base=self.base)))
+        joint = deepcopy(row) | {'parameter_id': 'joint', 'target_kind': 'auxiliary', 'variable_ids': []}
+        check = lambda: validator.verification_errors(record)
+        model['auxiliary_results'].append(joint)
+        test['parameter_id'] = 'joint'
+        self.assertTrue(any('print their own inference' in e for e in check()))
+        row['reported'].update(statistic=None, standard_error=None, p_value=None, significance_marker=None)
+        self.assertEqual([], check())
+        joint['reported'].update(statistic=None, standard_error=None, p_value=None, significance_marker=None)
+        self.assertTrue(any('prints no significance' in e for e in check()))
+
     def assert_roundtrip(self, record):
         converted = layout.to_v3(record)
         self.assertEqual(layout.canonical(record), layout.canonical(layout.to_v2(converted)))

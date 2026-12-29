@@ -23,6 +23,7 @@ SOURCE = {
     'skill_snapshot/references/stata.template.ipynb',
 }
 TABLE = re.compile(r'tables/[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:csv|tsv|md|tex|rtf)\Z')
+ESTIMATES = re.compile(r'estimates/[A-Za-z0-9][A-Za-z0-9_.-]*\.tsv\Z')
 CONSTRUCTION_SOURCE = re.compile(r'scripts/[A-Za-z][A-Za-z0-9_]*\.(?:py|java)')
 CONSTRUCTION_REFERENCE = re.compile(
     r'(?<![\w./\\-])(?:\./)?(' + CONSTRUCTION_SOURCE.pattern + r')(?![\w./\\-])')
@@ -73,7 +74,7 @@ def _kind(name, paper_id):
             return 'reproduction'
         attempt, sep, member = remainder.partition('/')
         if sep and ATTEMPT.fullmatch(attempt) and (
-                member in SOURCE or TABLE.fullmatch(member) or CONSTRUCTION_SOURCE.fullmatch(member)):
+                member in SOURCE or TABLE.fullmatch(member) or ESTIMATES.fullmatch(member) or CONSTRUCTION_SOURCE.fullmatch(member)):
             return 'reproduction'
     raise ValueError(f'Path outside the permitted paper publication: {name}')
 

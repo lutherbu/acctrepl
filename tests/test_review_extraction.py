@@ -1,0 +1,177 @@
+"""Layouts and damage that the extraction review must read, and errors that it must catch."""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts import review_extraction as X
+
+
+def cell(text):
+    digits = X.digits(text)
+    value = float(digits)
+    return {'text': text, 'value': -value if text.strip(' (').startswith(('−', '-')) else value}
+
+
+def record(rows, sample_size=None, columns=('(1)',)):
+    """One model with one result set per column; a row is (label, focal, [(estimate, t), ...])."""
+    evidence = [{'page': 1, 'quote': 'Standard errors are clustered by firm'}]
+    sets = [{'result_set_id': f's{n}', 'label': c, 'parameter_order': [f'p{i}' for i in range(len(rows))], 'significance_legend': [],
+             'test_context': None, 'locations': [{'table': 'Table 1', 'panel': None, 'columns': [c], 'page_begin': 1, 'page_end': 1}]}
+            for n, c in enumerate(columns)]
+    variables = [{'variable_id': f'v{i}', 'name': label, 'is_research_interest': focal, 'results': [
+        {'result_set_id': f's{n}', 'parameter_id': f'p{i}', 'label': label, 'variable_ids': [f'v{i}'], 'estimate_kind': 'coefficient',
+         'estimate_multiplier': 1, 'standard_error_multiplier': 1, 'evidence': [], 'reported': {
+             'estimate': cell(b), 'statistic': {'kind': 't', 'cell': cell(t)}, 'standard_error': None, 'p_value': None,
+             'significance_marker': None}} for n, (b, t) in enumerate(values)]} for i, (label, focal, values) in enumerate(rows)]
+    return {'paper_id': 'P', 'models': [{
+        'model_id': 'm', 'model_role': 'baseline', 'independent_variables': variables, 'result_sets': sets, 'locations': sets[0]['locations'],
+        'sample_size': sample_size, 'dependent_variable': {'name': 'ROA', 'evidence': []}, 'specifications': {
+            'standard_errors': {'status': 'reported', 'method': 'cluster_robust', 'cluster_groups': [['firm']], 'evidence': evidence},
+            'fixed_effects': {'status': 'not_reported', 'groups': [], 'evidence': []}}}]}
+
+
+ROWS = [('Treatment', True, [('0.125', '(2.31)'), ('−0.342', '(−4.05)')]), ('Size', False, [('0.561', '(3.13)'), ('0.478', '(2.98)')]),
+        ('Leverage', False, [('−0.218', '(−1.97)'), ('−0.224', '(−2.02)')]), ('Growth', False, [('0.037', '(0.66)'), ('0.041', '(0.71)')])]
+NOTE = '\nN 1,234 1,234\nStandard errors are clustered by firm. ROA is the outcome.'
+WIDE = '''Table 1
+(1) (2)
+Treatment 0.125** -0.342***
+(2.31) (-4.05)
+Size 0.561*** 0.478***
+(3.13) (2.98)
+Leverage -0.218** -0.224**
+(-1.97) (-2.02)
+Growth 0.037 0.041
+(0.66) (0.71)''' + NOTE
+
+
+def review(text, rows=ROWS, **more):
+    found = X.review(record(rows, 1234, ('(1)', '(2)'), **more), {'pages': [{'page': 1, 'text': text}]})
+    return found, {(r['result_set_id'], r['check']): r['status'] for r in found if r['role'] == 'research interest'}
+
+
+def test_ordinary_table_is_settled():
+    found, focal = review(WIDE)
+    assert set(focal.values()) == {X.VERIFIED} and len(focal) == 4
+    assert not [r for r in found if r['status'] in X.OPEN]
+
+
+def test_one_number_per_line():
+    text = 'Table 1\n' + '\n'.join('\n'.join([label] + [b for b, _ in v] + [t for _, t in v]) for label, _, v in ROWS) + NOTE
+    assert set(review(text)[1].values()) == {X.VERIFIED}
+
+
+def test_lost_minus_glyph_is_learned():
+    assert set(review(WIDE.replace('-', '\ufffd'))[1].values()) == {X.VERIFIED}
+
+
+def test_minus_printed_as_a_leading_two():
+    rows = [(a, f, [('−' + b.strip('−'), '(−' + t.strip('(−)') + ')') for b, t in v]) for a, f, v in ROWS]
+    text = 'Table 1\n' + '\n'.join(f"{a} {' '.join('2' + b.strip('−') for b, _ in v)}\n{' '.join('(2' + t.strip('(−)') + ')' for _, t in v)}" for a, _, v in rows)
+    assert set(review(text + NOTE, rows)[1].values()) == {X.VERIFIED}
+
+
+def test_split_decimals_and_markdown():
+    assert set(review(WIDE.replace('0.125**', '0 _._ 125 _**_').replace('0.561', '0 . 561'))[1].values()) == {X.VERIFIED}
+
+
+def change(edit):
+    rows = copy.deepcopy(ROWS)
+    edit(rows)
+    return review(WIDE, rows)
+
+
+def test_changed_digit_is_caught():
+    _, focal = change(lambda r: r[0][2].__setitem__(0, ('0.152', '(2.31)')))
+    assert focal['s0', 'estimate'] != X.VERIFIED and focal['s1', 'estimate'] == X.VERIFIED
+
+
+def test_flipped_sign_is_caught():
+    _, focal = change(lambda r: r[0][2].__setitem__(0, ('−0.125', '(2.31)')))
+    assert focal['s0', 'estimate'] == X.SIGN
+
+
+def test_value_from_another_column_or_row_is_caught():
+    for value in (('−0.342', '(−4.05)'), ('0.561', '(3.13)')):
+        found, focal = change(lambda r: r[0][2].__setitem__(0, value))
+        assert focal['s0', 'estimate'] != X.VERIFIED or any(r['check'] == 'column' for r in found)
+
+
+def test_wrong_statistic_is_caught():
+    _, focal = change(lambda r: r[0][2].__setitem__(0, ('0.125', '(2.13)')))
+    assert focal['s0', 'statistic'] in (X.MISMATCH, X.MISSING)
+
+
+def test_invented_and_dropped_controls_are_caught():
+    found, _ = change(lambda r: r.append(('Dividend payer', False, [('0.777', '(5.55)'), ('0.888', '(6.66)')])))
+    assert {r['status'] for r in found if r['label'] == 'Dividend payer'} == {X.MISSING}
+    found, _ = change(lambda r: r.pop(2))
+    assert any(r['check'] == 'unrecorded row' and 'Leverage' in r['note'] for r in found)
+
+
+def test_wrong_sample_size_and_cluster_are_caught():
+    source = record(ROWS, 1243, ('(1)', '(2)'))
+    source['models'][0]['specifications']['standard_errors']['cluster_groups'] = [['country']]
+    found = {r['check']: r['status'] for r in X.review(source, {'pages': [{'page': 1, 'text': WIDE}]}) if r['role'] == 'model'}
+    assert found['sample size'] == X.MISSING and found['clustering'] != X.VERIFIED
+
+
+def test_unreadable_page_is_not_called_an_error():
+    _, focal = review('Table 1\nI £ 1 « 5 o\n3 q 9\nS ~ i')
+    assert set(focal.values()) == {X.UNREADABLE}
+
+
+def test_arithmetic_conflict():
+    found, _ = change(lambda r: r[0][2].__setitem__(0, ('0.125', '(−2.31)')))
+    assert any(r['check'] == 'sign of b and t' for r in found)
+
+
+def anchored(text, field='estimate', **anchor):
+    rows = [('Treatment', True, [('0.777', '(2.31)'), ('−0.342', '(−4.05)')]), *ROWS[1:]]
+    given = record(rows, 1234, ('(1)', '(2)'))
+    given['verification'] = {'fit_statistics': [], 'text_anchors': [
+        {'model_id': 'm', 'result_set_id': 's0', 'parameter_id': 'p0', 'field': field, 'page': 1, 'line': None, 'image_only': False} | anchor]}
+    found = X.review(given, {'pages': [{'page': 1, 'text': text}]})
+    return next(r for r in found if r['result_set_id'] == 's0' and r['parameter_id'] == 'p0' and r['check'] == field)
+
+
+def test_anchor_settles_only_what_the_line_shows():
+    text = 'Table 1 appears here as an image.' + NOTE
+    assert anchored(text)['status'] == X.UNREADABLE
+    assert anchored(text + '\nappendix 0.777', line=text.count('\n') + 2)['status'] == X.VERIFIED
+    assert anchored(text, line=1)['cause'] == 'the anchored line does not have it'
+    assert anchored(text, image_only=True)['cause'] == X.IMAGE
+    assert anchored(text + '\nappendix 0.777', image_only=True)['status'] == 'conflict'
+
+
+def test_anchor_cannot_silence_a_sign_conflict():
+    given = record([('Treatment', True, [('−0.125', '(2.31)'), ('−0.342', '(−4.05)')]), *ROWS[1:]], 1234, ('(1)', '(2)'))
+    page = {'pages': [{'page': 1, 'text': WIDE}]}
+    pick = lambda found: next(r['status'] for r in found if r['result_set_id'] == 's0' and r['parameter_id'] == 'p0' and r['check'] == 'estimate')
+    before = pick(X.review(given, page))
+    given['verification'] = {'fit_statistics': [], 'text_anchors': [{'model_id': 'm', 'result_set_id': 's0', 'parameter_id': 'p0',
+                             'field': 'estimate', 'page': 1, 'line': 3, 'image_only': False}]}
+    assert before == X.SIGN == pick(X.review(given, page))
+
+
+CASES = Path(__file__).parent / 'fixtures/review_cases.json'
+
+
+def test_settled_cases_stay_settled():
+    """Outcomes settled in earlier rounds. Runs where the parsed papers are available; they are not in the repository."""
+    root = Path(__file__).resolve().parents[1]
+    cases, checked, wrong = json.loads(CASES.read_text())['cases'], 0, []
+    for paper_id in sorted({c['paper_id'] for c in cases}):
+        found, reading, error = X.load(root, root / f'output/models/records/{paper_id}.json')
+        if error or reading is None:
+            continue
+        got = {(r['model_id'], r['result_set_id'], r['parameter_id'], r['check'], r['status']) for r in X.review(found, reading)}
+        for c in (c for c in cases if c['paper_id'] == paper_id):
+            checked += 1
+            if (c['model_id'], c['result_set_id'], c['parameter_id'], c['check'], c['status']) not in got:
+                wrong.append(c)
+    if not checked:
+        pytest.skip('parsed papers are not available')
+    assert wrong == []

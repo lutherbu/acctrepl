@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Script-based review of extractions, reruns and results. Makes no model calls.
+
+  review.py extraction   check model records against the parsed papers
+  review.py run          rerun package cells and capture full-precision estimates
+  review.py links        report which paper rows still lack a link to a Stata term
+  review.py compare      compare published and reproduced numbers under a match rule
+  review.py queue        list what the scripts could not settle, by cause, and write summary.md
+  review.py all          everything above, in that order
+
+Results go to .local/reviews/. Add --papers ID [ID ...] to review only some papers.
+"""
+import argparse
+from collections import Counter, defaultdict
+import csv
+from datetime import datetime, timezone
+import importlib.util
+import json
+from multiprocessing import Pool
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts import review_compare, review_execution, review_extraction as extraction
+
+OUT, RULES = Path('.local/reviews'), Path('scripts/review_rules.json')
+SETTLED = {extraction.VERIFIED, extraction.INCLUDED, extraction.OMITTED}
+SOURCE = {extraction.UNREADABLE}
+
+
+def save(path, rows, first=()):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    names = list(dict.fromkeys([*first, *(k for r in rows for k in r)]))
+    with path.open('w', newline='', encoding='utf-8') as handle:
+        writer = csv.DictWriter(handle, names)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def read(path):
+    with Path(path).open(newline='', encoding='utf-8') as handle:
+        return list(csv.DictReader(handle))
+
+
+def merge(path, rows, papers, first=()):
+    """Replace the reviewed papers and keep the others from the last run."""
+    if papers and path.is_file():
+        rows = [r for r in read(path) if r['paper_id'] not in papers] + rows
+    save(path, sorted(rows, key=lambda r: r['paper_id']), first)
+    return rows
+
+
+def model_papers(root, papers):
+    return sorted(p for p in (root / 'output/models/records').glob('*.json') if not papers or p.stem in papers)
+
+
+def package_papers(root, papers):
+    found = {p.parent.name for p in (root / review_execution.PACKAGES).glob('*/accepted.json')} | set(review_execution.author.papers(root))
+    return sorted(p for p in found if not papers or p in papers)
+
+
+def _extract(job):
+    root, path = job
+    record, reading, error = extraction.load(root, path)
+    if error:
+        return [{'paper_id': path.stem, 'role': 'model', 'check': 'reading', 'status': extraction.UNREADABLE, 'cause': error}]
+    return extraction.review(record, reading) if reading else []
+
+
+def step_extraction(root, papers, workers):
+    with Pool(min(workers, 8)) as pool:
+        rows = [r for found in pool.imap_unordered(_extract, [(root, p) for p in model_papers(root, papers)], chunksize=4) for r in found]
+    rows = merge(root / OUT / 'extraction.csv', rows, papers)
+    for role in ('research interest', 'other', 'model'):
+        count = Counter(r['status'] for r in rows if r['role'] == role)
+        print(f"{role}: {sum(count.values())} checked, {sum(count[s] for s in SETTLED)} settled, "
+              + ', '.join(f'{n} {s}' for s, n in count.most_common() if s not in SETTLED))
+
+
+def one_record(root, path):
+    """Open items of a record that is not published yet, for the extraction skill. Writes nothing."""
+    record, reading, error = extraction.load(root, path)
+    if error or not reading:
+        raise SystemExit(error or 'the record has no models or no source_inputs.reading')
+    left = [r for r in extraction.review(record, reading) if r['status'] not in SETTLED and r['cause'] != extraction.IMAGE
+            and (r['role'] != 'other' or r['check'] == 'included')]
+    for r in left:
+        where = '/'.join(str(r[k]) for k in ('model_id', 'result_set_id', 'parameter_id') if r[k])
+        print(f"{where} | {r['label'] or ''} | {r['check']} | {r['status']} | recorded {r['recorded']} | page {r['page']} line {r['line']}: "
+              f"{r['text']} | {r['cause'] or r['note'] or ''}")
+    print(f'{len(left)} open')
+
+
+def step_run(root, papers, workers, timeout, force):
+    results = review_execution.run(package_papers(root, papers), workers, timeout, root, force)
+    print(f"{len(results)} cells, {sum(r['clean'] for r in results)} clean, {sum(bool(r['table_differences']) for r in results)} with a table that "
+          f"differs from the published one, {sum(r['cached'] for r in results)} reused")
+
+
+def validator(root):
+    path = root / 'skills/link-reported-results/scripts/validate_links.py'
+    spec = importlib.util.spec_from_file_location('validate_links', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _links(job):
+    root, paper_id = job
+    module = validator(root)
+    work = module.worksheet.prepare(paper_id, root)
+    file = root / module.LINKS / f'{paper_id}.json'
+    if not file.is_file():
+        rows = [r for f in work['fits'] for r in f['rows']]
+        return paper_id, 'no link file', len(rows), sum(len(module.worksheet.unsettled(f)) for f in work['fits']), []
+    links = json.loads(file.read_text())
+    states = [x['link'] for f in links['fits'] for x in f['links']]
+    return paper_id, links['status'], len(states), states.count('unclear'), module.problems(links, root, work)
+
+
+def step_links(root, papers, workers):
+    todo = [p for p in package_papers(root, papers) if any((f.get('cell_id') or f.get('stored')) and not f.get('blocked_reason')
+            for f in review_execution.fits_of(p, root)[1])]
+    with Pool(min(workers, 8)) as pool:
+        found = pool.map(_links, [(root, p) for p in todo], chunksize=2)
+    for paper_id, status, rows, waiting, errors in found:
+        if status != 'complete' or errors:
+            print(f"{paper_id}: {status}, {waiting} of {rows} rows open" + ''.join(f'\n  {e}' for e in errors[:5]))
+    save(root / OUT / 'links.csv', [{'paper_id': p, 'status': s, 'rows': n, 'open': w, 'errors': '; '.join(e)} for p, s, n, w, e in found])
+    print(f"{len(found)} papers, {sum(s == 'complete' and not e for _, s, _, _, e in found)} complete, "
+          f"{sum(bool(e) for *_, e in found)} rejected")
+
+
+def _compare(job):
+    root, paper_id, rules, grades = job
+    return review_compare.compare(paper_id, root, rules, grades)
+
+
+def step_compare(root, papers, workers, rules):
+    grades = defaultdict(lambda: defaultdict(dict))
+    checked = root / OUT / 'extraction.csv'
+    for r in read(checked) if checked.is_file() else []:
+        if r['role'] == 'research interest' and r['check'] in extraction.FIELDS:
+            grades[r['paper_id']][(r['model_id'], r['result_set_id'], r['parameter_id'])][r['check']] = r['status']
+        elif r['check'] == 'included' and r['parameter_id']:
+            grades[r['paper_id']][(r['model_id'], r['result_set_id'], r['parameter_id'])]['estimate'] = r['status']
+    todo = package_papers(root, papers)
+    with Pool(min(workers, 8)) as pool:
+        found = pool.map(_compare, [(root, p, rules, dict(grades[p])) for p in todo], chunksize=2)
+    numbers = merge(root / OUT / 'numbers.csv', [r for n, _ in found for r in n], papers)
+    fits = merge(root / OUT / 'fits.csv', [r for _, f in found for r in f], papers)
+    papers_out = []
+    for paper_id in sorted({f['paper_id'] for f in fits}):
+        mine = [f for f in fits if f['paper_id'] == paper_id]
+        count = Counter(f['result'] for f in mine)
+        judged = count['pass'] + count['fail']
+        papers_out.append({'paper_id': paper_id, 'fits': len(mine), 'pass': count['pass'], 'fail': count['fail'],
+                           'share_pass': round(count['pass'] / judged, 3) if judged else None, 'open': count['open'],
+                           **{k: n for k, n in count.items() if k not in ('pass', 'fail', 'open')}})
+    save(root / OUT / 'papers.csv', papers_out)
+    (root / OUT / 'rules_used.json').write_text(json.dumps(rules))
+    print('rule:', json.dumps(rules))
+    print('fits:', ', '.join(f'{n} {k}' for k, n in Counter(f['result'] for f in fits).most_common()))
+    for interest, name in (('True', 'research-interest rows'), ('False', 'other rows')):
+        count = Counter(r.get('outcome') for r in numbers if r['quantity'] in ('coefficient', 'test') and str(r.get('research_interest')) == interest)
+        print(f'{name}:', ', '.join(f'{n} {k}' for k, n in count.most_common()))
+
+
+def step_queue(root):
+    """Everything still open, one line per case, most frequent cause first."""
+    folder, queue = root / OUT, []
+    if (folder / 'extraction.csv').is_file():
+        for r in read(folder / 'extraction.csv'):
+            if r['status'] not in SETTLED and (r['role'] != 'other' or r['check'] == 'included') and r['cause'] != extraction.IMAGE:
+                queue.append({'step': 'extraction', 'cause': r['cause'] or r['status'], 'paper_id': r['paper_id'], 'model_id': r['model_id'],
+                              'result_set_id': r['result_set_id'], 'item': r['label'] or r['check'], 'check': r['check'], 'recorded': r['recorded'],
+                              'found': r['text'], 'page': r['page'], 'line': r['line'], 'research_interest': r['role'] == 'research interest'})
+    if (folder / 'fits.csv').is_file():
+        for f in read(folder / 'fits.csv'):
+            where = {k: f[k] for k in ('paper_id', 'model_id', 'result_set_id')} | {'item': f['cell_id'], 'research_interest': True}
+            if f['result'] in ('not in the current model record', 'no link file', 'no estimate captured', 'not rerun', 'did not run cleanly'):
+                queue.append(where | {'step': 'run', 'cause': f['result'], 'found': f.get('run_error')})
+            if f.get('table_difference'):
+                queue.append(where | {'step': 'run', 'cause': 'regenerated table differs from the published one', 'found': f['table_difference']})
+            if f.get('unit_factor'):
+                queue.append(where | {'step': 'compare', 'cause': 'constant factor, probably units', 'found': f['unit_factor']})
+            for name in ('clustering', 'fixed effects'):
+                if f.get(name) in ('different', 'unclear'):
+                    queue.append(where | {'step': 'compare', 'cause': f'{name} differs from the record', 'recorded': f[name + ' in paper'],
+                                          'found': f[name + ' in Stata']})
+        for r in read(folder / 'numbers.csv'):
+            where = {k: r[k] for k in ('paper_id', 'model_id', 'result_set_id', 'research_interest')} | {'item': r['label']}
+            if r.get('outcome') in ('unclear', 'no reproduced value', 'no reproduced p-value', 'no published significance') and (
+                    r.get('note') != review_compare.UNTESTED):  # nothing there for a person to settle
+                queue.append(where | {'step': 'compare', 'cause': r['outcome'], 'found': r.get('note')})
+            elif r.get('borderline') == 'True' and r['research_interest'] == 'True':
+                queue.append(where | {'step': 'compare', 'cause': 'borderline published p', 'recorded': r['published'],
+                                      'found': f"p between {float(r['published_p_low']):.3g} and {float(r['published_p_high']):.3g}"})
+    size = Counter((q['step'], q['cause']) for q in queue)
+    queue.sort(key=lambda q: (-size[(q['step'], q['cause'])], q['cause'], q['paper_id']))
+    save(folder / 'queue.csv', queue, ('step', 'cause', 'paper_id', 'model_id', 'result_set_id', 'research_interest', 'item', 'check',
+                                       'recorded', 'found', 'page', 'line'))
+    (folder / 'summary.md').write_text(summary(root, queue, size))
+    print(f'{len(queue)} open cases in {folder / "queue.csv"}')
+    for (step, cause), n in size.most_common(12):
+        print(f'  {n:5d}  {step}: {cause}')
+
+
+def table(header, rows):
+    return ['| ' + ' | '.join(header) + ' |', '|' + '---|' * len(header)] + ['| ' + ' | '.join(map(str, r)) + ' |' for r in rows] + ['']
+
+
+def summary(root, queue, size):
+    folder = root / OUT
+    lines = ['# Review summary', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `scripts/review.py`. No model calls.", '']
+    settled = opened = 0
+    if (folder / 'extraction.csv').is_file():
+        rows = read(folder / 'extraction.csv')
+        lines += ['## 1. Extraction against the parsed paper', '']
+        body = []
+        for role in ('research interest', 'other', 'model'):
+            mine = [r for r in rows if r['role'] == role]
+            good, source = sum(r['status'] in SETTLED for r in mine), sum(r['status'] in SOURCE for r in mine)
+            settled, opened = settled + good, opened + len(mine) - good
+            body.append([{'other': 'other variables (inclusion only)', 'model': 'model level'}.get(role, role + ' (numbers)'), len(mine),
+                         f'{good} ({good / max(1, len(mine)):.1%})', source, len(mine) - good - source])
+        lines += table(['Checked', 'Items', 'Settled by script', 'Source unreadable', 'Open'], body)
+    if (folder / 'fits.csv').is_file():
+        fits, numbers = read(folder / 'fits.csv'), read(folder / 'numbers.csv')
+        ran = [f for f in fits if f.get('ran_clean') in ('True', 'False')]
+        rules = json.loads((folder / 'rules_used.json').read_text())
+        lines += ['## 2. Reruns', '', f"{len(ran)} fits rerun from the supplied data, {sum(f['ran_clean'] == 'True' for f in ran)} clean, "
+                  f"{sum(bool(f.get('table_difference')) for f in ran)} with a table that differs from the published one.", '',
+                  '## 3. Published against reproduced', '', f'Match rule: `{json.dumps(rules)}`', '']
+        lines += table(['Fits', 'Count'], Counter(f['result'] for f in fits).most_common())
+        for interest, name in (('True', 'Research-interest rows'), ('False', 'Other rows')):
+            lines += table([name, 'Count'], Counter(r.get('outcome') for r in numbers if r['quantity'] in ('coefficient', 'test')
+                                                     and r.get('research_interest') == interest).most_common())
+        methods = Counter(r['method'] for r in numbers if r['quantity'] == 'coefficient')
+        drafted = methods.pop('drafted', 0)
+        lines += [f'Links: {sum(methods.values())} rows settled by script, {drafted} drafted by a model and checked by script.', '']
+    lines += ['## Still open', ''] + table(['Step', 'Cause', 'Cases'], [[s, c, n] for (s, c), n in size.most_common()])
+    history = folder / 'rounds.json'
+    past = json.loads(history.read_text()) if history.is_file() else []
+    past.append({'time': f'{datetime.now(timezone.utc):%Y-%m-%d %H:%M}', 'settled': settled, 'open_extraction': opened, 'queue': len(queue)})
+    history.write_text(json.dumps(past))
+    lines += ['## Rounds', ''] + table(['Time (UTC)', 'Extraction items settled', 'Extraction items open', 'Queue'], [list(r.values()) for r in past[-15:]])
+    return '\n'.join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('step', choices=('extraction', 'run', 'links', 'compare', 'queue', 'all'))
+    parser.add_argument('--papers', nargs='+', default=[])
+    parser.add_argument('--rules', type=Path, help='match rule file; default scripts/review_rules.json')
+    parser.add_argument('--workers', type=int, default=6)
+    parser.add_argument('--timeout', type=int, default=1800, help='seconds per Stata cell')
+    parser.add_argument('--force', action='store_true', help='rerun cells even when nothing changed')
+    parser.add_argument('--record', type=Path, help='with extraction: check this one record file and only print what is open')
+    parser.add_argument('--root', type=Path, default=ROOT)
+    args = parser.parse_args()
+    if args.record:
+        if args.step != 'extraction':
+            parser.error('--record goes with extraction')
+        return one_record(args.root, args.record)
+    rules = review_compare.check_rules(json.loads((args.rules or args.root / RULES).read_text()))
+    papers, everything = set(args.papers), args.step == 'all'
+    if everything or args.step == 'extraction':
+        step_extraction(args.root, papers, args.workers)
+    if everything or args.step == 'run':
+        step_run(args.root, papers, args.workers, args.timeout, args.force)
+    if everything or args.step == 'links':
+        step_links(args.root, papers, args.workers)
+    if everything or args.step == 'compare':
+        step_compare(args.root, papers, args.workers, rules)
+    if everything or args.step == 'queue':
+        step_queue(args.root)
+
+
+if __name__ == '__main__':
+    main()

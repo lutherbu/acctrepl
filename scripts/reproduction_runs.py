@@ -25,6 +25,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 import project_layout as layout
 from scripts import feasibility_review, prepared_reproduction, publish_reproduction
+from scripts.estimate_capture import captured_names, plain_equations, with_capture
 from scripts.sample_scope import require_paper
 from scripts import preparation_release_files as release, publication as pub
 from scripts.feasibility_verdict import matches_frozen_input
@@ -347,7 +348,7 @@ def assign(paper_id, role):
             sub = None
         if sub is None:
             sub = {"paper_id": paper_id, "attempt": n, "required_commands": ["esttab", "estpost", "estadd"],
-                   "samples": [], "fits": [s | {"cell_id": None, "table_basename": None,
+                   "samples": [], "fits": [s | {"cell_id": None, "table_basename": None, "estimate": None,
                        "fidelity": "best_effort", "assumptions": [],
                        "blocked_reason": "Not implemented yet"} for s in old["expected_scopes"]],
                    "limitations": []}
@@ -647,6 +648,8 @@ def validate(attempt, verify_sources=True, with_results=False):
             errors.append("Executable fit requires a table basename")
         else:
             inside(attempt, fit["table_basename"])
+        if fit.get("estimate") is not None and not re.fullmatch(r"[A-Za-z_.]\w*", str(fit["estimate"])):
+            errors.append("estimate must be the `est store` name behind this fit")
     for cid, cell in cells.items():
         errors.extend(f"{cid}: {e}" for e in code_issues(source(cell)))
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", cid or ""):
@@ -1013,6 +1016,11 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                 names = sorted(set(re.findall(r'using\s+"([^"\n]+\.(?:md|rtf|csv|tex))"', code, re.I)))
                 if not names:
                     raise ValueError(f"Cell {cid} needs literal table output paths")
+                # The runner, not the cell, saves full-precision estimates for scripts/review.py.
+                estimates = f"estimates/{cid}.tsv"
+                captured_code, calls = with_capture(code, estimates, os.path.relpath(PROJECT / "scripts/stata", attempt))
+                if calls:
+                    names.append(estimates)
                 if (cache_valid(attempt, state["cells"].get(cid), signature, names)
                         and cell_log_valid(state["cells"][cid])):
                     continue
@@ -1020,7 +1028,9 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                     target = inside(attempt, name)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.unlink(missing_ok=True)
-                result = exec_stata(code, attempt, rt, "cell_" + cid, timeout)
+                result = exec_stata(captured_code, attempt, rt, "cell_" + cid, timeout)
+                if calls and (attempt / estimates).is_file():
+                    (attempt / estimates).write_text(plain_equations((attempt / estimates).read_text(encoding="utf-8")), encoding="utf-8")
                 result["signature"] = signature
                 result["outputs"] = outputs_fingerprint(attempt, names)
                 result["ok"] = result["ok"] and len(result["outputs"]) == len(names)
@@ -1089,6 +1099,9 @@ def execution_outcomes(attempt, sub):
                 missing = [name for name in output_paths if name not in cell.get("outputs", {}) or
                            not inside(attempt, name).is_file() or sha(inside(attempt, name)) != cell["outputs"][name]]
                 detail = "Missing or changed tables: " + ", ".join(missing) if missing else None
+                stored = captured_names(attempt / f"estimates/{fit['cell_id']}.tsv", fit["table_basename"])
+                if not detail and stored and fit.get("estimate") and fit["estimate"] not in stored:
+                    detail = f"Table does not print the stored estimate {fit['estimate']}"
             status = "failed" if detail else "executed"
         outcomes.append(fit | {"execution_status": status, "execution_detail": detail})
     return outcomes

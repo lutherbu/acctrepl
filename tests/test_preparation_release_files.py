@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from scripts.estimate_capture import plain_equations
 from scripts.preparation_release_files import construction_sources, reviewed_reproduction, validate_public_file
 
 
@@ -51,6 +52,10 @@ class PublicationFileChecks(unittest.TestCase):
         self.check(BASE + '/build.sas', b"libname crsp '%sysget(ACCTREPL_SAS_ROOT)';")
         self.check(BASE + '/tables/table1.csv',
                    b'="",="(1)"\n="",="b/p"\n="Variable, first",="-0.25***"\n')
+        estimates = 'format\t1\tcoefficient\nfit\ttables/table1\tm1\t1\nb\t/var(e.y)\t_cons\t1.5\t.2\t7.5\t0\n'
+        with self.assertRaisesRegex(ValueError, 'host filesystem path'):
+            self.check(BASE + '/estimates/cell-1.tsv', estimates.encode())
+        self.check(BASE + '/estimates/cell-1.tsv', plain_equations(estimates).encode())
         self.check(BASE + '/tables/test_effects.csv', b'Effect,df_numerator,F,p\nTreatment,1,10,.005\n')
 
     def test_sas_select_with_aggregate_is_code(self):
@@ -114,7 +119,7 @@ class PublicationFileChecks(unittest.TestCase):
         for name in ('output/preparations/map.json', PREPARATION.replace(PID, 'W11'),
                      PREFIX + '/../../stashed/data.json', BASE + '/work/source.json',
                      BASE + '/data.dta', BASE + '/tables/.hidden.csv', BASE + '/runtime/x.log',
-                     BASE + '/tables/data.json', BASE + '/tables/../work_item.json', BASE + '//build.sas',
+                     BASE + '/tables/data.json', BASE + '/estimates/data.csv', BASE + '/estimates/../data.tsv', BASE + '/tables/../work_item.json', BASE + '//build.sas',
                      'campaign/queue.json', 'candidate_search/preparations/transfers/raw.csv', BASE + '/foo.json',
                      'output/preparations/records/.local/W104.json'):
             with self.subTest(name=name), self.assertRaises(ValueError):

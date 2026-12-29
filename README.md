@@ -189,6 +189,25 @@ For packages with `route` set to `prepared_reconstruction` in `work_item.json`, 
 
 3. Check the commands in `required_commands` and adjust any relative ado paths for your copy. Run the cells in `stata.ipynb` in order from the same directory. Compare sample counts, omitted variables and estimates with the published tables.
 
+## Review the published numbers
+
+`scripts/review.py` checks model records and reproductions by script, without model calls:
+
+```bash
+python3 scripts/review.py all                      # every step; only changed Stata cells run again
+python3 scripts/review.py compare --papers ID ...  # one step for some papers
+```
+
+| Step | What it does |
+|---|---|
+| `extraction` | Finds each recorded research-interest number, fixed effect, cluster, N and R² in the parsed paper, and checks that other variables appear in the table |
+| `run` | Reruns each analysis cell from the supplied `reg.dta` in `.local/reviews/runs/` and captures full-precision estimates. Packages without their data are compared from their stored tables |
+| `links` | Checks `output/reviews/links/`, which says which Stata term stands for each printed row. Draft missing links with [link-reported-results](skills/link-reported-results/SKILL.md) |
+| `compare` | Compares coefficients, standard errors, t, p, N, R², clustering and fixed effects |
+| `queue` | Lists what the scripts could not settle, by cause, and writes `summary.md` |
+
+Results stay in `.local/reviews/`. The match rule is `scripts/review_rules.json`; pass another file with `--rules`. `{"p": [0.1], "coef_tolerance": null}` passes a result with the same direction and p < 0.1. With several cutoffs, such as `[0.01, 0.05, 0.1]`, the reproduced p must fall in the same or a better range. `"coef_tolerance": 0.1` also requires a coefficient within 10% of the paper's. A column whose research-interest results are all insignificant in the paper passes when they stay insignificant. Where a paper prints significance only for a joint or difference test, the model record names that test in `verification.research_tests` and the test is compared instead.
+
 ## Publishing one paper
 
 After validation, use `python3 scripts/publish_record.py samples RECORD.json` or substitute `models`. For a reviewed author-package assessment, run `python3 scripts/publish_record.py feasibility_execution ASSESSMENT.json --item WORK_ITEM.json --review REVIEW.json` with the finalized patch proposal alongside the assessment. The command checks the review and source quotations before preparing the public files.
