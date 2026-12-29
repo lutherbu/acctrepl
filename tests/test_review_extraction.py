@@ -175,3 +175,15 @@ def test_settled_cases_stay_settled():
     if not checked:
         pytest.skip('parsed papers are not available')
     assert wrong == []
+
+
+def test_pdf_check_settles_only_the_same_open_number():
+    row = {'model_id': 'm', 'result_set_id': 's', 'parameter_id': 'p', 'check': 'p_value', 'recorded': '0.46', 'status': X.UNCLEAR}
+    record = {'source_inputs': {'pdf': {'sha256': 'a'}}}
+    number = {k: row[k] for k in ('model_id', 'result_set_id', 'parameter_id', 'check', 'recorded')}
+    checks = {'pdf_sha256': 'a', 'numbers': [number]}
+    status = lambda r, c: X.confirm([r], c, record)[0]['status']
+    assert status(row, checks) == X.CONFIRMED
+    assert status(row | {'recorded': '0.64'}, checks) == X.UNCLEAR            # the record changed after the check
+    assert status(row, checks | {'pdf_sha256': 'b'}) == X.UNCLEAR             # another PDF was read
+    assert status(row | {'status': X.VERIFIED}, checks) == X.VERIFIED and status(row, None) == X.UNCLEAR

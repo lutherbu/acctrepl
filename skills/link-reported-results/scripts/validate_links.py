@@ -72,7 +72,8 @@ def build(paper_id, answers=None, root=worksheet.ROOT, work=None):
                                      'reason': 'Not linked by script and not drafted yet.'})
         fits.append({k: fit[k] for k in ('model_id', 'result_set_id', 'cell_id', 'table')} | {
             'estimate': given.get('estimate', fit['estimate']), 'estimate_basis': given.get('estimate_basis', fit['estimate_basis']),
-            'links': links} | ({'tests': [test_link(t, given.get('tests', {}).get(t['parameter_id'])) for t in fit['tests']]} if fit['tests'] else {}))
+            'links': links} | ({'tests': [test_link(t, given.get('tests', {}).get(t['parameter_id'])) for t in fit['tests']]} if fit['tests'] else {})
+            | ({'alternatives': [{'expressions': None} | x for x in given['alternatives']]} if given.get('alternatives') else {}))
     pending = any(x['link'] == 'unclear' for f in fits for x in [*f['links'], *f.get('tests', [])]) or any(f['estimate'] is None and f['links'] for f in fits)
     place = lambda p: {'path': str(Path(p).relative_to(root)), 'sha256': worksheet.sha(p)}
     return {'schema_version': '1.0', 'paper_id': paper_id, 'status': 'needs_review' if pending else 'complete',
@@ -110,6 +111,29 @@ def test_problems(fit, source, captured, others):
                 continue
             if absent:
                 errors.append(f"{where}: no such term: {', '.join(absent)}")
+    return errors
+
+
+def alternative_problems(fit, captured):
+    """Each other reading must be a different stored estimate that holds every linked research-interest row."""
+    errors, focal = [], {x['parameter_id']: x['expression'] for x in fit['links'] if x['research_interest'] and x['link'] == 'linked'}
+    for other in fit.get('alternatives', []):
+        here = f"{fit['result_set_id']}/{other['reading']}"
+        source = captured(other).get(other['estimate'])
+        if (other['cell_id'], other['table'], other['estimate']) == (fit['cell_id'], fit['table'], fit['estimate']):
+            errors.append(f'{here}: this is the main estimate')
+        if source is None:
+            errors.append(f"{here}: no stored estimate {other['estimate']}; run the review's run step first")
+            continue
+        if extra := set(other['expressions'] or {}) - set(focal):
+            errors.append(f"{here}: not linked research-interest rows: {', '.join(sorted(extra))}")
+        for row, expression in (focal | (other['expressions'] or {})).items():
+            try:
+                absent = [t for t in linear(expression) if t not in source['terms']]
+            except ValueError as error:
+                absent = [str(error)]
+            if absent:
+                errors.append(f"{here}/{row}: no such term: {', '.join(absent)}")
     return errors
 
 
@@ -152,6 +176,8 @@ def problems(links, root=worksheet.ROOT, work=None):
             errors.append(f'{here}: rows are missing, added or reordered')
         if [x['research_interest'] for x in fit['links']] != [r['research_interest'] for r in source['rows']]:
             errors.append(f'{here}: research-interest marks differ from the model record')
+        errors += alternative_problems(fit, lambda x: {f['name']: f for f in execution.captured(
+            links['paper_id'], {'cell_id': x['cell_id'], 'table_basename': x['table']}, root)})
         single = {}
         for link in fit['links']:
             if link['link'] != 'linked':
@@ -187,6 +213,8 @@ def main():
     target = args.root / LINKS / f'{args.paper_id}.json'
     links = json.loads(target.read_text()) if args.check else build(
         args.paper_id, json.loads(args.answers.read_text()) if args.answers else None, args.root)
+    if other := [x for f in links['fits'] for x in f.get('alternatives', [])]:
+        execution.run([args.paper_id], root=args.root, also=other, progress=None)
     errors = problems(links, args.root)
     if errors:
         sys.exit('\n'.join(errors))

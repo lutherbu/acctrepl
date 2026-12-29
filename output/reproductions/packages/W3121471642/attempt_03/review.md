@@ -1,5 +1,19 @@
 # Independent review
 
+## Attempt 3: conflicting descriptions of the specification
+
+The paper describes the country control in two ways. Section 3.1 says that all regressions use country random effects, while the notes to Tables 2 and 3 say that country dummy variables are included. The notes also report "robust standard errors" without naming a cluster. Stata's `xtreg, re vce(robust)` always clusters by the panel variable, here country. Both readings of the country control and both readings of the errors are therefore estimated on the same 1,337 firms.
+
+| Reading | Coverage: XLIST | p | Accuracy: XLIST | p |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline: country random effects, errors clustered by country | 2.160128 | .230 | .0020255 | .449 |
+| Table note: country dummies, robust errors | .843401 | .137 | -.0023190 | .439 |
+| Country dummies, errors clustered by country | .843401 | .406 | -.0023190 | .464 |
+| Country random effects at their estimated zero variance, robust errors | 2.160128 | .004 | .0020255 | .485 |
+| Paper | 3.2671 | .00 | .0062 | .03 |
+
+Forecast accuracy stays insignificant in every reading. Analyst coverage depends on the reading: it is insignificant in the baseline and with country dummies, and significant only when random effects are combined with errors that are not clustered. With 23 countries and an exposure that varies strongly by country, that last p-value ignores correlation within countries. The baseline is unchanged. The four baseline and sensitivity tables of attempt 2 were regenerated and are identical. The sections below describe the construction, which this attempt reuses without change.
+
 ## Article and target
 
 The fitted targets are Table 2 Model 2 (analyst coverage) and Table 3 Model 2 (forecast accuracy). The paper uses fiscal 1996 I/B/E/S estimates in the eleventh fiscal month, defines forecast accuracy as negative absolute actual-minus-median EPS error divided by stock price, and describes U.S. exchange-listed securities requiring U.S. GAAP reconciliation as XLIST. It explicitly treats Canadian and Israeli direct listings as ADRs and reports an exclusion of both countries as a sensitivity (PDF pp. 7–8). Table 1 reports 4,452 firms and 215 listed firms with three years of historical earnings (p. 9). Equation (1) and the methods specify size, return standard deviation, returns–earnings correlation, earnings surprise, industry indicators, and random country effects (pp. 10–11). The benchmark XLIST coefficients are 3.2671 (p=.00) in Table 2 and .0062 (p=.03) in Table 3; both Model 2 columns use N=4,452 and report adjusted R² of .32 and .13, respectively (PDF pp. 14, 16).

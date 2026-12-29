@@ -354,7 +354,13 @@ def run_cell(paper_id, cell_id, code, folder, tables, hashes, timeout, root=ROOT
     return dict(result, cached=False)
 
 
-def jobs_for(papers, root=ROOT):
+def alternatives(paper_id, root=ROOT):
+    """Other readings of an ambiguous specification that the link file names."""
+    path = Path(root) / 'output/reviews/links' / f'{paper_id}.json'
+    return [x for f in json.loads(path.read_text())['fits'] for x in f.get('alternatives', [])] if path.is_file() else []
+
+
+def jobs_for(papers, root=ROOT, also=()):
     jobs = []
     for paper_id in papers:
         folder, fits, cells = fits_of(paper_id, root)
@@ -362,6 +368,9 @@ def jobs_for(papers, root=ROOT):
         for fit in fits:
             if fit.get('cell_id') and not fit.get('blocked_reason'):
                 wanted.setdefault(fit['cell_id'], []).extend([] if fit.get('author') else [fit['table_basename']])
+        for other in [*alternatives(paper_id, root), *also]:
+            if other['cell_id'] in cells:
+                wanted.setdefault(other['cell_id'], []).append(other['table'])
         latest = folder / 'runtime/latest.json'
         states = json.loads(latest.read_bytes()).get('cells', {}) if latest.is_file() else {}
         for cell_id, tables in wanted.items():
@@ -370,9 +379,9 @@ def jobs_for(papers, root=ROOT):
     return sorted(jobs, key=lambda j: -j[0])
 
 
-def run(papers, workers=6, timeout=1800, root=ROOT, force=False, progress=print):
-    """Rerun every cell of these papers, longest first."""
-    jobs, hashes = jobs_for(papers, root), Hashes(Path(root) / '.local/reviews/hashes.json')
+def run(papers, workers=6, timeout=1800, root=ROOT, force=False, progress=print, also=()):
+    """Rerun every cell of these papers, longest first. `also` names cells of one paper that its saved links do not list yet."""
+    jobs, hashes = jobs_for(papers, root, also), Hashes(Path(root) / '.local/reviews/hashes.json')
     results = []
     with ThreadPoolExecutor(workers) as pool:
         waiting = [pool.submit(run_cell, p, c, code, folder, tables, hashes, timeout, root, force)

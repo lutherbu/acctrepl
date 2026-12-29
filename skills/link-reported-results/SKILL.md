@@ -43,6 +43,16 @@ Links must not depend on whether the numbers agree. While drafting, do not open 
    ```
 
    A difference treats the two standard errors as independent. `no_counterpart` and `unclear` work as they do for rows.
+   When the package estimates several readings of a specification that the paper describes in conflicting or incomplete ways, list the others inside the fit, under `alternatives`:
+
+   ```json
+   {"table4_model1": {"alternatives": [
+      {"reading": "adds SEC regional office effects",
+       "source": "The table notes list these effects. Equation (1) and the table rows do not.",
+       "cell_id": "specification_table4", "table": "tables/specification_table4", "estimate": "office_effects"}]}}
+   ```
+
+   The main link stays on the baseline that `design.md` names. Every reading uses the same row links; add `expressions` only where a term has another name. The review judges each reading by the same rule and shows whether the verdict depends on it. Sample or proxy sensitivities do not belong here.
 5. Save and check: `python3 skills/link-reported-results/scripts/validate_links.py PAPER_ID --answers ANSWERS.json`. It merges the script links with your answers and writes `output/reviews/links/PAPER_ID.json`, which follows [output.schema.json](references/output.schema.json).
 
 ## Stop conditions

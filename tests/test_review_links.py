@@ -298,3 +298,52 @@ def test_difference_between_two_fits():
     got = C.value_of_test(link, None, lambda m, s: fits.get((m, s)))
     assert got['b'] == -2 and got['t'] == pytest.approx(-4) and got['p'] < .001
     assert C.value_of_test(link, None, lambda m, s: None) is None
+
+
+def with_reading(root, p='0.3000', clean=True, **change):
+    """A second reading of the same regression, stored in its own cell."""
+    run = root / E.RUNS / 'P/c2'
+    run.mkdir(parents=True, exist_ok=True)
+    text = (root / E.RUNS / 'P/c1/estimates.tsv').read_text().replace('tables/t1\tm1', 'tables/t2\talt').replace('0.0123', p)
+    (run / 'estimates.tsv').write_text(text)
+    (run / 'state.json').write_text(json.dumps({'clean': clean}))
+    reading = {'reading': 'adds office effects', 'source': 'The table notes list them.', 'cell_id': 'c2', 'table': 'tables/t2', 'estimate': 'alt'}
+    fit, answer = next(iter(ANSWER.items()))
+    return {fit: answer | {'alternatives': [reading | change]}}
+
+
+@pytest.mark.parametrize('p, clean, depends', [('0.3000', True, 'yes'), ('0.0200', True, 'no'), ('0.3000', False, 'not rerun')])
+def test_other_reading_is_judged_beside_the_main_verdict(root, p, clean, depends):
+    _, fits = compared(root, with_reading(root, p, clean), lambda m: m.update(specifications=SPEC))
+    assert fits['result'] == 'pass' and fits['depends_on_reading'] == depends
+    assert fits['other_readings'].startswith('adds office effects: ' + {'yes': 'fail', 'no': 'pass', 'not rerun': 'not rerun'}[depends])
+
+
+def test_regression_with_one_reading_has_no_reading_fields(root):
+    assert 'other_readings' not in compared(root, change=lambda m: m.update(specifications=SPEC))[1]
+
+
+@pytest.mark.parametrize('change, message', [
+    ({'estimate': 'gone'}, 'no stored estimate gone'), ({'expressions': {'p0': '_b[missing]'}}, 'no such term'),
+    ({'expressions': {'p4': '_b[lev]'}}, 'not linked research-interest rows'),
+    ({'cell_id': 'c1', 'table': 'tables/t1', 'estimate': 'm1'}, 'this is the main estimate')])
+def test_unusable_readings_are_rejected(root, change, message):
+    assert any(message in e for e in V.problems(links_of(root, with_reading(root, **change)), root))
+
+
+def test_reading_must_say_where_the_paper_supports_it(root):
+    assert V.problems(links_of(root, with_reading(root, source='')), root)
+
+
+def test_cells_of_other_readings_are_rerun(root):
+    links = links_of(root, with_reading(root))
+    path = root / 'output/reviews/links/P.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    book = root / 'output/reproductions/packages/P/attempt_01/stata.ipynb'
+    cells = json.loads(book.read_text())
+    cells['cells'].append({'cell_type': 'code', 'id': 'c2', 'source': CODE.replace('t1', 't2')})
+    book.write_text(json.dumps(cells))
+    assert {j[2] for j in E.jobs_for(['P'], root)} == {'c1'}
+    assert {j[2] for j in E.jobs_for(['P'], root, links['fits'][0]['alternatives'])} == {'c1', 'c2'}
+    path.write_text(json.dumps(links))
+    assert {j[2] for j in E.jobs_for(['P'], root)} == {'c1', 'c2'}

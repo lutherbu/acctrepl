@@ -17,6 +17,7 @@ FIELDS = ('estimate', 'statistic', 'standard_error', 'p_value')
 VERIFIED, UNCLEAR, MISMATCH = 'verified', 'on page, position unclear', 'mismatch'
 SIGN, UNREADABLE, MISSING = 'sign conflict', 'source unreadable', 'not found'
 INCLUDED, OMITTED_FOUND, OMITTED = 'included', 'recorded as omitted but found', 'omission confirmed'
+CONFIRMED = 'confirmed in the PDF'
 OPEN = {UNCLEAR, MISMATCH, SIGN, UNREADABLE, MISSING, OMITTED_FOUND, 'conflict'}
 
 DASHES = '\u2212\u2013\u2014\u2010\u2011\u2012\u00ad\ufe63\uff0d'
@@ -674,6 +675,16 @@ def table_pages(result_set, model, limit=6):
 def typed_statistics(record):
     """Fit statistics that the record classifies itself, by model, result set and row."""
     return {(s['model_id'], s['result_set_id'], s['parameter_id']): s for s in record.get('verification', {}).get('fit_statistics', [])}
+
+
+def confirm(rows, checks, record):
+    """Settle open numbers that were read from the PDF, as long as neither the PDF nor the recorded number has changed since."""
+    if not checks or checks['pdf_sha256'] != record['source_inputs']['pdf']['sha256']:
+        return rows
+    known = {(x['model_id'], x['result_set_id'], x['parameter_id'], x['check']): x['recorded'] for x in checks['numbers']}
+    settled = (VERIFIED, INCLUDED, OMITTED)
+    return [r | {'status': CONFIRMED} if r['status'] not in settled and r['recorded'] is not None
+            and known.get((r['model_id'], r['result_set_id'], r['parameter_id'], r['check'])) == r['recorded'] else r for r in rows]
 
 
 def review(record, reading):

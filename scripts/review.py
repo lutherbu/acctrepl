@@ -26,7 +26,8 @@ if str(ROOT) not in sys.path:
 from scripts import review_compare, review_execution, review_extraction as extraction
 
 OUT, RULES = Path('.local/reviews'), Path('scripts/review_rules.json')
-SETTLED = {extraction.VERIFIED, extraction.INCLUDED, extraction.OMITTED}
+PDF_CHECKS = Path('output/reviews/pdf_checks.json')
+SETTLED = {extraction.VERIFIED, extraction.INCLUDED, extraction.OMITTED, extraction.CONFIRMED}
 SOURCE = {extraction.UNREADABLE}
 
 
@@ -62,16 +63,18 @@ def package_papers(root, papers):
 
 
 def _extract(job):
-    root, path = job
+    root, path, checks = job
     record, reading, error = extraction.load(root, path)
     if error:
         return [{'paper_id': path.stem, 'role': 'model', 'check': 'reading', 'status': extraction.UNREADABLE, 'cause': error}]
-    return extraction.review(record, reading) if reading else []
+    return extraction.confirm(extraction.review(record, reading), checks, record) if reading else []
 
 
 def step_extraction(root, papers, workers):
+    path = root / PDF_CHECKS
+    checks = json.loads(path.read_text())['papers'] if path.is_file() else {}
     with Pool(min(workers, 8)) as pool:
-        rows = [r for found in pool.imap_unordered(_extract, [(root, p) for p in model_papers(root, papers)], chunksize=4) for r in found]
+        rows = [r for found in pool.imap_unordered(_extract, [(root, p, checks.get(p.stem)) for p in model_papers(root, papers)], chunksize=4) for r in found]
     rows = merge(root / OUT / 'extraction.csv', rows, papers)
     for role in ('research interest', 'other', 'model'):
         count = Counter(r['status'] for r in rows if r['role'] == role)
@@ -169,6 +172,8 @@ def step_compare(root, papers, workers, rules):
     (root / OUT / 'rules_used.json').write_text(json.dumps(rules))
     print('rule:', json.dumps(rules))
     print('fits:', ', '.join(f'{n} {k}' for k, n in Counter(f['result'] for f in fits).most_common()))
+    if other := [f for f in fits if f.get('other_readings')]:
+        print(f"{len(other)} described in more than one way, {sum(f['depends_on_reading'] == 'yes' for f in other)} with a verdict that depends on the reading")
     for interest, name in (('True', 'research-interest rows'), ('False', 'other rows')):
         count = Counter(r.get('outcome') for r in numbers if r['quantity'] in ('coefficient', 'test') and str(r.get('research_interest')) == interest)
         print(f'{name}:', ', '.join(f'{n} {k}' for k, n in count.most_common()))
@@ -229,10 +234,11 @@ def summary(root, queue, size):
         for role in ('research interest', 'other', 'model'):
             mine = [r for r in rows if r['role'] == role]
             good, source = sum(r['status'] in SETTLED for r in mine), sum(r['status'] in SOURCE for r in mine)
+            read_by_eye = sum(r['status'] == extraction.CONFIRMED for r in mine)
             settled, opened = settled + good, opened + len(mine) - good
             body.append([{'other': 'other variables (inclusion only)', 'model': 'model level'}.get(role, role + ' (numbers)'), len(mine),
-                         f'{good} ({good / max(1, len(mine)):.1%})', source, len(mine) - good - source])
-        lines += table(['Checked', 'Items', 'Settled by script', 'Source unreadable', 'Open'], body)
+                         f'{good - read_by_eye} ({(good - read_by_eye) / max(1, len(mine)):.1%})', read_by_eye, source, len(mine) - good - source])
+        lines += table(['Checked', 'Items', 'Settled by script', 'Confirmed in the PDF', 'Source unreadable', 'Open'], body)
     if (folder / 'fits.csv').is_file():
         fits, numbers = read(folder / 'fits.csv'), read(folder / 'numbers.csv')
         ran = [f for f in fits if f.get('ran_clean') in ('True', 'False')]
@@ -244,6 +250,10 @@ def summary(root, queue, size):
         for interest, name in (('True', 'Research-interest rows'), ('False', 'Other rows')):
             lines += table([name, 'Count'], Counter(r.get('outcome') for r in numbers if r['quantity'] in ('coefficient', 'test')
                                                      and r.get('research_interest') == interest).most_common())
+        if other := [f for f in fits if f.get('other_readings')]:
+            lines += ['Regressions that the paper describes in more than one way:', '']
+            lines += table(['Paper', 'Column', 'Main reading', 'Other readings', 'Verdict depends on it'],
+                           [[f['paper_id'], f['result_set_id'], f['result'], f['other_readings'].replace(' | ', '<br>'), f['depends_on_reading']] for f in other])
         methods = Counter(r['method'] for r in numbers if r['quantity'] == 'coefficient')
         drafted = methods.pop('drafted', 0)
         lines += [f'Links: {sum(methods.values())} rows settled by script, {drafted} drafted by a model and checked by script.', '']

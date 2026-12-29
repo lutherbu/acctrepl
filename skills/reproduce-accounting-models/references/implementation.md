@@ -2,7 +2,7 @@
 
 ## Inputs and authority
 
-`work_item.json` contains frozen paper/model/sample/feasibility/temporal records, exact source paths, the source catalog, expected fit IDs, and the template snapshot. Do not edit it. Read only needed pages/records rather than printing an entire extraction. Original source evidence controls scientific choices. Document every material conflict with inherited extraction.
+`work_item.json` contains frozen paper/model/sample/feasibility/temporal records, exact source paths, the source catalog, expected fit IDs, and the template snapshot. Do not edit it. Read only needed pages/records rather than printing an entire extraction. Original source evidence controls scientific choices. Document every material conflict with inherited extraction. Where the paper conflicts with itself, estimate each plausible reading as the skill describes.
 
 Use the operator’s approved sources. A prepared assignment also authorizes its checksum-bound public acquisitions and specified deposit members. Its report identifies logical catalog sources where there is no file to hash. Keep input files read-only and write the SAS construction to the assigned working directory.
 

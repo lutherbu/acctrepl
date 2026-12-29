@@ -38,3 +38,16 @@ The same-sample monthly-to-annual return-STD variant leaves XLIST nonsignificant
 
 The same-support industry comparison has 407 observations, 16 countries, 56 SIC2 groups and 39 dated SECNAM groups. Country treatment varies in six countries; 16 SIC2 and 17 SECNAM groups contain both listed and control firms. Coverage XLIST is .435 (p = .820) with SIC2 and .790 (p = .733) with SECNAM. Accuracy XLIST is .005 (p = .041) with SIC2 and .001 (p = .820) with SECNAM. The I/B/E/S result uses a selective overlap and is not the paper’s original fine classification; the change in accuracy inference is a material same-support definition sensitivity. [industry_sensitivity_coverage](tables/industry_sensitivity_coverage.md) and [industry_sensitivity_accuracy](tables/industry_sensitivity_accuracy.md) show the estimates.
 
+## Specification readings
+
+The paper describes the country control in two ways. Section 3.1 says that all regressions use country random effects, while the notes to Tables 2 and 3 say that country dummy variables are included. The notes also report "robust standard errors" without naming a cluster. Stata's `xtreg, re vce(robust)` always clusters by the panel variable, here country. Both readings of the country control and both readings of the errors are therefore estimated on the same 1,337 firms.
+
+| Reading | Coverage: XLIST | p | Accuracy: XLIST | p |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline: country random effects, errors clustered by country | 2.160128 | .230 | .0020255 | .449 |
+| Table note: country dummies, robust errors | .843401 | .137 | -.0023190 | .439 |
+| Country dummies, errors clustered by country | .843401 | .406 | -.0023190 | .464 |
+| Country random effects at their estimated zero variance, robust errors | 2.160128 | .004 | .0020255 | .485 |
+| Paper | 3.2671 | .00 | .0062 | .03 |
+
+The baseline follows Section 3.1 and was fixed before these results were known. The estimated country variance is zero, so the random-effects slopes equal those of a regression without a country term. The last reading uses that equality to obtain robust errors that are not clustered. The tables are [specification_coverage](tables/specification_coverage.md) and [specification_accuracy](tables/specification_accuracy.md).

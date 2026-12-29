@@ -15,6 +15,8 @@ UNITS = 'units differ by an unknown factor'
 UNTESTED = 'the paper prints no test for any row of this column'
 UNTESTED_ROW = 'the paper tests another row of this variable, not this one'
 NO_SE = 'no valid standard error'
+WAITING = ('unclear', 'units differ', 'no counterpart', 'no_counterpart', 'no reproduced value', 'no reproduced p-value', NO_SE,
+           'not a coefficient in the paper')
 STATA_NAMES = {'firm': r'gvkey|permno|permco|cusip|cik|firm|comp|rssd|bank', 'year': r'year|yr\b|fy|annual', 'industry': r'sic|ff\d|ffi|ind|naics|gics',
                'country': r'count|nation|fic|loc|iso', 'quarter': r'q', 'month': r'month|ym|mdate', 'state': r'state', 'analyst': r'anal|amask',
                'auditor': r'aud', 'manager': r'exec|ceo|manager', 'date': r'date|day'}
@@ -158,6 +160,36 @@ def value_of_test(link, chosen, other):
     gap = first['b'] - second['b']                                 # the two standard errors are taken as independent
     stat = gap / sqrt(first['se'] ** 2 + second['se'] ** 2)
     return {'b': gap, 't': stat, 'p': 2 * norm.sf(abs(stat))}
+
+
+def reproduced(link, fit):
+    """The reproduced side of one link in the paper's units, taken from this estimate."""
+    got = value_of(link['expression'], fit)
+    if got and link['statistic_expression']:                       # the printed test belongs to another quantity
+        tested = value_of(link['statistic_expression'], fit)
+        got = tested and got | {k: tested[k] for k in ('se', 't', 'p', 'df')}
+    if got is None:
+        return None
+    scale = link['scale'] or 1
+    return got | {'b': got['b'] * scale, 'se': got['se'] and got['se'] * abs(scale), 't': got['t'] and got['t'] * (1 if scale > 0 else -1)}
+
+
+def settle(focal, same_way):
+    """Verdict of one regression from the outcomes of its research-interest rows, and what it was judged on."""
+    tested = {k: n for k, n in focal.items() if k == 'pass' or k.startswith('fail')}
+    waiting = sum(n for k, n in focal.items() if k in WAITING)
+    silent = focal['no published significance']                    # nothing to test, but the direction can be read
+    appeared = focal['insignificant in paper, significant in reproduction']
+    quiet = not tested and not silent and not waiting and appeared + focal['insignificant in both'] > 0
+    judged_on = 'significant results' if tested else 'results that are insignificant in the paper' if quiet else None
+    return ('no research-interest coefficient' if not focal else
+            'fail' if any(k.startswith('fail') for k in tested) else
+            f'cannot be judged: {NO_SE}' if waiting and waiting == focal[NO_SE] else
+            'open' if waiting else
+            'pass' if tested else
+            ('fail' if appeared else 'pass') if quiet else         # a null result is reproduced when it stays null
+            'no significance in the paper: ' + ('same direction' if same_way == silent else 'opposite direction') if silent else
+            'nothing to judge'), judged_on
 
 
 def linear(expression):
@@ -392,10 +424,7 @@ def compare(paper_id, root, rules, grades=None):
                 numbers.append(tag | {'quantity': 'coefficient', 'published': (printed['estimate'] or {}).get('value'),
                                       'outcome': 'extra row' if extra else x['link'].replace('_', ' '), 'note': x['reason']})
                 continue
-            got = value_of(x['expression'], captured[x['estimate'] or link['estimate']])
-            if got and x['statistic_expression']:                  # the printed test belongs to another quantity
-                tested = value_of(x['statistic_expression'], captured[x['estimate'] or link['estimate']])
-                got = tested and got | {k: tested[k] for k in ('se', 't', 'p', 'df')}
+            got = reproduced(x, captured[x['estimate'] or link['estimate']])
             estimate = printed['estimate']
             multiplier = result['estimate_multiplier'] or 1
             grade = grades.get((fit['model_id'], fit['result_set_id'], pid), {})
@@ -403,8 +432,6 @@ def compare(paper_id, root, rules, grades=None):
                 numbers.append(tag | {'quantity': 'coefficient', 'published': estimate and estimate['value'], 'outcome': 'no reproduced value'})
                 outcomes[(x['research_interest'], 'no reproduced value')] += 1
                 continue
-            scale = x['scale'] or 1
-            got = got | {'b': got['b'] * scale, 'se': got['se'] and got['se'] * abs(scale), 't': got['t'] and got['t'] * (1 if scale > 0 else -1)}
             if estimate is None or estimate.get('value') is None:
                 continue
             value = estimate['value'] / multiplier
@@ -457,32 +484,49 @@ def compare(paper_id, root, rules, grades=None):
         numbers += mine
         focal = Counter({k: n for (f, k), n in outcomes.items() if f})
         tested = {k: n for k, n in focal.items() if k == 'pass' or k.startswith('fail')}
-        waiting = sum(n for k, n in focal.items() if k in ('unclear', 'units differ', 'no counterpart', 'no_counterpart', 'no reproduced value', 'no reproduced p-value',
-                                                           NO_SE, 'not a coefficient in the paper'))
-        silent = focal['no published significance']                # nothing to test, but the direction can be read
         same_way = sum(r['published'] * r['reproduced'] > 0 for r in mine if r['quantity'] == 'coefficient' and r['research_interest']
                        and r['outcome'] == 'no published significance')
         every = Counter()
         for (_, k), n in outcomes.items():
             every[k] += n
         summary |= {'rows': len(how), 'linked': sum(x['link'] == 'linked' for x in how.values()), 'research_rows': sum(focal.values()),
-                    'research_pass': tested.get('pass', 0), 'research_tested': sum(tested.values()), 'research_open': waiting,
+                    'research_pass': tested.get('pass', 0), 'research_tested': sum(tested.values()),
+                    'research_open': sum(n for k, n in focal.items() if k in WAITING),
                     'research_insignificant_in_paper': sum(n for k, n in focal.items() if k.startswith('insignificant')),
                     'all_pass': every['pass'], 'all_tested': sum(n for k, n in every.items() if k == 'pass' or k.startswith('fail')),
                     'unit_factor': factor, 'published_n': model['sample_size'], 'reproduced_n': chosen['scalars'].get('N')}
         for name, (verdict, paper, stata) in (specification(model, chosen, meanings.get(fit['cell_id'])) if not fit.get('stored') else {}).items():
             summary |= {name: verdict, name + ' in paper': paper, name + ' in Stata': stata}
-        appeared = focal['insignificant in paper, significant in reproduction']
-        quiet = not tested and not silent and not waiting and appeared + focal['insignificant in both'] > 0
-        summary['judged_on'] = ('joint or difference tests' if tested and link.get('tests') else 'significant results' if tested else
-                                'results that are insignificant in the paper' if quiet else None)
-        summary['result'] = ('did not run cleanly' if summary['ran_clean'] is False else
-                             'no research-interest coefficient' if not focal else
-                             'fail' if any(k.startswith('fail') for k in tested) else
-                             f'cannot be judged: {NO_SE}' if waiting and waiting == focal[NO_SE] else
-                             'open' if waiting else
-                             'pass' if tested else
-                             ('fail' if appeared else 'pass') if quiet else      # a null result is reproduced when it stays null
-                             'no significance in the paper: ' + ('same direction' if same_way == silent else 'opposite direction') if silent else
-                             'nothing to judge')
+        verdict, summary['judged_on'] = settle(focal, same_way)
+        if tested and link.get('tests'):
+            summary['judged_on'] = 'joint or difference tests'
+        summary['result'] = 'did not run cleanly' if summary['ran_clean'] is False else verdict
+        readings = []
+        for other in link.get('alternatives', []):                 # the paper describes this regression in more than one way
+            place = root / execution.RUNS / paper_id / re.sub(r'[^\w.-]', '_', other['cell_id']) / 'state.json'
+            source = next((f for f in execution.captured(paper_id, other | {'table_basename': other['table']}, root) if f['name'] == other['estimate']), None)
+            if source is None or not place.is_file() or not json.loads(place.read_text())['clean']:
+                readings.append((other['reading'], 'not rerun', ''))
+                continue
+            found, shown, alike = Counter(), [], 0
+            for pid, x in how.items():
+                estimate = rows[pid]['result']['reported']['estimate']
+                if not x['research_interest'] or x['link'] != 'linked' or not estimate or estimate.get('value') is None:
+                    continue
+                got = reproduced(x | {'expression': (other['expressions'] or {}).get(pid, x['expression'])}, source)
+                if got is None:
+                    found['no reproduced value'] += 1
+                    continue
+                value, sign = estimate['value'] / (rows[pid]['result']['estimate_multiplier'] or 1), -1 if negative(estimate) else 1
+                outcome = judge(None if pid in bare else published_p(rows[pid], result_set, signed), sign, got,
+                                got['b'] / value if value and x['scale'] else None, rules)[0]
+                found[outcome] += 1
+                alike += outcome == 'no published significance' and (got['b'] > 0) == (sign > 0)
+                shown.append(f"{rows[pid]['result']['label'][:40]} {got['b']:.4g}" + (f", p = {got['p']:.3f}" if got['p'] is not None else ''))
+            readings.append((other['reading'], settle(found, alike)[0], '; '.join(shown)))
+        if readings:
+            summary['other_readings'] = ' | '.join(f'{name}: {result}' + (f' ({shown})' if shown else '') for name, result, shown in readings)
+            known = [result for _, result, _ in readings if result != 'not rerun']
+            summary['depends_on_reading'] = ('yes' if any(result != summary['result'] for result in known) else
+                                             'no' if len(known) == len(readings) else 'not rerun')
     return numbers, summaries
