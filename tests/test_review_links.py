@@ -223,6 +223,13 @@ def test_missing_star_counts_where_other_coefficients_have_stars(root):
     assert rows['p0']['outcome'] == 'insignificant in paper, significant in reproduction'
 
 
+def test_regression_without_a_valid_standard_error_cannot_be_judged(root):
+    run = root / E.RUNS / 'P/c1/estimates.tsv'
+    run.write_text(run.read_text().replace('\t0.4321\t9.8765\t0.0123\t100', '\t.\t.\t.\t100').replace('macro\t', 'macro\tcmd: reghdfe\nmacro\t', 1))
+    rows, fit = compared(root, change=lambda m: m.update(specifications=SPEC))
+    assert rows['p0']['outcome'] == C.NO_SE and fit['result'] == f'cannot be judged: {C.NO_SE}'
+
+
 def only_focal(marker, **reported):
     """The research-interest row prints this inference; every other row keeps its own."""
     def change(m):

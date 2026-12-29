@@ -166,3 +166,28 @@ def test_fit_statistics_match_like_with_like():
     typed = {('m', 's', 'f'): {'kind': 'r2', 'scale': 1}}
     found = C.fit_statistics([auxiliary('f', 'Fit', '0.30')], model(), fit(), base, typed)
     assert found[0]['quantity'] == 'R2 (plain)' and found[0]['reproduced'] == .3
+
+
+def named(pid, name='IR', **cells):
+    return row(**cells) | {'id': pid, 'role': True, 'name': name}
+
+
+def test_missing_stars_say_nothing_about_an_untested_row():
+    before, after, change = named('before'), named('after'), named('change', stat='2.68', marker='*')
+    assert C.untested_rows([before, after, change]) == {'before', 'after'}
+    assert C.untested_rows([before, after]) == set()                                   # no tests at all: stars decide
+    assert C.untested_rows([named('other', name='SIZE'), change]) == set()             # another variable: a missing star counts
+    assert C.untested_rows([before, named('after', marker='*'), change]) == set()      # stars also mark untested rows
+
+
+def test_group_means_take_their_test_from_the_group_itself(tmp_path):
+    def block(name, sub, *lines):
+        return [f'fit\tt{name}\t{name}\t1', 'macro\tcmd: estpost', f'macro\tsubcmd: {sub}', *lines]
+    text = [*block('ci', 'ci', 'b\t\tpost\t.1045750287683118', 'matrix\tse\t\tpost\t.05946202121358965', 'matrix\tcount\t\tpost\t3'),
+            *block('tt', 'ttest', 'b\t\tpost\t.03', 'matrix\tmu_1\t\tpost\t.135', 'matrix\tN_1\t\tpost\t10',
+                   'matrix\tmu_2\t\tpost\t.1045750287683118', 'matrix\tN_2\t\tpost\t3')]
+    (tmp_path / 'estimates.tsv').write_text('\n'.join(text) + '\n')
+    fit = C.execution.parse(tmp_path / 'estimates.tsv')['ttt'][0]
+    found = C.value_of('_b[mu_2:post]', fit)
+    assert found['df'] == 2 and math.isclose(found['t'], 1.7587, abs_tol=1e-4) and math.isclose(found['p'], 0.2207, abs_tol=1e-4)
+    assert C.value_of('_b[mu_1:post]', fit)['p'] is None                               # no estimate for that group

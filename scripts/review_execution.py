@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import hashlib
 import json
+from math import isclose
 import os
 from pathlib import Path
 import re
@@ -232,6 +233,7 @@ def parse(path):
     for fits in tables.values():
         for fit in fits:
             averages(fit)
+    group_tests([fit for fits in tables.values() for fit in fits])
     return tables
 
 
@@ -245,6 +247,11 @@ def averages(fit):
         for name, value in kept.get(matrix, {}).items():
             fit['order'].append(f'{matrix}:{name}')
             fit['terms'][f'{matrix}:{name}'] = {'b': value, 'se': None, 't': None, 'p': None, 'df': None}
+    if fit['macros'].get('subcmd') == 'ci':                        # a mean with its interval: a t test against zero
+        for name, term in fit['terms'].items():
+            se, count = kept.get('se', {}).get(name), kept.get('count', {}).get(name)
+            if se and count and count > 1:
+                term.update(se=se, t=term['b'] / se, df=count - 1)
     if had:
         return
     for name, value in kept.get('b', kept.get('mean', {})).items():
@@ -253,6 +260,19 @@ def averages(fit):
         fit['order'].append(name)
         fit['terms'][name] = {'b': value, 'se': se, 't': t if t is not None else value / se if se and value is not None else None,
                               'p': kept.get('p', {}).get(name), 'df': count - 1 if count else None}
+
+
+def group_tests(fits):
+    """`estpost ttest, by()` tests only the difference; take the test of each group mean from `estpost ci` on that group in the same cell."""
+    kind = lambda name: [f for f in fits if f['macros'].get('cmd') == 'estpost' and f['macros'].get('subcmd') == name]
+    for fit in kind('ttest'):
+        for group in '12':
+            for name, count in fit['matrices'].get(f'N_{group}', {}).items():
+                mean = fit['terms'].get(f'mu_{group}:{name}')
+                own = next((f['terms'][name] for f in kind('ci') if mean and name in f['terms'] and f['matrices'].get('count', {}).get(name) == count
+                            and isclose(f['terms'][name]['b'], mean['b'], rel_tol=1e-9)), None)
+                if own:
+                    mean.update({k: own[k] for k in ('se', 't', 'df')})
 
 
 def table_cells(path):

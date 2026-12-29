@@ -13,6 +13,8 @@ from scripts.review_extraction import N_LABEL, R2_LABEL, STEMS, cells, clean, di
 LINKS = Path('output/reviews/links')
 UNITS = 'units differ by an unknown factor'
 UNTESTED = 'the paper prints no test for any row of this column'
+UNTESTED_ROW = 'the paper tests another row of this variable, not this one'
+NO_SE = 'no valid standard error'
 STATA_NAMES = {'firm': r'gvkey|permno|permco|cusip|cik|firm|comp|rssd|bank', 'year': r'year|yr\b|fy|annual', 'industry': r'sic|ff\d|ffi|ind|naics|gics',
                'country': r'count|nation|fic|loc|iso', 'quarter': r'q', 'month': r'month|ym|mdate', 'state': r'state', 'analyst': r'anal|amask',
                'auditor': r'aud', 'manager': r'exec|ceo|manager', 'date': r'date|day'}
@@ -66,6 +68,23 @@ def drop_unused_legends(record):
         s['full_legend'] = s['significance_legend']                # joint and difference tests keep it
         if table(s) not in marked:
             s['significance_legend'] = []
+
+
+def printed_test(row):
+    """Whether the paper prints a statistic, standard error or p-value for this row."""
+    R = row['result']['reported']
+    return any(cell and cell.get('value') is not None for cell in (R['statistic'] and R['statistic']['cell'], R['standard_error'], R['p_value']))
+
+
+def untested_rows(rows):
+    """Rows without a test whose variable is tested in another row, such as group means next to their difference.
+
+    A missing star says nothing about them, unless the paper puts stars on such rows too.
+    """
+    rows = [r for r in rows if r['role'] != 'auxiliary']
+    tested = {r['name'] for r in rows if printed_test(r)}
+    bare = [r for r in rows if not printed_test(r) and r['name'] in tested]
+    return set() if any(r['result']['reported']['significance_marker'] for r in bare) else {r['id'] for r in bare}
 
 
 def published_p(row, result_set, signed=False):
@@ -301,7 +320,8 @@ def specification(model, fit, labels=None):
 def unit_factor(rows):
     """A constant factor such as 100 across a fit's rows is probably a unit difference."""
     from math import log10
-    ratios = [abs(r['ratio']) for r in rows if r['quantity'] == 'coefficient' and r['ratio'] and r['published'] and not r.get('note')]
+    ratios = [abs(r['ratio']) for r in rows if r['quantity'] == 'coefficient' and r['ratio'] and r['published']
+              and r.get('note') in (None, UNTESTED_ROW)]
     if len(ratios) < 3:
         return None
     logs = sorted(log10(x) for x in ratios)
@@ -359,6 +379,7 @@ def compare(paper_id, root, rules, grades=None):
         rows, how, mine = {r['id']: r for r in rows_of(model, result_set)}, {x['parameter_id']: x for x in link['links']}, []
         outcomes = Counter()
         untested = not any(published_p(r, result_set, signed) for r in rows.values() if r['role'] != 'auxiliary')
+        bare = untested_rows(rows.values())
         for pid, x in how.items():
             row = rows[pid]
             result, printed = row['result'], row['result']['reported']
@@ -389,11 +410,14 @@ def compare(paper_id, root, rules, grades=None):
             value = estimate['value'] / multiplier
             ratio = got['b'] / value if value and x['scale'] else None
             sign = -1 if negative(estimate) else 1
-            published = published_p(row, result_set, signed)
+            published = None if pid in bare else published_p(row, result_set, signed)
             comparable = result['estimate_kind'] == 'coefficient' or x['method'] == 'drafted'
             outcome, borderline = judge(published, sign, got, ratio, rules) if comparable else ('not a coefficient in the paper', False)
+            source = captured[x['estimate'] or link['estimate']]
+            if outcome == 'no reproduced p-value' and got['se'] is None and not fit.get('stored') and source['macros'].get('cmd') not in (None, 'estpost'):
+                outcome = NO_SE                                    # Stata estimated the regression but not its variance
             outcomes[(x['research_interest'], outcome)] += 1
-            tag |= {'estimate_kind': result['estimate_kind']} | ({'note': UNITS} if not x['scale'] else {'note': UNTESTED} if untested else {})
+            tag |= {'estimate_kind': result['estimate_kind']} | ({'note': UNITS} if not x['scale'] else {'note': UNTESTED} if untested else {'note': UNTESTED_ROW} if pid in bare else {})
             mine.append(line(tag, 'coefficient', value, got['b'], agree(estimate, multiplier, got['b']) if x['scale'] else None, outcome=outcome, borderline=borderline,
                              published_p_source=published and published[2], published_p_low=published and published[0],
                              published_p_high=published and published[1], reproduced_p=got['p'], extraction=grade.get('estimate', 'not checked')))
@@ -434,7 +458,7 @@ def compare(paper_id, root, rules, grades=None):
         focal = Counter({k: n for (f, k), n in outcomes.items() if f})
         tested = {k: n for k, n in focal.items() if k == 'pass' or k.startswith('fail')}
         waiting = sum(n for k, n in focal.items() if k in ('unclear', 'units differ', 'no counterpart', 'no_counterpart', 'no reproduced value', 'no reproduced p-value',
-                                                           'not a coefficient in the paper'))
+                                                           NO_SE, 'not a coefficient in the paper'))
         silent = focal['no published significance']                # nothing to test, but the direction can be read
         same_way = sum(r['published'] * r['reproduced'] > 0 for r in mine if r['quantity'] == 'coefficient' and r['research_interest']
                        and r['outcome'] == 'no published significance')
@@ -455,6 +479,7 @@ def compare(paper_id, root, rules, grades=None):
         summary['result'] = ('did not run cleanly' if summary['ran_clean'] is False else
                              'no research-interest coefficient' if not focal else
                              'fail' if any(k.startswith('fail') for k in tested) else
+                             f'cannot be judged: {NO_SE}' if waiting and waiting == focal[NO_SE] else
                              'open' if waiting else
                              'pass' if tested else
                              ('fail' if appeared else 'pass') if quiet else      # a null result is reproduced when it stays null
