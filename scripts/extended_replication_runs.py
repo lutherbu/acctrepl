@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Coordinate fresh Luna assignments and one extended-period workflow per package."""
+"""Coordinate fresh assignments and one extended-period workflow per package."""
 from __future__ import annotations
 
 import argparse
 import calendar
+import difflib
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
@@ -23,6 +24,8 @@ sys.path.insert(0, str(ROOT))
 import project_layout as layout
 from scripts import reproduction_runs as reproduction
 from scripts import deposit_reproduction
+from scripts import preparation_paths
+from scripts import prepared_reproduction
 from scripts.feasibility_verdict import matches_frozen_input
 from scripts.frozen_extractions import find_extraction
 from scripts.sample_scope import require_paper
@@ -32,6 +35,8 @@ SKILL = ROOT / 'skills/replicate-extended-samples'
 PUBLIC = ROOT / 'output/replications/packages'
 WORKER = {'model': 'gpt-6-luna', 'reasoning_effort': 'max', 'fresh_context': True}
 MODEL = WORKER['model']
+MAX_LAUNCHES = 3
+BASELINE = 'baseline'
 ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]*\Z')
 KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}\Z')
 STATUS = {'extended_full', 'extended_partial', 'no_added_observations', 'not_applicable',
@@ -132,7 +137,7 @@ def inventory(paper=None):
         need(not (rebuilt and row['execution_path'] and not deposit), 'Expected one historical route per package')
         paths = {'sample': row['sample_path'], 'models': row['model_path'],
                  'predecessor': row['reproduction_path'] if rebuilt else row['execution_path'],
-                 'feasibility': row['feasibility_reproduction_path'] if rebuilt and not deposit else row['feasibility_execution_path']}
+                 'feasibility': (rebuilt and not deposit and row['feasibility_reproduction_path']) or row['feasibility_execution_path']}
         need(all(paths.values()), f'Missing sample, model or feasibility record for {pid}')
         hashes = {key: sha(inside(ROOT, rel)) for key, rel in paths.items()}
         if rebuilt:
@@ -142,7 +147,7 @@ def inventory(paper=None):
             if deposit:
                 scopes = [{'scope_id': f"{f['model_id']} / {f['result_set_id']}", 'cell': None,
                            'table': f.get('evidence_path'), 'worked': f['execution_status'] == 'executed',
-                           'previous_note': f['execution_detail']} for f in previous['fits']]
+                           'previous_note': f.get('execution_detail') or f.get('blocked_reason')} for f in previous['fits']]
                 work_item = Path(paths['predecessor']).with_name('work_item.json')
                 paths['deposit_inventory'] = work_item.as_posix()
                 hashes['deposit_inventory'] = previous['files']['work_item.json']
@@ -163,7 +168,7 @@ def inventory(paper=None):
         route = ('author_deposit' if deposit else 'reconstruction') if rebuilt else 'author'
         result.append({'paper_id': pid, 'doi': row['doi'], 'title': row['title'], 'route': route,
                        'sources': paths, 'hashes': hashes, 'scopes': scopes,
-                       'prior_gaps': previous.get('limitations' if route == 'author_deposit' else 'gaps', [])})
+                       'prior_gaps': previous.get('gaps') or previous.get('limitations', [])})
     return sorted(result, key=lambda row: row['paper_id'])
 
 
@@ -211,6 +216,12 @@ def stage_reconstruction(working, predecessor):
     for name in CODE_FILES:
         shutil.copy2(predecessor / name, working / name)
     shutil.copytree(predecessor / 'skill_snapshot', working / 'skill_snapshot', ignore=shutil.ignore_patterns('__pycache__'))
+    reproduction.copy_construction_files(predecessor, working, read(predecessor / 'submission.json'))
+    if (predecessor / 'preparation.json').is_file():
+        shutil.copy2(predecessor / 'preparation.json', working / 'preparation.json')
+    # A prepared run opens the shared lock read-only, so it has to exist before the launch.
+    (reproduction.RUNS / 'heavy.lock').parent.mkdir(parents=True, exist_ok=True)
+    (reproduction.RUNS / 'heavy.lock').touch(exist_ok=True)
     # Only the published notebook's relative reference changes when copied here.
     nb = read(working / 'stata.ipynb')
     for cell in nb['cells']:
@@ -235,6 +246,67 @@ def stage_author(job, predecessor, previous):
     materialize_execution_inputs.prepare(ROOT, predecessor.name)
     plan = prepare_author_replay.stage(predecessor, job, authorization=os.environ.get('ACCTREPL_MATLAB_AUTHORIZATION'))
     shutil.copyfile(plan, job / 'author_plan.json')
+
+
+def number(value):
+    return None if value is None else float(f'{value:.6g}')
+
+
+def focal_rows(pid, previous):
+    """Research-interest rows with their original estimates, from the saved links and the last review run.
+
+    Each reading of an ambiguous specification is listed beside the baseline.
+    """
+    from scripts import review_execution
+    path = ROOT / 'output/reviews/links' / f'{pid}.json'
+    if not path.is_file():
+        return []
+    printed = {(m['model_id'], x['result_set_id'], x['parameter_id']): x
+               for m in read(layout.active_path('model_records', ROOT) / f'{pid}.json')['models']
+               for x in [x for v in m['independent_variables'] for x in v['results']] + m['intercept_results']}
+    worked = {(f['model_id'], f['result_set_id']) for f in previous['fits'] if f['execution_status'] == 'executed'}
+    result = []
+    for fit in read(path)['fits']:
+        if (fit['model_id'], fit['result_set_id']) not in worked or not fit['cell_id'] or not fit['estimate']:
+            continue
+        readings = [{'reading': BASELINE, 'cell_id': fit['cell_id'], 'table': fit['table'], 'estimate': fit['estimate'], 'expressions': None},
+                    *fit.get('alternatives', [])]
+        for reading in readings:
+            stored = {f['name']: f for f in review_execution.captured(pid, reading | {'table_basename': reading['table']}, ROOT)}
+            for x in fit['links']:
+                if not x['research_interest'] or x['link'] != 'linked':
+                    continue
+                name = (x['estimate'] if reading['reading'] == BASELINE else None) or reading['estimate']
+                link = {'expression': (reading['expressions'] or {}).get(x['parameter_id'], x['expression']),
+                        'statistic_expression': x['statistic_expression'], 'scale': x['scale']}
+                source = printed.get((fit['model_id'], fit['result_set_id'], x['parameter_id']), {})
+                result.append({'scope_id': f"{fit['model_id']} / {fit['result_set_id']}", 'reading': reading['reading'],
+                               'cell': reading['cell_id'], 'table': reading['table'], 'estimate': name, 'link': link,
+                               'label': source.get('label') or x['parameter_id'],
+                               'published': ((source.get('reported') or {}).get('estimate') or {}).get('text'),
+                               'original': focal_value(link, stored.get(name))})
+    return result
+
+
+def focal_value(link, fit):
+    from scripts import review_compare
+    got = review_compare.reproduced(link, fit) if fit else None
+    return got and {'estimate': number(got['b']), 'se': number(got['se']), 'p': number(got['p']), 'n': number(fit['scalars'].get('N'))}
+
+
+def focal_results(job, task, scope_id):
+    """Original and extended estimates of one fit, read by script from the captured results."""
+    from scripts import review_execution
+    result = []
+    for row in task.get('focal', []):
+        if row['scope_id'] != scope_id:
+            continue
+        stored = {f['name']: f for f in review_execution.parse(job/'work/estimates'/f"{row['cell']}.tsv").get(row['table'], []) if f['found']}
+        extended, original = focal_value(row['link'], stored.get(row['estimate'])), row['original']
+        both = original and extended and None not in (original['estimate'], extended['estimate'])
+        result.append({k: row[k] for k in ('reading', 'label', 'published', 'original')} | {
+            'extended': extended, 'same_direction': original['estimate'] * extended['estimate'] > 0 if both else None})
+    return result
 
 
 def initial_row(scope, i):
@@ -289,7 +361,8 @@ def prepare(phase, pid, years):
             base_code = {}
             if item['route'] == 'reconstruction':
                 stage_reconstruction(work, predecessor)
-                for name in ['build.sas', 'stata.ipynb', 'submission.json']:
+                helpers = read(predecessor / 'submission.json').get('construction_sources', [])
+                for name in ['build.sas', 'stata.ipynb', 'submission.json', *helpers]:
                     base_code['work/'+name] = {'path': (predecessor / name).relative_to(ROOT).as_posix(), 'sha256': sha(predecessor / name)}
             elif item['route'] == 'author_deposit':
                 deposit_reproduction.verify_publication(ROOT, predecessor, previous, with_data=True)
@@ -310,6 +383,8 @@ def prepare(phase, pid, years):
                         samples=[{k:s[k] for k in ('sample_id','sample_label','sample_unit','sample_period','period_detail')} for s in samples['samples']],
                         commands={cmd: [sys.executable,str(Path(__file__).resolve()),cmd,'--job',str(job)]
                                   for cmd in ('validate','execute','finish')})
+            if item['route'] == 'reconstruction':
+                task['focal'] = focal_rows(pid, previous)
             write(job / 'draft.json', {'paper_id': pid, 'years': years,'sources_checked': [], 'changes': [],
                                        'limitations': [], 'analyses': [initial_row(s,i) for i,s in enumerate(item['scopes'],1)]})
             write(job / 'task.json', task)
@@ -341,9 +416,9 @@ def context(job):
 
 def register(job, agent, model, effort):
     job, task = context(job)
-    need(model == MODEL and effort == 'max' and isinstance(agent,str) and agent.strip(),
-         'One fresh, explicitly selected gpt-6-luna/max worker is required')
-    identity = {'agent': agent, **WORKER}
+    need(all(isinstance(x,str) and x.strip() for x in (agent,model,effort)),
+         'Record the fresh worker with the model and reasoning effort that it actually uses')
+    identity = {'agent': agent, 'model': model, 'reasoning_effort': effort, 'fresh_context': True}
     with locked(job.parents[1] / 'control.lock'):
         for p in job.parents[1].glob('*/*/worker.json'):
             if p.parent != job:
@@ -440,7 +515,96 @@ def author_plan(job):
 def selected_cells(job,task):
     original = {s['cell'] for s in task['scopes'] if s['worked']}
     fits = read(job/'work/submission.json')['fits']
-    return original & {f['cell_id'] for f in fits if not f.get('blocked_reason')}
+    cells = original & {f['cell_id'] for f in fits if not f.get('blocked_reason')}
+    scopes = {s['scope_id'] for s in task['scopes'] if s['cell'] in cells}
+    return cells | {r['cell'] for r in task.get('focal', []) if r['scope_id'] in scopes}
+
+
+def loose_macros(sas):
+    """Names after & inside double quotes that the program never defines, such as the P in "S&P"."""
+    text = re.sub(r'/\*[\s\S]*?\*/', ' ', sas)
+    used = {m.lower() for s in re.findall(r'"([^"]*)"', text) for m in re.findall(r'(?<!&)&([A-Za-z_]\w*)', s)}
+    known = {m.lower() for m in re.findall(r'%(?:let|do)\s+(\w+)\s*=', text, re.I)}
+    known |= {m.lower() for m in re.findall(r'''symputx?\s*\(\s*['"](\w+)''', text, re.I)} | {m.lower() for m in re.findall(r':\s*(\w+)', text)}
+    # A name may also reach a macro as a call argument, as in %bindfile(3,ccmdir).
+    for names in re.findall(r'%(?:global|local)\s+([^;]+);', text, re.I) + re.findall(r'%(?:macro\s+)?\w+\s*\(([^)"]*)\)', text, re.I):
+        known |= {w.lower() for w in re.findall(r'\w+', names)}
+    return sorted(m for m in used - known if not m.startswith('sys'))
+
+
+def lost_estimates(code):
+    """Stored estimates that a table requests after `est clear` has removed them."""
+    kept, cleared, lost = set(), False, []
+    for line in re.sub(r'///[^\n]*\n', ' ', code).splitlines():
+        if re.match(r'\s*(?:est(?:imates)?|eststo)\s+clear\b', line):
+            kept, cleared = set(), True
+            continue
+        kept |= set(re.findall(r'\b(?:est(?:imates)?\s+sto(?:re)?|eststo)\s+([^\s:,]+)', line))
+        table = re.match(r'\s*(?:qui(?:etly)?\s+)?esttab\s+([^,]*?)\s*(?:\busing\b|,|$)', line)
+        if table and cleared and not any(re.search(r"[`$*?]", k) for k in kept):
+            lost += [n for n in table[1].split() if re.fullmatch(r'[A-Za-z_]\w*', n) and n not in kept]
+    return lost
+
+
+def count_lines(code):
+    """Keys of the EXT_SAMPLE lines a cell prints, and the lines whose three counts are typed in or can run together."""
+    keys, faulty = set(), []
+    for line in re.sub(r'///[^\n]*\n', ' ', code).splitlines():
+        line = line.strip()
+        if not re.match(r'(?:qui\w*\s+|noi\w*\s+)*di(?:splay)?\s.*"EXT_SAMPLE\b', line):
+            continue
+        body = re.sub(r"`[^`']*'", '@', line[line.index('"'):])          # a macro or number becomes @
+        printed = ''
+        for text, other in re.findall(r'"([^"]*)"|(\S+)', body):
+            printed += text if not other else '' if other.startswith('%') or other in ('as', 'text', 'result', 'txt', 'res') else '@'
+        match = re.fullmatch(r'EXT_SAMPLE\s+(\S+)\s+@\s+@\s+@(?:-@)*\s*', printed)
+        if match:
+            keys.add(match[1])
+        else:
+            faulty.append(line)
+    return keys, faulty
+
+
+def launch_blockers(job, task):
+    """Mistakes that cost earlier extensions their launch. An empty list means that the job can run."""
+    work, found = job/'work', []
+    if names := loose_macros((work/'build.sas').read_text()):
+        found.append('build.sas: SAS would read ' + ', '.join('&'+n for n in names) + ' in double-quoted text as a macro. Use single quotes.')
+    selected = selected_cells(job,task)
+    cells = {c['id']: reproduction.clean_code(reproduction.source(c)) for c in read(work/'stata.ipynb')['cells'] if c.get('id') in selected}
+    for cid, code in cells.items():
+        if lost := lost_estimates(code):
+            found.append(f"Cell {cid}: a table uses {', '.join(lost)} after `est clear`. Export before clearing.")
+    lines = {cid: count_lines(code) for cid, code in cells.items()}
+    for cid, (_, faulty) in lines.items():
+        found += [f'Cell {cid}: print three computed numbers with a space between them: {line}' for line in faulty]
+    where = {s['scope_id']: s['cell'] for s in task['scopes']}
+    for row in read(job/'draft.json')['analyses']:
+        cid = where.get(row['scope_id'])
+        if row['status'] != 'pending' or cid not in cells:
+            continue
+        keys, faulty = lines[cid]
+        # A key built in a loop, such as s`i', is only known once the cell runs.
+        if row['key'] not in keys and not faulty and not any('@' in key for key in keys):
+            found.append(f"Cell {cid}: add display \"EXT_SAMPLE {row['key']} `original' `added' `last'\" with computed locals for {row['scope_id']}")
+    return found
+
+
+def code_changes(job, task):
+    """Write every difference from the accepted code to changes.diff and return the changed files."""
+    def lines(path):
+        if path.suffix != '.ipynb':
+            return path.read_text(errors='replace').splitlines(keepends=True)
+        return [l if l.endswith('\n') else l+'\n' for c in read(path)['cells']
+                for l in [f"[{c.get('id')}]", *reproduction.source(c).splitlines(keepends=True)]]
+    changed, text = [], []
+    for name, origin in sorted(task['base_code'].items()):
+        diff = list(difflib.unified_diff(lines(ROOT/origin['path']), lines(inside(job,name)), 'accepted/'+name, name, n=1))
+        if diff:
+            changed.append(name)
+            text += diff
+    write_bytes(job/'changes.diff', ''.join(text).encode())
+    return changed
 
 
 def preflight_stata_setup(work, task, cells):
@@ -498,16 +662,21 @@ def validate(job):
         work = job / 'work'
         need(not (work/'runtime/latest.json').exists() or (job/'launch.json').exists(), 'Found a predecessor run in the fresh work area')
         reproduction.sync(work)
-        checks = reproduction.validate(work)
+        checks = reproduction.validate(work, frozen=True)
         need(checks['valid'], 'Native preflight failed: ' + '; '.join(checks['errors']))
         selected = selected_cells(job,task)
         cells=[c for c in read(work/'stata.ipynb')['cells'] if c.get('id') in selected]
         for c in cells:
             need(re.search(r'using\s+"[^"\n]+\.(?:md|rtf|csv|tex)"', reproduction.source(c), re.I),
                  'A selected Stata cell needs a literal aggregate output path: '+c['id'])
+        changed, blockers = code_changes(job,task), []
         if not (job/'launch.json').exists():
             checks['warnings'].extend(preflight_stata_setup(work,task,cells))
-        return {'valid': True, 'route': task['route'], 'warnings': checks['warnings']}
+            blockers = launch_blockers(job,task)
+            if not any(name.endswith(('.sas','.py','.java')) for name in changed):
+                checks['warnings'].append('The SAS construction is unchanged. Confirm where the original end date is applied.')
+        return {'valid': True, 'route': task['route'], 'ready': not blockers, 'blockers': blockers,
+                'warnings': checks['warnings'], 'changed_files': changed}
     if (job/'author_plan.json').exists():
         author_plan(job)
     return {'valid': True, 'route': task['route'], 'author_plan': (job/'author_plan.json').exists()}
@@ -521,10 +690,16 @@ def source_vintage(job,task):
     item = read(job / 'work/work_item.json')
     catalog = read(layout.resolve_path(item['catalog_path']))
     paths = {d['dataset']:d['path'] for d in catalog['datasets']}
-    result = []
+    result, folders = [], {}
+    if (job/'work/preparation.json').is_file():
+        report = read(job/'work/preparation.json')
+        folders = read(preparation_paths.prefix_map(ROOT))
+        result = [{'dataset':name,'path':None,'bytes':v['size'],'mtime_ns':v['mtime_ns']}
+                  for name, v in sorted(prepared_reproduction.file_resources(ROOT, report)[1].items())]
     for name in sub.get('source_datasets', []):
         location = paths[name]
-        stat = Path(os.path.expandvars(location)).stat()
+        local = re.sub(r'\$\{(\w+)\}', lambda m: folders.get(m[1], m[0]), location)
+        stat = Path(os.path.expandvars(local)).stat()
         result.append({'dataset':name,'path':location,'bytes':stat.st_size,'mtime_ns':stat.st_mtime_ns})
     return result
 
@@ -559,7 +734,8 @@ def execute(job):
         if (job / 'launch.json').exists():
             raise ValueError('Scientific launch already reserved; inspect receipt/status. No automatic retry.')
         need((job/'worker.json').is_file() and not (job/'report.json').exists(), 'A fresh assigned, unfinished job is required')
-        validate(job)
+        checked = validate(job)
+        need(not checked.get('blockers'), 'Correct before launching: ' + ' | '.join(checked.get('blockers', [])))
         need(task['route'] != 'author_deposit',
              'This deposit outcome has no registered native stages for an extension. '
              'A runnable extension needs a reviewed replay plan binding the accepted tests to native stages.')
@@ -576,7 +752,7 @@ def execute(job):
                                   'code':codes,'inputs':inputs,'worker':read(job/'worker.json')})
         try:
             if task['route'] == 'reconstruction':
-                native = reproduction.run(job/'work',include_cells=selected_cells(job,task))
+                native = reproduction.run(job/'work',include_cells=selected_cells(job,task),frozen=True)
             else:
                 native = author_runner().run(job,job/'frozen/extension_plan.json')
         except BaseException as error:
@@ -713,6 +889,8 @@ def finish(job):
             bool(receipt and receipt.get('state')) or any((job/'work/runtime').glob('*/build.log')))
         for row in rows:
             check_row(row,scopes[row['scope_id']],ids,task['years'],proofs,job,native_started)
+            if row['status'] in EXTENDED and task['route'] == 'reconstruction':
+                row['focal_results'] = focal_results(job,task,row['scope_id'])
         status_counts = dict(sorted(Counter(r['status'] for r in rows).items()))
         eligible = set(status_counts)-{'prior_unexecuted'}
         if eligible=={'extended_full'}: outcome='extended_full'
@@ -723,11 +901,59 @@ def finish(job):
                   **draft, 'outcome':outcome,'counts':status_counts,'prior_gaps':task['prior_gaps'],
                   'worker':read(job/'worker.json'), 'inputs':task['sources'], 'input_hashes':task['hashes'],
                   'skill_files':task['skill_files'], 'native_receipt':receipt,
-                  'native_run_launched':native_started}
+                  'native_run_launched':native_started, 'earlier_launches':earlier_launches(job)}
         final = job/'report.json'
         need(not final.exists() or read(final)==report, 'Finalized report already exists with different contents')
         write(final,report)
     return {'paper_id':job.name,'outcome':outcome,'counts':status_counts}
+
+
+def earlier_launches(job):
+    return [read(p) for p in sorted((job/'earlier_launches').glob('*/record.json'))]
+
+
+def relaunch(job, reason):
+    """Set a launch aside so that a stated code or setup error can be corrected in this job."""
+    job, task = context(job)
+    need(task['route'] == 'reconstruction', 'Only reconstructions can be relaunched')
+    need(reason.strip(), 'State the error that will be corrected')
+    with locked(job/'native.lock'):
+        need(not (job/'report.json').exists(), 'The report is final')
+        need((job/'launch.json').is_file() and (job/'receipt.json').is_file(), 'No finished launch. After an interruption run reconcile first.')
+        count = len(earlier_launches(job)) + 1
+        need(count < MAX_LAUNCHES, f'A paper has at most {MAX_LAUNCHES} launches. Report this one.')
+        launch, receipt = read(job/'launch.json'), read(job/'receipt.json')
+        target, work = job/'earlier_launches'/str(count), job/'work'
+        target.mkdir(parents=True)
+        for name in payloads(job,task):
+            copy = target/'code'/name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(inside(job,name), copy)
+        verified = sorted(receipt.get('proofs',{}))
+        results = [{'scope_id':s['scope_id'], **r} for s in task['scopes'] if s['cell'] in verified
+                   for r in focal_results(job,task,s['scope_id'])]
+        # Keep logs, tables and estimates. The next launch rebuilds the datasets, whose hashes stay in the run state.
+        shutil.rmtree(work/'data', ignore_errors=True)
+        for name in ('runtime','tables','figures','estimates'):
+            if (work/name).exists():
+                (target/'work').mkdir(exist_ok=True)
+                (work/name).rename(target/'work'/name)
+        for name in ('data','tables','figures'):
+            (work/name).mkdir()
+        write_bytes(work/'stata.ipynb', sanitized_notebook(work/'stata.ipynb'))
+        draft = read(job/'draft.json')
+        for row in draft['analyses']:
+            if row['status'] in EXTENDED | {'failed','unverified'}:
+                row.update(status='pending', original_n=None, added_n=None, last_added=None, native_log=None, artifacts=[], comparison=None)
+        write(job/'draft.json', draft)
+        record = {'launch':count, 'reason':reason.strip(), 'started_at':launch['started_at'], 'finished_at':receipt['finished_at'],
+                  'ok':receipt.get('ok'), 'error':receipt.get('error') or receipt.get('integrity_error'),
+                  'verified_cells':verified, 'focal_results':results, 'launch_sha256':sha(job/'launch.json')}
+        for name in ('launch.json','receipt.json','receipt_before_reconciliation.json'):
+            if (job/name).exists():
+                (job/name).rename(target/name)
+        write(target/'record.json', record)
+    return record
 
 
 def sanitized_notebook(path):
@@ -876,19 +1102,23 @@ def main():
         if name=='prepare':
             p.add_argument('--phase',choices=('paper','pilot','sweep'),required=True)
             p.add_argument('--paper',required=True)
-    for name in ('register','validate','execute','finish','reconcile'):
+    for name in ('register','validate','execute','finish','reconcile','relaunch'):
         p = subs.add_parser(name)
         p.add_argument('--job',type=Path,required=True)
         if name=='register':
             p.add_argument('--agent',required=True)
-            p.add_argument('--model',required=True)
-            p.add_argument('--effort',required=True)
+            p.add_argument('--model',default=MODEL)
+            p.add_argument('--effort',default=WORKER['reasoning_effort'])
+        if name=='relaunch':
+            p.add_argument('--reason',required=True)
     a = parser.parse_args()
     if a.cmd=='inventory':
         rows = prepare_inventory(a.years)
         value = {'packages':len(rows),'routes':dict(Counter(r['route'] for r in rows)),'path':str(root_for(a.years)/'inventory.json')}
     elif a.cmd=='register':
         value = register(a.job,a.agent,a.model,a.effort)
+    elif a.cmd=='relaunch':
+        value = relaunch(a.job,a.reason)
     elif a.cmd=='prepare':
         value = {'job':str(prepare(a.phase,a.paper,a.years))}
     elif a.cmd=='publish':

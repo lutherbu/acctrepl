@@ -568,7 +568,8 @@ def sas_source_path_warnings(code, declared_sources, catalog):
     return sorted(warnings)
 
 
-def validate(attempt, verify_sources=True, with_results=False):
+def validate(attempt, verify_sources=True, with_results=False, *, frozen=False):
+    """Check an assignment. An extension replays accepted inputs (`frozen`), so records corrected since then may differ."""
     attempt = Path(attempt).resolve()
     work = read(attempt / "work_item.json")
     sub = read(attempt / "submission.json")
@@ -594,7 +595,7 @@ def validate(attempt, verify_sources=True, with_results=False):
     if work.get('preparation_path'):
         try:
             report = prepared_reproduction.verify_snapshot(PROJECT, attempt, work, with_data=verify_sources)
-            if verify_sources and sha(PROJECT / work['preparation_path']) != work['preparation_sha256']:
+            if verify_sources and not frozen and sha(PROJECT / work['preparation_path']) != work['preparation_sha256']:
                 raise ValueError('The current preparation differs from the assigned record')
             if verify_sources:
                 prepared_reproduction.sas_root(PROJECT, report)
@@ -604,7 +605,7 @@ def validate(attempt, verify_sources=True, with_results=False):
     if verify_sources:
         for p, expected in work["source_hashes"].items():
             path = PROJECT / p
-            valid = (path.is_file() and sha(path) == expected if work.get('preparation_path')
+            valid = (path.is_file() and sha(path) == expected if work.get('preparation_path') and not frozen
                      else matches_frozen_input(path, expected, PROJECT, sha))
             if not valid:
                 errors.append("Input changed: " + p)
@@ -895,12 +896,12 @@ def handoff_samples(attempt, sub, rt, timeout, names, sas_state):
     sas_state["ok"] = boot["ok"] and all(inside(attempt, n).exists() for n in names)
 
 
-def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None, reviewed_log=None):
+def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None, reviewed_log=None, frozen=False):
     layout.writable_path(attempt,PROJECT)
     attempt = Path(attempt).resolve()
     prepared = read(attempt/'work_item.json').get('route') == prepared_reproduction.ROUTE
     if not prepared:
-        checked = validate(attempt)
+        checked = validate(attempt, frozen=frozen)
         if not checked["valid"]:
             raise ValueError("Validation failed: " + "; ".join(checked["errors"]))
     sub = read(attempt / "submission.json")
@@ -913,7 +914,7 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
     print(json.dumps({"event": "waiting_for_heavy_job_lock", "attempt": str(attempt)}), flush=True)
     with lock(RUNS / "heavy.lock", read_only=prepared):
         if prepared:
-            refreshed = validate(attempt)
+            refreshed = validate(attempt, frozen=frozen)
             if not refreshed['valid']:
                 raise ValueError('Validation failed before launch: ' + '; '.join(refreshed['errors']))
         state = read(state_path) if state_path.exists() else {"cells": {}}

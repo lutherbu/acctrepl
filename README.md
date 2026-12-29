@@ -127,7 +127,7 @@ Published runs record the checksum of the catalog they used. Keep a copy if you 
 | [Reproduce accounting models](skills/reproduce-accounting-models/SKILL.md) | The baseline model, sample, assessment, local resource catalog, authorized source data and [Stata notebook template](skills/reproduce-accounting-models/references/stata.template.ipynb) |
 | [Check execution feasibility](skills/check-execution-feasibility/SKILL.md) | The author archive, its bibliographic identity and a local resource catalog |
 | [Execute author analysis](skills/execute-author-analysis/SKILL.md) | A reviewed analysis scope and its author package |
-| [Replicate on an extended sample](skills/replicate-extended-samples/SKILL.md) | A completed predecessor, sample period and sources supporting additional observations |
+| [Replicate on an extended sample](skills/replicate-extended-samples/SKILL.md) | A completed reproduction or author execution, with its accepted input record where data were prepared, and sources supporting additional observations |
 
 After checking reconstruction feasibility for a package with local data and no runnable author code, freeze any needed deposited files with `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir .local/deposit/PACKAGE_ID`. For an execution fallback, supply the accepted execution review using `--execution-review`. The [reproduction skill](skills/reproduce-accounting-models/SKILL.md) covers the build, independent review, and publication for this route.
 
