@@ -2,69 +2,66 @@
   "paper_id": "W3121545506",
   "attempt": 2,
   "required_commands": [
-    "asreg",
     "esttab",
     "estpost",
     "estadd"
   ],
-  "source_datasets": [
-    "AUDIT.FEED03_AUDIT_FEES",
-    "COMP.FUNDA",
-    "COMPSEG.WRDS_SEGMERGED",
-    "AUDIT.FEED01_AUDITORS",
-    "AUDIT.FEED08_AUDITOR_DURING",
-    "SDC.WRDS_MA_DETAILS",
-    "SDC.WRDS_NI_DETAILS",
-    "WRDSSEC.WCIKLINK_CUSIP",
-    "WRDSSEC.WCIKLINK_GVKEY",
-    "COMP.COMPANY",
-    "CRSP.CCMXPF_LINKTABLE",
-    "CRSP.DSENAMES"
-  ],
   "samples": [
     {
-      "sample_id": "uaf_firm_years",
-      "sas_file": "data/uaf.sas7bdat",
+      "sample_id": "matched_pairs",
+      "sas_file": "data/matched.sas7bdat",
       "dta_file": "data/reg.dta",
       "key": [
-        "gvkey",
-        "year"
+        "test",
+        "variant",
+        "pair",
+        "y"
       ],
-      "description": "Common complete-case positive USD audit-fee sample in 2000–2010, matched by dated CIK-GVKEY link to the unique nearest positive-assets Compustat annual row within 31 days; annual size deciles are formed among unique fee-linked clients before complete-case controls. SDC events use dated WCIKLINK_CUSIP links, supplemented only when absent by a unique issuer supported by overlapping CCM and historical DSENAMES NCUSIP intervals."
+      "description": "Matched event and control firm-years, fiscal 2000-2010. test: 1 irregularity restatement, 2 fraud restatement, 3 comment letter. variant: 0 primary, 1-5 sensitivities (a)-(e)."
+    },
+    {
+      "sample_id": "event_firm_years",
+      "sas_file": "data/attrition/events.sas7bdat",
+      "dta_file": "data/attrition/reg.dta",
+      "key": [
+        "test",
+        "gvkey",
+        "fyear"
+      ],
+      "description": "Primary-rule linked event firm-years with availability flags, used only for the attrition tables."
     }
   ],
   "fits": [
     {
-      "model_id": "uaf_audit_fee_model",
-      "result_set_id": "uaf_audit_fee_model_table1_panelB_mean",
+      "model_id": "uaf_restatement",
+      "result_set_id": "table4_col2",
       "requirement_ids": [
-        "audit_fee_data",
-        "compustat_annual_panel",
-        "compustat_segments",
-        "auditor_engagement_identity",
+        "audit_fees",
+        "auditor_history",
         "auditor_master",
-        "auditor_tenure",
-        "audit_opinion",
-        "merger_events",
-        "ipo_events",
-        "seo_events",
-        "public_debt_events",
-        "audit_compustat_link",
-        "sdc_issuer_link",
-        "size_decile_reference"
+        "cik_gvkey",
+        "crsp_ccm",
+        "crsp_names",
+        "funda_panel",
+        "hlm_irregularities",
+        "opinion_dates",
+        "restatement_periods",
+        "sdc_link",
+        "sdc_ma",
+        "sdc_ni",
+        "segments"
       ],
-      "cell_id": "uaf_panel_b",
-      "table_basename": "tables/uaf_panelB_mean",
+      "cell_id": "table4",
+      "table_basename": "tables/table4",
+      "estimate": "m2",
       "fidelity": "best_effort",
       "assumptions": [
-        "Use one positive USD fee row per AA company and actual FYE; exclude repeated fee keys rather than add snapshots or multiple auditor records.",
-        "Use unique nearest dated CIK-GVKEY-Funda match within 31 days; form annual size deciles among unique positive-asset matched fee clients before common complete-case filters.",
-        "Require observed same-currency contemporaneous geographic segments to compute FGN; unsupported SDC issuer links remain missing and do not become zero events.",
-        "Define LOSS from annual Compustat IB in the current and two prior fiscal years. IBC is a documented field alternative: it is missing on 40 final rows and changes nine flags on the common panel.",
-        "Define CLIENT from contiguous dated same-auditor FEED08 intervals clipped at fee FILE_DATE; require a supported current interval.",
-        "Use completed effective-date M&A events for acquirer or target; use settled, nonwithdrawn public primary common offerings and settled, nonwithdrawn public debt issues. Match events inside active dated issuer intervals. When the SEC CIK/CUSIP route is absent, supplement only with a unique dated CCM/NCUSIP issuer; preserve ambiguous and conflicting routes. Same-fiscal-year event matching is reported as a timing sensitivity.",
-        "Use pooled complete-case 1st/99th percentile winsorization for continuous variables and the documented conventional Francis high-litigation SIC ranges.",
-        "Average only estimable cell-specific coefficients; mean t statistics use the standard error of the available cell coefficient distribution."
+        "Irregularities are HLM cases merged to Audit Analytics restated periods ending in a fiscal year before the GAO date.",
+        "UAF, AQ, SMOOTH and the controls follow the choices in design.md; conventions not stated by the paper are labelled there.",
+        "Sample years 2000-2010 are our choice; the paper states none for the matched tests.",
+        "Matching is without replacement on fiscal year, two-digit SIC and nearest total assets.",
+        "Exported p-values are two-sided; the paper uses one-tailed tests for UAF, AQ and SMOOTH as we read its stars.",
+        "Current data vintages."
       ],
       "blocked_reason": null,
       "input_ids": [
@@ -72,22 +69,144 @@
         "comp_funda",
         "comp_segments",
         "aa_auditors",
-        "aa_auditor_history",
+        "aa_history",
         "sdc_ma",
-        "sdc_new_issues",
-        "wrds_cik_cusip",
-        "wrds_cik_gvkey",
-        "comp_company"
+        "sdc_ni",
+        "cik_cusip",
+        "cik_gvkey",
+        "company",
+        "ccm",
+        "dsenames",
+        "opinions",
+        "restatements",
+        "hlm"
+      ]
+    },
+    {
+      "model_id": "uaf_fraud",
+      "result_set_id": "table4_col4",
+      "requirement_ids": [
+        "audit_fees",
+        "auditor_history",
+        "auditor_master",
+        "cik_gvkey",
+        "crsp_ccm",
+        "crsp_names",
+        "funda_panel",
+        "opinion_dates",
+        "restatement_periods",
+        "sdc_link",
+        "sdc_ma",
+        "sdc_ni",
+        "segments"
+      ],
+      "cell_id": "table4",
+      "table_basename": "tables/table4",
+      "estimate": "m4",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Fraud restatements are those Audit Analytics flags RES_FRAUD.",
+        "UAF, AQ, SMOOTH and the controls follow the choices in design.md; conventions not stated by the paper are labelled there.",
+        "Sample years 2000-2010 are our choice; the paper states none for the matched tests.",
+        "Matching is without replacement on fiscal year, two-digit SIC and nearest total assets.",
+        "Exported p-values are two-sided; the paper uses one-tailed tests for UAF, AQ and SMOOTH as we read its stars.",
+        "Current data vintages."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "aa_fees",
+        "comp_funda",
+        "comp_segments",
+        "aa_auditors",
+        "aa_history",
+        "sdc_ma",
+        "sdc_ni",
+        "cik_cusip",
+        "cik_gvkey",
+        "company",
+        "ccm",
+        "dsenames",
+        "opinions",
+        "restatements"
+      ]
+    },
+    {
+      "model_id": "uaf_comment_letter",
+      "result_set_id": "table4_col6",
+      "requirement_ids": [
+        "audit_fees",
+        "auditor_history",
+        "auditor_master",
+        "cik_gvkey",
+        "comment_conversations",
+        "comment_letters",
+        "crsp_ccm",
+        "crsp_names",
+        "funda_panel",
+        "report_periods",
+        "sdc_link",
+        "sdc_ma",
+        "sdc_ni",
+        "segments"
+      ],
+      "cell_id": "table4",
+      "table_basename": "tables/table4",
+      "estimate": "m6",
+      "fidelity": "best_effort",
+      "assumptions": [
+        "Comment letter years are the fiscal years of 10-K and 10-Q filings cited by conversations with an SEC letter; all observations use UAF of the prior year.",
+        "UAF, AQ, SMOOTH and the controls follow the choices in design.md; conventions not stated by the paper are labelled there.",
+        "Sample years 2000-2010 are our choice; the paper states none for the matched tests.",
+        "Matching is without replacement on fiscal year, two-digit SIC and nearest total assets.",
+        "Exported p-values are two-sided; the paper uses one-tailed tests for UAF, AQ and SMOOTH as we read its stars.",
+        "Current data vintages."
+      ],
+      "blocked_reason": null,
+      "input_ids": [
+        "aa_fees",
+        "comp_funda",
+        "comp_segments",
+        "aa_auditors",
+        "aa_history",
+        "sdc_ma",
+        "sdc_ni",
+        "cik_cusip",
+        "cik_gvkey",
+        "company",
+        "ccm",
+        "dsenames",
+        "conversations",
+        "letters",
+        "report_periods"
       ]
     }
   ],
   "limitations": [
-    "The paper's reported 54,545 rows are a comparison target, not an eligibility rule. Conservative duplicate and date-link resolution may produce fewer rows.",
-    "Audit Analytics fee units are not independently verified; the intercept and mean log fee are therefore not directly comparable, though slope coefficients and log residuals are invariant to a common fee scale.",
-    "Size-decile ties are split deterministically using GVKEY and FYE after ordering on assets. The alternative complete-case breakpoint population is not used.",
-    "The paper does not specify fee snapshot selection, segment missingness, CLIENT interval handling, event timing/completion criteria, exact size population, or t-stat aggregation. These are documented best-effort choices.",
-    "The paper cites Francis et al. (1994) for LITRISK but does not reproduce its coding; the conventional SIC ranges need independent confirmation.",
-    "The paper's predicted-sign stars are partly one-tailed; exported p-values follow the template's two-sided convention.",
-    "The LOSS prose on p. 516 mentions discontinued operations, while the Table 1 note on p. 520 says income before extraordinary items and does not cite a Compustat item number. The legacy guide maps IB to A18 and IBC to A123; an aggregate common-panel check found nine loss-flag differences and 40 fewer IBC-complete rows. IB is retained as the primary interpretation."
+    "Comment letter firm-years in the current vintage far exceed what the paper matched sample implies; the reason is not established.",
+    "Many comment letter events get controls far from them in total assets, or none, because matching is without replacement and most firms receive letters.",
+    "Litigation SIC list, SDC and tenure rules are not checked against the authors code.",
+    "The SDC link rule for MERGER, IPO, SEO and ISSUANCE was changed after the first attempt's estimates existed, on date evidence only; the IPO indicator still misses about a third of fee firm-years whose fiscal year contains the Compustat IPO date.",
+    "Open-ended CIK-GVKEY link rows (.E) are not used; treating them as open would add 306 GVKEY-fiscal years in 2000-2010 and second, non-header CIKs.",
+    "Comment letter years include every cited 10-K and 10-Q; 36.5% of mapped conversations mark two fiscal years, mostly a 10-K year and 10-Qs of the next year.",
+    "Greedy matching keeps the number of pairs fixed under any processing order, but estimates move with the order: restatement UAF 0.464 to 0.480 and comment letter UAF 0.251 to 0.303 in the orders tried."
+  ],
+  "source_datasets": [
+    "AUDIT.FEED03_AUDIT_FEES",
+    "AUDIT.FEED01_AUDITORS",
+    "AUDIT.FEED08_AUDITOR_DURING",
+    "AUDIT.FEED34_REVISED_AUDIT_OPINIONS",
+    "AUDIT.FEED39_FINANCIAL_RESTATEMENTS",
+    "AUDIT.FEED25_COMMENT_LETTERS",
+    "AUDIT.FEED26_COMMENT_LETTER_CONVERSATI",
+    "COMP.FUNDA",
+    "COMP.COMPANY",
+    "COMPSEG.WRDS_SEGMERGED",
+    "WRDSSEC.WCIKLINK_GVKEY",
+    "WRDSSEC.WCIKLINK_CUSIP",
+    "WRDSSEC.SEC_ITEM_SCORES",
+    "SDC.WRDS_MA_DETAILS",
+    "SDC.WRDS_NI_DETAILS",
+    "CRSP.CCMXPF_LINKTABLE",
+    "CRSP.DSENAMES"
   ]
 }

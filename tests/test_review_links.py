@@ -188,6 +188,17 @@ def test_submission_can_name_the_estimate():
     assert W.choose_estimate({'estimate': 'm2'}, 0, 1, captured, ['', '', ''], 'Column 1') == ('m2', 'named in the submission')
 
 
+def test_names_overrule_the_column_order_only_when_they_contradict_it():
+    paper = [W.name_words(f'trend_{n}', f'{n} trend') for n in ('size', 'turn', 'r1', 'r212')]
+    stored = lambda order: [W.name_words(f'm_{n}', n.upper(), f'regress y_{n} t10') for n in order]
+    assert W.order_contradicted(paper, stored(('size', 'r1', 'r212', 'turn')))
+    assert not W.order_contradicted(paper, stored(('size', 'turn', 'r1', 'r212')))
+    assert not W.order_contradicted(paper, [W.name_words(f'm{i}', f'({i})', 'regress y x') for i in (1, 2, 3, 4)])
+    captured = [{'name': n} for n in ('m1', 'm2')]
+    assert W.choose_estimate({}, 1, 2, captured, ['', ''], 'Column', True) == (None, 'names contradict the column order; needs a choice')
+    assert W.choose_estimate({}, 1, 2, captured, ['', ''], 'Column', False) == ('m2', 'column order')
+
+
 def test_outcome_equation_is_preferred_to_the_selection_equation():
     assert W.outcome_equation(['selected:x', 'selected:z', 'spread:x', 'spread:z', 'spread:_cons'], 'Spread', 'column 1') == 'spread'
     assert W.outcome_equation(['spread:x', 'spread:z', '/:sigma'], 'Spread', 'column 1') is None

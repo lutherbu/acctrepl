@@ -5,12 +5,16 @@ The worksheet never contains a published or a reproduced number, so a link canno
 the results agree. Makes no model calls.
 """
 import argparse
+from collections import Counter
 from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
 import re
 import sys
+
+import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -204,7 +208,35 @@ def usable(estimate):
     return out
 
 
-def choose_estimate(fit, position, sharing, captured, titles, label):
+def name_words(*texts):
+    return re.findall(r'[a-z]+|\d+', re.sub(r'([a-z])([A-Z])', r'\1 \2', ' '.join(str(t or '') for t in texts)).lower())
+
+
+def order_contradicted(columns, estimates):
+    """Whether names pair a table's paper columns with its stored estimates in clearly another order than position does.
+
+    Both arguments are lists of word lists. Words that every member shares are ignored, because they separate nothing."""
+    def distinct(lists):
+        seen = Counter(w for words_ in lists for w in set(words_))
+        return [{w for w in words_ if seen[w] < len(lists)} for words_ in lists]
+
+    def same(word, others):
+        return max(1 if word == o else .8 if min(len(word), len(o)) > 2 and (word.startswith(o) or o.startswith(word)) else 0 for o in others)
+
+    def likeness(a, b):
+        return (sum(same(w, b) for w in a) / len(a) + sum(same(w, a) for w in b) / len(b)) / 2 if a and b else 0
+
+    if len(columns) != len(estimates) or len(columns) < 2:
+        return False
+    stored = distinct(estimates)
+    if all(w <= {str(i)} for i, w in enumerate(stored, 1)):            # m1, m2, ... only repeat the position
+        return False
+    grid = np.array([[likeness(a, b) for b in stored] for a in distinct(columns)])
+    best = grid[linear_sum_assignment(-grid)].sum()
+    return bool(best - np.trace(grid) > .25)
+
+
+def choose_estimate(fit, position, sharing, captured, titles, label, contradicted=False):
     """Which stored estimate a paper column stands for, decided from titles and order only."""
     names = [f['name'] for f in captured]
     if len(names) == 1:
@@ -214,6 +246,8 @@ def choose_estimate(fit, position, sharing, captured, titles, label):
     marks = [closeness(label, t) for t in titles] if len(titles) == len(names) else []
     if marks and sorted(marks)[-1] >= .9 and sorted(marks)[-1] - sorted(marks)[-2] > .1:
         return names[marks.index(max(marks))], 'column title'
+    if sharing == len(names) and contradicted:
+        return None, 'names contradict the column order; needs a choice'
     if sharing == len(names):
         return names[position], 'column order'
     main = [n for n, t in zip(names, titles) if re.search(r'(?i)baseline|main|primary|preferred', t)]
@@ -316,7 +350,12 @@ def prepare(paper_id, root=ROOT, estimates=None):
         titles = titles or [f.get('title', '') for f in found]
         table_mates = [f for f in live if f['table_basename'] == fit['table_basename']]
         where = ' '.join([result_set['label'], *(c for x in result_set['locations'] for c in x['columns'])])
-        name, basis = choose_estimate(fit, table_mates.index(fit), len(table_mates), found, titles, where) if found else (None, 'nothing captured')
+        described = [sets.get((f['model_id'], f['result_set_id'])) for f in table_mates]
+        contradicted = len(titles) == len(found) == len(table_mates) and all(described) and order_contradicted(
+            [name_words(f['model_id'], f['result_set_id'], s['label'], *(c for x in s['locations'] for c in x['columns']), m['dependent_variable']['name'])
+             for f, (m, s) in zip(table_mates, described)],
+            [name_words(f['name'], t, f['macros'].get('cmdline', '').split(',')[0]) for f, t in zip(found, titles)])
+        name, basis = choose_estimate(fit, table_mates.index(fit), len(table_mates), found, titles, where, contradicted) if found else (None, 'nothing captured')
         drafted = (estimates or {}).get(keys[id(fit)])
         if drafted and drafted in [f['name'] for f in found]:
             name, basis = drafted, 'drafted'

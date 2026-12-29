@@ -138,6 +138,12 @@ def _compare(job):
     return review_compare.compare(paper_id, root, rules, grades)
 
 
+def link_notes(root, paper_id):
+    """Remarks saved with a paper's links, such as inferred units or a pass that rests on few observations."""
+    path = root / 'output/reviews/links' / f'{paper_id}.json'
+    return ' | '.join(json.loads(path.read_text())['review_notes']) if path.is_file() else ''
+
+
 def step_compare(root, papers, workers, rules):
     grades = defaultdict(lambda: defaultdict(dict))
     checked = root / OUT / 'extraction.csv'
@@ -158,7 +164,7 @@ def step_compare(root, papers, workers, rules):
         judged = count['pass'] + count['fail']
         papers_out.append({'paper_id': paper_id, 'fits': len(mine), 'pass': count['pass'], 'fail': count['fail'],
                            'share_pass': round(count['pass'] / judged, 3) if judged else None, 'open': count['open'],
-                           **{k: n for k, n in count.items() if k not in ('pass', 'fail', 'open')}})
+                           **{k: n for k, n in count.items() if k not in ('pass', 'fail', 'open')}, 'notes': link_notes(root, paper_id)})
     save(root / OUT / 'papers.csv', papers_out)
     (root / OUT / 'rules_used.json').write_text(json.dumps(rules))
     print('rule:', json.dumps(rules))

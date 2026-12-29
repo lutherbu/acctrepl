@@ -1,910 +1,331 @@
-options errorabend nodate nonumber;
+options errorabend nodate nonumber nocenter ls=180 ps=32000 compress=yes;
 libname comp "%sysget(ACCTREPL_SAS_ROOT)/comp/d_na" access=readonly;
-libname compsec "%sysget(ACCTREPL_SAS_ROOT)/comp/d_na/security" access=readonly;
-libname crsp "%sysget(ACCTREPL_SAS_ROOT)/crsp/a_ccm" access=readonly;
-libname crspstk "%sysget(ACCTREPL_SAS_ROOT)/crsp/a_stock" access=readonly;
+libname ccm "%sysget(ACCTREPL_SAS_ROOT)/crsp/a_ccm" access=readonly;
+libname stk "%sysget(ACCTREPL_SAS_ROOT)/crsp/a_stock" access=readonly;
 libname out 'data';
 
-data work.funda_raw;
-    length pref_fmt $4;
-    set comp.funda(keep=gvkey datadate fyear indfmt datafmt consol popsrc
-                   iid hiid curcd epspx ajex prcc_f sich naicsh
-                   where=(fyear >= 1950 and fyear <= 2001
-                          and popsrc='D' and datafmt='STD' and consol='C'
-                          and indfmt in ('INDL','FS')));
-    sich_valid=(not missing(sich) and 100<=sich and sich<=9999);
-    sich_zero=(sich=0);
-    naicsh_zero=(naicsh=0);
-    naics_sector=.;
-    if not missing(naicsh) and naicsh>=10 then do;
-        naics_digits=floor(log10(naicsh))+1;
-        naics_sector=floor(naicsh/(10**(naics_digits-2)));
-    end;
-    if sich_valid and 6000 <= sich and sich <= 6999 then pref_fmt='FS';
-    else if sich_valid then pref_fmt='INDL';
-    else if naics_sector=52 then pref_fmt='FS';
-    else if not missing(naics_sector) then pref_fmt='INDL';
-    else pref_fmt='';
-    if indfmt=pref_fmt and not missing(pref_fmt) then fmtmatch=1;
-    else fmtmatch=0;
+/* attrition: one row per step and year, plus year 0 for the total */
+%macro cnt(step, label, ds, where=1);
+  proc sql;
+    create table _c as
+    select &step as step, "&label" as label length=60, year(datadate) as year, count(*) as n
+      from &ds where &where group by year(datadate)
+    union all
+    select &step, "&label", 0, count(*) from &ds where &where;
+  quit;
+  proc append base=attrition data=_c force; run;
+%mend;
+
+/* 1-2. quarterly records, one per gvkey-datadate */
+data q0;
+  set comp.fundq(keep=gvkey datadate indfmt datafmt consol popsrc curcdq epspxq ajexq prccq
+      where=(indfmt='INDL' and datafmt='STD' and consol='C' and popsrc='D'
+             and datadate>='01JAN1961'd and datadate<='31DEC2001'd));
+  drop indfmt datafmt consol popsrc;
 run;
+%cnt(1, FUNDQ records 1962-2001, q0, where=year(datadate)>=1962);
 
 proc sql;
-    create table work.rawcounts as
-    select count(*) as filtered_source_rows,
-           max(lengthn(strip(gvkey))) as max_gvkey_chars
-    from work.funda_raw;
+  create table q1 as
+  select gvkey, datadate,
+         min(epspxq) as epspxq, min(ajexq) as ajexq, min(curcdq) as curcdq length=4,
+         min(prccq) as prccq_lo, max(prccq) as prccq_hi,
+         (count(distinct epspxq)>1 or count(distinct ajexq)>1 or count(distinct curcdq)>1) as conflict
+    from q0 group by gvkey, datadate order by gvkey, datadate;
 quit;
+%cnt(2, Distinct gvkey-datadate keys, q1, where=year(datadate)>=1962);
+%cnt(3, Without conflicting duplicate values, q1, where=(year(datadate)>=1962 and conflict=0));
 
-proc sort data=work.funda_raw out=work.funda_uniq nodupkey;
-    by gvkey fyear datadate iid hiid curcd indfmt epspx ajex prcc_f sich naicsh;
+/* 3-4. preceding quarter and earnings inputs */
+data q2;
+  set q1(where=(conflict=0));
+  by gvkey datadate;
+  if prccq_lo=prccq_hi then prccq=prccq_lo; else prccq=.;
+  pd=lag(datadate); ajex_l=lag(ajexq); prccq_l=lag(prccq);
+  if first.gvkey then do; pd=.; ajex_l=.; prccq_l=.; end;
+  format pd yymmddn8.;
+  if year(datadate)>=1962;
+  drop prccq prccq_lo prccq_hi conflict;
 run;
-proc sort data=work.funda_raw out=work.valrows nodupkey;
-    by gvkey fyear datadate iid hiid curcd epspx ajex prcc_f sich naicsh;
-run;
-data work.prefrows;
-    set work.funda_uniq;
-    if fmtmatch=1;
-run;
-proc sort data=work.prefrows nodupkey;
-    by gvkey fyear datadate iid hiid curcd epspx ajex prcc_f sich naicsh;
-run;
+data q3; set q2; if pd ne . then if intck('month',pd,datadate)=3; if pd ne .; run;
+%cnt(4, Preceding record exactly three months earlier, q3);
+data q4; set q3; if epspxq ne .; run;
+%cnt(5, Nonmissing EPSPXQ, q4);
+data q5; set q4; if ajexq>0 and ajex_l>0; run;
+%cnt(6, Positive split factor in both quarters, q5);
+data q6; set q5; if curcdq='USD'; run;
+%cnt(7, USD reporting currency, q6);
 
-proc sql;
-    create table work.prefstats as
-    select gvkey, fyear, count(*) as preferred_rows
-    from work.prefrows
-    group by gvkey, fyear;
-
-    create table work.fystats as
-    select v.gvkey, v.fyear, min(v.datadate) as firstdate,
-           max(v.datadate) as lastdate, count(*) as candidates,
-           coalesce(p.preferred_rows,0) as preferred_rows
-    from work.valrows as v
-    left join work.prefstats as p
-      on v.gvkey=p.gvkey and v.fyear=p.fyear
-    group by v.gvkey, v.fyear, p.preferred_rows;
-
-    create table work.annual0 as
-    select v.*
-    from work.valrows as v
-    inner join work.fystats as s
-      on v.gvkey=s.gvkey and v.fyear=s.fyear
-    where s.candidates=1
-    union corr
-    select p.*
-    from work.prefrows as p
-    inner join work.fystats as s
-      on p.gvkey=s.gvkey and p.fyear=s.fyear
-    where s.candidates>1 and s.firstdate=s.lastdate
-      and s.preferred_rows=1;
-
-    create table work.fycounts as
-    select count(*) as firmyears_selected
-    from work.annual0;
-
-    create table work.ambig as
-    select count(*) as firmyears_ambiguous
-    from work.fystats
-    where candidates>1 and
-          (firstdate ne lastdate or preferred_rows ne 1);
-
-    create table work.ambigyr as
-    select fyear, count(*) as ambiguous_firmyears
-    from work.fystats
-    where candidates>1 and
-          (firstdate ne lastdate or preferred_rows ne 1)
-    group by fyear
-    order by fyear;
-
-    create table work.indcov as
-    select fyear, count(*) as source_rows,
-           sum(sich_valid) as valid_sich_rows,
-           sum(sich_zero) as zero_sich_rows,
-           sum(not missing(sich) and sich_valid=0 and sich_zero=0)
-               as other_invalid_sich_rows,
-           sum(not missing(naicsh) and naicsh>0) as positive_naicsh_rows,
-           sum(naicsh_zero) as zero_naicsh_rows,
-           sum(naics_sector=52) as naics_finance_sector_rows
-    from work.valrows
-    group by fyear
-    order by fyear;
-quit;
-
-data work.annual;
-    set work.annual0;
-    source_fmt=indfmt;
-    keep gvkey fyear datadate iid hiid curcd indfmt source_fmt sich naicsh
-         epspx ajex prcc_f;
-run;
-
-proc sql;
-    create table work.period0 as
-    select a.gvkey, a.fyear, a.datadate, a.iid, a.hiid, a.curcd,
-           a.indfmt, a.sich, a.naicsh, a.epspx, a.ajex, a.prcc_f,
-           b.datadate as prevdate, b.iid as previid, b.hiid as prevhiid,
-           b.curcd as prevcur, b.ajex as prevajex,
-           b.prcc_f as prevprcc
-    from work.annual as a
-    left join work.annual as b
-      on a.gvkey=b.gvkey and a.fyear=b.fyear+1
-    where a.fyear between 1951 and 2001;
-quit;
-
-data work.period0;
-    set work.period0;
-    lagok=(not missing(prevdate));
-    dateok=(lagok and prevdate<datadate);
-    iidok=(lagok and strip(iid)=strip(previid));
-    hiidok=(lagok and not missing(hiid) and not missing(prevhiid)
-            and strip(hiid)=strip(prevhiid));
-    epsok=(not missing(epspx) and not missing(ajex) and ajex>0
-           and not missing(prevajex) and prevajex>0);
-    ret_days=datadate-prevdate;
-    eps_prior_basis=.;
-    if epsok then eps_prior_basis=epspx*prevajex/ajex;
-run;
-
-data work.issues;
-    length iid $4;
-    set work.period0(keep=gvkey hiid lagok dateok hiidok);
-    if lagok and dateok and hiidok;
-    iid=hiid;
-    keep gvkey iid;
-run;
-proc sort data=work.issues nodupkey;
-    by gvkey iid;
-run;
-
-data work.links;
-    length iid $4 sdate edate 8 is_x 8;
-    set crsp.ccmxpf_linktable(keep=gvkey liid lpermno linkdt linkenddt
-                              linkprim linktype USEDFLAG);
-    if USEDFLAG ne 1 or linkprim not in ('P','C')
-       or linktype not in ('LC','LU')
-       or missing(lpermno) then delete;
-    iid=liid;
-    is_x=0;
-    if not missing(iid)
-       and substr(strip(upcase(iid)),lengthn(strip(upcase(iid))),1)='X'
-       then is_x=1;
-    if linkdt=.B then sdate=-1000000;
-    else if not missing(linkdt) then sdate=linkdt;
-    else delete;
-    if linkenddt=.E or linkenddt=. then edate=1000000;
-    else if not missing(linkenddt) then edate=linkenddt;
-    else delete;
-    if edate<sdate then delete;
-    keep gvkey iid lpermno linkdt linkenddt linkprim linktype USEDFLAG
-         sdate edate is_x;
+/* 5. link */
+data lk;
+  set ccm.ccmxpf_linktable(keep=gvkey lpermno linkdt linkenddt linkprim linktype usedflag);
+  if usedflag=1 and linkprim in ('P','C') and linktype in ('LC','LU') and lpermno ne .;
+  if linkdt=.B then linkdt=-100000;
+  if linkenddt in (.E, .) then linkenddt=100000;
+  keep gvkey lpermno linkdt linkenddt;
 run;
 proc sql;
-    create table work.linkintervals as
-    select distinct p.gvkey, p.fyear, p.hiid, p.prevdate, p.datadate,
-           l.lpermno as permno, l.sdate, l.edate, l.is_x,
-           (l.iid=p.hiid) as direct_id
-    from work.period0 as p
-    inner join work.links as l
-      on p.gvkey=l.gvkey and (l.iid=p.hiid or l.is_x=1)
-    where p.lagok=1 and p.dateok=1 and p.hiidok=1;
-
-    create table work.rowcand as
-    select distinct p.gvkey, p.fyear, l.lpermno as permno
-    from work.period0 as p
-    inner join work.links as l
-      on p.gvkey=l.gvkey and (l.iid=p.hiid or l.is_x=1)
-    where p.lagok=1 and p.dateok=1 and p.hiidok=1
-      and l.sdate<=p.prevdate and l.edate>=p.datadate;
+  create table m as
+  select distinct a.gvkey, a.datadate, l.lpermno as permno
+    from q6 as a inner join lk as l
+      on a.gvkey=l.gvkey and l.linkdt<=a.datadate and a.datadate<=l.linkenddt;
+  create table m1 as
+  select gvkey, datadate, min(permno) as permno from m
+   group by gvkey, datadate having count(*)=1;
+  create table q7 as
+  select a.*, b.permno from q6 as a inner join m1 as b
+      on a.gvkey=b.gvkey and a.datadate=b.datadate;
+  create table q8 as
+  select a.* from q7 as a
+   where exists (select 1 from lk as l where l.gvkey=a.gvkey and l.lpermno=a.permno
+                   and l.linkdt<=a.pd and a.pd<=l.linkenddt)
+   order by permno, datadate;
+  title 'Check: permno-datadate used by more than one gvkey';
+  select count(*) as dup from (select permno, datadate from q8 group by permno, datadate having count(*)>1);
 quit;
+%cnt(8, One CRSP PERMNO linked at quarter end, q7);
+%cnt(9, Same PERMNO linked at preceding quarter end, q8);
 
-proc sort data=work.linkintervals;
-    by gvkey fyear hiid permno sdate edate;
+/* 6-9 and 11. price, return window and DOM from one pass of the daily file */
+data cal;
+  set stk.dsi(keep=date where=(date>='01JAN1961'd and date<='31DEC2001'd));
 run;
-data work.linkseg;
-    set work.linkintervals;
-    by gvkey fyear hiid permno;
-    retain segstart segend dummy_x_history direct_id_history;
-    if first.permno then do;
-        segstart=sdate;
-        segend=edate;
-        dummy_x_history=is_x;
-        direct_id_history=direct_id;
+proc sort data=cal nodupkey; by date; run;
+
+data daily / view=daily;
+  set stk.dsf(keep=permno date prc ret where=(date>='01JAN1961'd and date<='31DEC2001'd));
+run;
+
+data w;
+  length date 8;
+  if _n_=1 then do;
+    /* session number of each calendar date, and last session on or before it */
+    array sess{0:16000} _temporary_;   /* session number if the date is a session */
+    array lsess{0:16000} _temporary_;  /* last session on or before the date */
+    array sdate{0:11000} _temporary_;  /* date of a session number */
+    do until(endc);
+      set cal end=endc;
+      ns+1;
+      sess{date}=ns; sdate{ns}=date;
     end;
-    else if sdate<=segend+1 then do;
-        if edate>segend then segend=edate;
-        dummy_x_history=max(dummy_x_history,is_x);
-        direct_id_history=max(direct_id_history,direct_id);
+    prev=.;
+    do d=0 to 16000;
+      if sess{d} ne . then prev=sess{d};
+      lsess{d}=prev;
     end;
-    else do;
-        output;
-        segstart=sdate;
-        segend=edate;
-        dummy_x_history=is_x;
-        direct_id_history=direct_id;
-    end;
-    if last.permno then output;
-    keep gvkey fyear hiid permno segstart segend
-         dummy_x_history direct_id_history;
-run;
+  end;
+  array has{0:11000} _temporary_;
+  array rr{0:11000} _temporary_;
+  array pp{0:11000} _temporary_;
+  call missing(of has{*}, of rr{*}, of pp{*});
 
-proc sql;
-    create table work.linkcand0 as
-    select p.gvkey, p.fyear, l.permno,
-           l.dummy_x_history, l.direct_id_history,
-           max(k.is_x) as dummy_x_used,
-           max(case when k.iid=p.hiid then 1 else 0 end) as direct_id_used
-    from work.period0 as p
-    inner join work.linkseg as l
-      on p.gvkey=l.gvkey and p.fyear=l.fyear and p.hiid=l.hiid
-    inner join work.links as k
-      on p.gvkey=k.gvkey and l.permno=k.lpermno
-     and (k.iid=p.hiid or k.is_x=1)
-     and k.sdate<=p.datadate and k.edate>=p.prevdate
-    where p.lagok=1 and p.dateok=1 and p.hiidok=1
-      and l.segstart<=p.prevdate and l.segend>=p.datadate
-    group by p.gvkey, p.fyear, l.permno,
-             l.dummy_x_history, l.direct_id_history;
-
-    create table work.rowlinkstats as
-    select gvkey, fyear, count(*) as rowlinkcnt
-    from work.rowcand
-    group by gvkey, fyear;
-
-    create table work.linkcand as
-    select gvkey, fyear, permno, max(dummy_x_used) as dummy_x_used,
-           max(direct_id_used) as direct_id_used,
-           max(dummy_x_history) as dummy_x_history,
-           max(direct_id_history) as direct_id_history
-    from work.linkcand0
-    group by gvkey, fyear, permno;
-
-    create table work.linkstats as
-    select gvkey, fyear, count(*) as linkcnt, max(permno) as permno,
-           max(dummy_x_used) as dummy_x_used,
-           max(direct_id_used) as direct_id_used,
-           max(dummy_x_history) as dummy_x_history,
-           max(direct_id_history) as direct_id_history
-    from work.linkcand
-    group by gvkey, fyear;
-quit;
-
-proc sql;
-    create table work.periodlink as
-    select p.*, coalesce(l.linkcnt,0) as linkcnt,
-           coalesce(r.rowlinkcnt,0) as rowlinkcnt,
-           coalesce(l.dummy_x_used,0) as dummy_x_used,
-           coalesce(l.direct_id_used,0) as direct_id_used,
-           coalesce(l.dummy_x_history,0) as dummy_x_history,
-           coalesce(l.direct_id_history,0) as direct_id_history,
-           l.permno as permno
-    from work.period0 as p
-    left join work.linkstats as l
-      on p.gvkey=l.gvkey and p.fyear=l.fyear
-    left join work.rowlinkstats as r
-      on p.gvkey=r.gvkey and p.fyear=r.fyear;
-quit;
-
-data work.win;
-    set work.periodlink;
-    if lagok and dateok and hiidok and linkcnt=1;
-    keep gvkey fyear iid hiid curcd prevdate datadate ret_days permno;
-run;
-proc sort data=work.win;
-    by gvkey fyear;
-run;
-
-data work.marketcal;
-    length date 8;
-    set crspstk.dsi(keep=date
-                    where=(date >= '01JAN1948'd
-                           and date <= '31DEC2003'd));
-run;
-proc sort data=work.marketcal nodupkey;
-    by date;
-run;
-data work.marketcal;
-    set work.marketcal;
-    mktday+1;
-run;
-
-data work.events;
-    length date 8;
-    set work.win;
-    which=1;
-    date=prevdate;
-    output;
-    which=2;
-    date=datadate;
-    output;
-    keep gvkey fyear which date;
-run;
-proc sort data=work.events;
-    by date;
-run;
-data work.anchor_rank;
-    merge work.marketcal(in=im) work.events(in=ie);
-    by date;
-    retain lastday lastdate;
-    if im then do;
-        lastday=mktday;
-        lastdate=date;
-    end;
-    if ie then do;
-        eventrank=lastday;
-        eventmkt=lastdate;
-        output;
-    end;
-    keep gvkey fyear which eventrank eventmkt;
-run;
-proc sort data=work.anchor_rank;
-    by gvkey fyear which;
-run;
-data work.marketcnt;
-    set work.anchor_rank;
-    by gvkey fyear;
-    retain rprev rcurr dprev dcurr;
-    if first.fyear then call missing(rprev,rcurr,dprev,dcurr);
-    if which=1 then do;
-        rprev=eventrank;
-        dprev=eventmkt;
-    end;
-    else do;
-        rcurr=eventrank;
-        dcurr=eventmkt;
-    end;
-    if last.fyear then do;
-        expdays=rcurr-rprev;
-        output;
-    end;
-    keep gvkey fyear rprev rcurr dprev dcurr expdays;
-run;
-proc sql;
-    create table work.marketwin as
-    select m.*, a.date as exp_first, b.date as exp_last
-    from work.marketcnt as m
-    left join work.marketcal as a
-      on a.mktday=m.rprev+1
-    left join work.marketcal as b
-      on b.mktday=m.rcurr;
-quit;
-
-data work.permnos;
-    set work.win(keep=permno);
-run;
-proc sort data=work.permnos nodupkey;
+  /* daily rows of one PERMNO come first, then its firm-quarters */
+  do until(last.permno);
+    set daily(in=isd) q8(in=isq);
     by permno;
-run;
-
-data work.dsf0;
-    if _n_=1 then do;
-        declare hash hp(dataset:'work.permnos');
-        hp.defineKey('permno');
-        hp.defineDone();
+    if isd then do;
+      s=sess{date};
+      if s ne . then do;
+        has{s}=1; pp{s}=prc;
+        if ret>=-1 then rr{s}=ret;
+      end;
     end;
-    set crspstk.dsf(keep=permno date prc ret
-                    where=(date >= '01JAN1948'd
-                           and date <= '31DEC2003'd));
-    if hp.check()=0;
-run;
-proc sort data=work.dsf0;
-    by permno date;
-run;
-data work.dsfuniq work.dsfdup;
-    set work.dsf0;
-    by permno date;
-    if first.date and last.date then output work.dsfuniq;
-    else if first.date then output work.dsfdup;
-run;
-
-data work.dayret;
-    length gvkey $7 fyear 8 prevdate datadate 8 rc 8;
-    if _n_=1 then do;
-        declare hash hw(dataset:'work.win',multidata:'y');
-        hw.defineKey('permno');
-        hw.defineData('gvkey','fyear','prevdate','datadate');
-        hw.defineDone();
-    end;
-    set work.dsfuniq(keep=permno date ret);
-    rc=hw.find();
-    do while (rc=0);
-        if date>prevdate and date<=datadate then output;
-        rc=hw.find_next();
-    end;
-    keep gvkey fyear permno date ret;
-run;
-proc sort data=work.dayret;
-    by gvkey fyear date;
-run;
-
-data work.retagg;
-    set work.dayret;
-    by gvkey fyear;
-    retain nday ret_bad logret zero_ret first_obs last_obs;
-    if first.fyear then do;
-        nday=0;
-        ret_bad=0;
-        logret=0;
-        zero_ret=0;
-        first_obs=date;
-    end;
-    last_obs=date;
-    nday+1;
-    if missing(ret) or ret < -1 then ret_bad=1;
-    else if ret=-1 then zero_ret=1;
-    else logret=logret+log(1+ret);
-    if last.fyear then do;
-        ret_annual=.;
-        if nday>0 and ret_bad=0 then do;
-            if zero_ret=1 then ret_annual=-1;
-            else ret_annual=exp(logret)-1;
+    else do;
+      s0=lsess{pd}; s1=lsess{datadate};
+      price=.; nsess=0; nrow=0; nvalid=0; lastok=0;
+      over=0; ret_q=.; dom10=.; dom5=.; dom1=.; dom10s=.; dom5s=.; dom1s=.; dom10x=.; dom5x=.; dom1x=.;
+      if s0 ne . then do;
+        if pd-sdate{s0}<=7 and pp{s0} ne . and pp{s0} ne 0 then price=abs(pp{s0});
+      end;
+      if s0 ne . and s1 ne . then do;
+        nsess=s1-s0;
+        do k=s0+1 to s1;
+          if has{k}=1 then nrow+1;
+          if rr{k} ne . then nvalid+1;
         end;
-        output;
-    end;
-    keep gvkey fyear nday ret_bad ret_annual first_obs last_obs;
-run;
-proc sort data=work.retagg;
-    by gvkey fyear;
-run;
-proc sort data=work.marketwin;
-    by gvkey fyear;
-run;
-data work.retagg2;
-    merge work.retagg(in=a) work.marketwin(in=b);
-    by gvkey fyear;
-    if a or b;
-    ret=.;
-    retok=0;
-    if a and b and not missing(expdays) and expdays>0
-       and nday=expdays and first_obs=exp_first
-       and last_obs=exp_last and ret_bad=0 then do;
-        ret=ret_annual;
-        retok=1;
-    end;
-    keep gvkey fyear ret nday ret_bad retok expdays exp_first exp_last
-         first_obs last_obs;
-run;
-
-data work.qwin;
-    set work.win;
-    if strip(upcase(curcd))='USD';
-    keep gvkey fyear permno prevdate;
-run;
-data work.quotehit;
-    length gvkey $7 fyear 8 prevdate 8 qdate 8 qgap 8 qprice 8 rc 8;
-    if _n_=1 then do;
-        declare hash hq(dataset:'work.qwin',multidata:'y');
-        hq.defineKey('permno');
-        hq.defineData('gvkey','fyear','prevdate');
-        hq.defineDone();
-    end;
-    set work.dsfuniq(keep=permno date prc);
-    rc=hq.find();
-    do while (rc=0);
-        if date<=prevdate and date>=prevdate-7 and not missing(prc) then do;
-            qdate=date;
-            qgap=prevdate-date;
-            qprice=abs(prc);
-            output;
+        if nsess>0 then lastok=(rr{s1} ne .);
+      end;
+      full=(nsess>0 and nrow=nsess);
+      if full and lastok then do;
+        gross=1;
+        do k=s0+1 to s1;
+          if rr{k} ne . then gross=gross*(1+rr{k});
         end;
-        rc=hq.find_next();
-    end;
-    keep gvkey fyear qdate qgap qprice;
-run;
-proc sort data=work.quotehit;
-    by gvkey fyear descending qdate;
-run;
-data work.qbest;
-    set work.quotehit;
-    by gvkey fyear;
-    if first.fyear;
-    rename qdate=crsp_date qgap=crsp_gap qprice=crsp_price;
-run;
-
-proc sql;
-    create table work.dupflag as
-    select w.gvkey, w.fyear,
-           max(case when d.date>w.prevdate and d.date<=w.datadate
-                    then 1 else 0 end) as retdup,
-           max(case when d.date<=w.prevdate and d.date>=w.prevdate-7
-                    then 1 else 0 end) as pricedup
-    from work.win as w
-    inner join work.dsfdup as d
-      on w.permno=d.permno
-    group by w.gvkey, w.fyear;
-quit;
-
-data work.dcur0;
-    if _n_=1 then do;
-        declare hash hi(dataset:'work.issues');
-        hi.defineKey('gvkey','iid');
-        hi.defineDone();
-    end;
-    set compsec.sec_dprc(keep=gvkey iid datadate curcdd
-                         where=(datadate >= '01JAN1948'd
-                                and datadate <= '31DEC2003'd));
-    if hi.check()=0 and not missing(curcdd);
-run;
-proc sort data=work.dcur0 out=work.dcur1 nodupkey;
-    by gvkey iid datadate curcdd;
-run;
-proc sql;
-    create table work.dcurcnt as
-    select gvkey, iid, datadate, count(*) as ncur
-    from work.dcur1
-    group by gvkey, iid, datadate;
-
-    create table work.dcur as
-    select a.gvkey, a.iid, a.datadate, a.curcdd
-    from work.dcur1 as a
-    inner join work.dcurcnt as c
-      on a.gvkey=c.gvkey and a.iid=c.iid and a.datadate=c.datadate
-    where c.ncur=1;
-quit;
-
-data work.dreq;
-    length iid $4;
-    set work.period0;
-    if lagok and dateok and hiidok;
-    iid=hiid;
-    do doff=0 to 7;
-        datadate=prevdate-doff;
-        output;
-    end;
-    keep gvkey iid fyear prevdate doff datadate;
-run;
-proc sort data=work.dreq;
-    by gvkey iid datadate;
-run;
-proc sort data=work.dcur;
-    by gvkey iid datadate;
-run;
-data work.dhit;
-    merge work.dreq(in=a) work.dcur(in=b);
-    by gvkey iid datadate;
-    if a and b;
-run;
-proc sort data=work.dhit;
-    by gvkey fyear doff;
-run;
-data work.dbest;
-    set work.dhit;
-    by gvkey fyear;
-    if first.fyear;
-    rename datadate=secday_date curcdd=daycur doff=secday_gap;
-run;
-
-data work.mcur0;
-    if _n_=1 then do;
-        declare hash hi(dataset:'work.issues');
-        hi.defineKey('gvkey','iid');
-        hi.defineDone();
-    end;
-    set compsec.sec_mthprc(keep=gvkey iid datadate curcdm
-                           where=(datadate >= '01JAN1948'd
-                                  and datadate <= '31DEC2003'd));
-    if hi.check()=0 and not missing(curcdm);
-    monid=intck('month','01JAN1948'd,datadate);
-run;
-proc sort data=work.mcur0 out=work.mcur1 nodupkey;
-    by gvkey iid monid datadate curcdm;
-run;
-proc sql;
-    create table work.mcurmax as
-    select gvkey, iid, monid, max(datadate) as datadate
-    from work.mcur1
-    group by gvkey, iid, monid;
-
-    create table work.mcurcnt as
-    select a.gvkey, a.iid, a.monid, a.datadate, count(*) as ncur
-    from work.mcur1 as a
-    inner join work.mcurmax as m
-      on a.gvkey=m.gvkey and a.iid=m.iid
-     and a.monid=m.monid and a.datadate=m.datadate
-    group by a.gvkey, a.iid, a.monid, a.datadate;
-
-    create table work.mcur as
-    select a.gvkey, a.iid, a.monid, a.datadate, a.curcdm
-    from work.mcur1 as a
-    inner join work.mcurcnt as c
-      on a.gvkey=c.gvkey and a.iid=c.iid and a.monid=c.monid
-     and a.datadate=c.datadate
-    where c.ncur=1;
-quit;
-
-data work.mreq;
-    length iid $4;
-    set work.period0;
-    if lagok and dateok and hiidok;
-    iid=hiid;
-    targetmon=intck('month','01JAN1948'd,prevdate);
-    do moff=0 to 1;
-        monid=targetmon-moff;
-        output;
-    end;
-    keep gvkey iid fyear prevdate moff monid;
-run;
-proc sort data=work.mreq;
-    by gvkey iid monid;
-run;
-proc sort data=work.mcur;
-    by gvkey iid monid;
-run;
-data work.mhit;
-    merge work.mreq(in=a) work.mcur(in=b);
-    by gvkey iid monid;
-    if a and b and datadate<=prevdate
-       and prevdate-datadate<=45;
-    mth_gap=prevdate-datadate;
-run;
-proc sort data=work.mhit;
-    by gvkey fyear moff;
-run;
-data work.mbest;
-    set work.mhit;
-    by gvkey fyear;
-    if first.fyear;
-    rename datadate=secmth_date curcdm=mthcur;
-run;
-
-proc sql;
-    create table work.stage0 as
-    select p.*, coalesce(l.linkcnt,0) as linkcnt,
-           coalesce(rl.rowlinkcnt,0) as rowlinkcnt,
-           coalesce(l.dummy_x_used,0) as dummy_x_used,
-           coalesce(l.direct_id_used,0) as direct_id_used,
-           coalesce(l.dummy_x_history,0) as dummy_x_history,
-           coalesce(l.direct_id_history,0) as direct_id_history,
-           l.permno, r.nday, r.ret_bad, r.ret, r.retok,
-           r.expdays, r.exp_first, r.exp_last, r.first_obs, r.last_obs,
-           q.crsp_date, q.crsp_gap, q.crsp_price,
-           x.retdup, x.pricedup,
-           d.secday_date, d.secday_gap, d.daycur,
-           m.secmth_date, m.mth_gap, m.mthcur
-    from work.period0 as p
-    left join work.linkstats as l
-      on p.gvkey=l.gvkey and p.fyear=l.fyear
-    left join work.rowlinkstats as rl
-      on p.gvkey=rl.gvkey and p.fyear=rl.fyear
-    left join work.retagg2 as r
-      on p.gvkey=r.gvkey and p.fyear=r.fyear
-    left join work.qbest as q
-      on p.gvkey=q.gvkey and p.fyear=q.fyear
-    left join work.dupflag as x
-      on p.gvkey=x.gvkey and p.fyear=x.fyear
-    left join work.dbest as d
-      on p.gvkey=d.gvkey and p.fyear=d.fyear
-    left join work.mbest as m
-      on p.gvkey=m.gvkey and p.fyear=m.fyear;
-quit;
-
-data work.stage1;
-    length price_cur epscur $3 price_source $4;
-    set work.stage0;
-    if missing(linkcnt) then linkcnt=0;
-    if missing(dummy_x_used) then dummy_x_used=0;
-    if missing(direct_id_used) then direct_id_used=0;
-    if missing(dummy_x_history) then dummy_x_history=0;
-    if missing(direct_id_history) then direct_id_history=0;
-    if missing(retdup) then retdup=0;
-    if missing(pricedup) then pricedup=0;
-    if retdup=1 then ret=.;
-    if missing(ret_bad) then ret_bad=0;
-    retok=(retok=1 and not missing(ret) and ret_bad=0 and retdup=0
-           and nday=expdays and first_obs=exp_first
-           and last_obs=exp_last);
-    price_cur='';
-    price=.;
-    price_date=.;
-    price_gap=.;
-    price_source='';
-    cur_conflict=0;
-    curmatch=0;
-    if not missing(curcd) then do;
-        epscur=strip(upcase(curcd));
-        daycur=strip(upcase(daycur));
-        mthcur=strip(upcase(mthcur));
-        if not missing(daycur) and not missing(mthcur)
-           and daycur ne mthcur then cur_conflict=1;
-        if not missing(daycur) and not missing(mthcur)
-           and daycur=mthcur then price_cur=daycur;
-        else if not missing(daycur) and missing(mthcur) then price_cur=daycur;
-        else if missing(daycur) and not missing(mthcur) then price_cur=mthcur;
-        if epscur='USD' then do;
-            price_source='CRSP';
-            price_cur='USD';
-            if pricedup=0 and not missing(crsp_price) and crsp_price>0 then do;
-                price=crsp_price;
-                price_date=crsp_date;
-                price_gap=crsp_gap;
-                curmatch=1;
+        ret_q=gross-1;
+        /* RET is stored with about single precision: exactly offsetting days leave residues near 1e-9 */
+        if abs(ret_q)<1e-6 then ret_q=0;
+        array ilen{3} _temporary_ (10 5 1);
+        array dm{3} dom10 dom5 dom1;          /* primary: compounded */
+        array ds{3} dom10s dom5s dom1s;       /* V2: arithmetic sums */
+        array dx{3} dom10x dom5x dom1x;       /* V3: short last block dropped */
+        do j=1 to 3;
+          len=ilen{j};
+          up=1; dn=1; sup=0; sdn=0; xup=1; xdn=1; xall=1; nfull=0;
+          g=1; cnt=0;
+          do k=s0+1 to s1;
+            if rr{k} ne . then g=g*(1+rr{k});
+            cnt+1;
+            if cnt=len or k=s1 then do;
+              rb=g-1; if abs(rb)<1e-6 then rb=0;
+              if rb>0 then do; up=up*(1+rb); sup=sup+rb; end;
+              else if rb<0 then do; dn=dn*(1+rb); sdn=sdn+rb; end;
+              if cnt=len then do;
+                nfull+1; xall=xall*(1+rb);
+                if rb>0 then xup=xup*(1+rb);
+                else if rb<0 then xdn=xdn*(1+rb);
+              end;
+              g=1; cnt=0;
             end;
+          end;
+          den=max(abs(up-1), abs(dn-1));
+          if den>0 then do; over=max(over, abs(ret_q)/den); dm{j}=min(1, round(abs(ret_q)/den, 1e-10)); end;
+          den=max(abs(sup), abs(sdn));
+          if den>0 then ds{j}=min(1, round(abs(sup+sdn)/den, 1e-10));
+          den=max(abs(xup-1), abs(xdn-1));
+          xr=xall-1; if abs(xr)<1e-6 then xr=0;
+          if nfull>0 and den>0 then dx{j}=min(1, round(abs(xr)/den, 1e-10));
         end;
-        else if cur_conflict=0 and not missing(price_cur)
-             and price_cur=epscur and not missing(prevprcc)
-             and prevprcc>0 then do;
-            price_source='COMP';
-            price=prevprcc;
-            price_date=prevdate;
-            price_gap=0;
-            curmatch=1;
-        end;
+      end;
+      output;
     end;
-    priceok=(curmatch=1 and not missing(price) and price>0
-             and not missing(eps_prior_basis));
-    eps_price=.;
-    if priceok then eps_price=eps_prior_basis/price;
-    dum=.;
-    dum_return=.;
-    if not missing(ret) then do;
-        dum=(ret<0);
-        dum_return=dum*ret;
-    end;
-    complete=(not missing(eps_price) and not missing(ret)
-              and not missing(dum) and not missing(dum_return));
+  end;
+  keep gvkey datadate pd permno epspxq ajexq ajex_l prccq_l price nsess nrow nvalid full lastok
+       over ret_q dom10 dom5 dom1 dom10s dom5s dom1s dom10x dom5x dom1x;
 run;
 
-proc sort data=work.stage1;
-    by fyear;
-run;
-proc univariate data=work.stage1 noprint;
-    where complete=1;
-    by fyear;
-    var eps_price ret;
-    output out=work.cutoffs pctlpts=1 99 pctlpre=eps_ ret_;
-run;
-data work.final0;
-    merge work.stage1(in=a) work.cutoffs;
-    by fyear;
-    if a and complete=1;
-    if eps_1<=eps_price and eps_price<=eps_99
-       and ret_1<=ret and ret<=ret_99;
-run;
-data work.final;
-    set work.final0;
-    keep gvkey fyear iid previid hiid prevhiid hiidok curcd prevcur indfmt sich naicsh
-         datadate prevdate ret_days epspx ajex prevajex eps_prior_basis
-         prevprcc price price_source price_cur price_date price_gap
-         secday_date secday_gap secmth_date mth_gap crsp_date
-         crsp_gap linkcnt rowlinkcnt dummy_x_used direct_id_used
-         dummy_x_history direct_id_history permno
-         nday expdays exp_first exp_last
-         first_obs last_obs ret_bad ret retok retdup pricedup
-         cur_conflict curmatch eps_price dum dum_return;
+data w;
+  set w;
+  y=.; y_v1=.;
+  if price>0 then y=epspxq*ajex_l/ajexq/price;
+  if prccq_l>0 then y_v1=epspxq*ajex_l/ajexq/prccq_l;
+  win=(full=1 and lastok=1);
+  allvalid=(win=1 and nvalid=nsess);
+  year=year(datadate);
+  yq=year*10+qtr(datadate);
 run;
 
+%cnt(10, Price on last session before preceding quarter end, w, where=y ne .);
+%cnt(11, CRSP record on every session of the quarter, w, where=(y ne . and full=1));
+%cnt(12, Valid return on last session (rows with y and Return), w, where=(y ne . and win=1));
+
+title 'Check: DOM ratio before the cap at 1, and quarters with zero return';
 proc sql;
-    create table work.attrsum as
-    select count(*) as source_firmyears,
-           sum(lagok) as adjacent_lags,
-           sum(dateok) as ordered_actual_dates,
-           sum(iidok) as stable_header_iid,
-           sum(hiidok) as stable_historical_primary_hiid,
-           sum(epsok) as eps_and_split_inputs,
-           sum(linkcnt=1) as unique_crsp_links,
-           sum(rowlinkcnt=1) as unique_single_row_links,
-           sum(linkcnt=1 and rowlinkcnt=0) as segment_only_unique_links,
-           sum(linkcnt=1 and dummy_x_used=1) as unique_links_using_dummy_x,
-           sum(linkcnt=1 and direct_id_used=1) as unique_links_using_hiid,
-           sum(linkcnt=1 and dummy_x_history=1) as unique_links_x_history,
-           sum(linkcnt=1 and direct_id_history=1) as unique_links_hiid_history,
-           sum(retok) as complete_daily_returns,
-           sum(curmatch=1) as matched_currency_and_price,
-           sum(complete) as complete_regression_rows
-    from work.stage1;
-
-    create table work.attryear as
-    select fyear, count(*) as source_rows,
-           sum(lagok) as lag_rows,
-           sum(iidok) as same_header_iid,
-           sum(hiidok) as same_historical_primary_hiid,
-           sum(linkcnt=1) as unique_links,
-           sum(rowlinkcnt=1) as unique_single_row_links,
-           sum(linkcnt=1 and rowlinkcnt=0) as segment_only_unique_links,
-           sum(linkcnt=1 and dummy_x_used=1) as unique_links_using_dummy_x,
-           sum(linkcnt=1 and direct_id_used=1) as unique_links_using_hiid,
-           sum(linkcnt=1 and dummy_x_history=1) as unique_links_x_history,
-           sum(linkcnt=1 and direct_id_history=1) as unique_links_hiid_history,
-           sum(retok) as valid_return,
-           sum(priceok) as valid_price,
-           sum(complete) as complete_rows
-    from work.stage1
-    group by fyear
-    order by fyear;
-
-    create table work.tailcount as
-    select count(*) as final_firmyears
-    from work.final;
+  select max(over) as max_ratio format=best16., sum(over>1.000001) as ratio_above_1,
+         sum(win=1 and ret_q=0) as zero_return_rows, sum(win=1 and dom10=. ) as dom10_missing,
+         sum(win=1 and dom1=.) as dom1_missing from w;
 quit;
 
-title 'Annual source selection and construction attrition';
-proc print data=work.rawcounts noobs;
+/* 10. trimming: each population gets its own cutoffs */
+%macro trim(flag, dep, pop, by);
+  data _p; set w(keep=gvkey datadate &by ret_q &dep win allvalid);
+    if &pop;
+  run;
+  proc sort data=_p; by &by; run;
+  proc univariate data=_p noprint pctldef=5;
+    by &by;
+    var &dep ret_q;
+    output out=_cut pctlpts=1 99 pctlpre=d_ r_;
+  run;
+  data _k; merge _p _cut; by &by;
+    if &dep<d_1 or &dep>d_99 or ret_q<r_1 or ret_q>r_99 then delete;
+    keep gvkey datadate;
+  run;
+  proc sort data=_k; by gvkey datadate; run;
+  proc sort data=w; by gvkey datadate; run;
+  data w; merge w _k(in=k); by gvkey datadate; &flag=k; run;
+%mend;
+%trim(t_main, y,    %str(y ne . and win=1),         year);
+%trim(t_v1,   y_v1, %str(y_v1 ne . and win=1),      year);
+%trim(t_v4,   y,    %str(y ne . and win=1),         yq);
+%trim(t_v6,   y,    %str(y ne . and allvalid=1),    year);
+
+/* 12. DOM required for all three interval lengths */
+data w;
+  set w;
+  has_dom=(dom10 ne . and dom5 ne . and dom1 ne .);
+  s_main=(t_main=1 and has_dom=1);
+  s_v1=(t_v1=1 and has_dom=1);
+  s_v2=(t_main=1 and dom10s ne . and dom5s ne . and dom1s ne .);
+  s_v3=(t_main=1 and dom10x ne . and dom5x ne . and dom1x ne .);
+  s_v4=(t_v4=1 and has_dom=1);
+  s_v6=(t_v6=1 and has_dom=1);
 run;
-proc print data=work.fycounts noobs;
-run;
-proc print data=work.ambig noobs;
-run;
-proc print data=work.ambigyr noobs;
-run;
-proc print data=work.indcov noobs;
-run;
-proc print data=work.attrsum noobs;
-run;
-proc print data=work.tailcount noobs;
-run;
-proc print data=work.attryear noobs;
-run;
-title 'Retained source paths and currencies';
-proc freq data=work.final;
-    tables fyear*price_source curcd*price_cur / missing;
-    tables dummy_x_used*direct_id_used
-           dummy_x_history*direct_id_history / missing;
-run;
-title 'Currency and prior-price availability before annual trimming';
-proc freq data=work.stage1;
-    tables curcd*curmatch curcd*price_source cur_conflict / missing;
-run;
-title 'Actual prior-to-current return-window lengths before annual trimming';
-data work.span_pre;
-    length span_class $16;
-    set work.stage1;
-    if complete=1;
-    if ret_days<300 then span_class='short (<300d)';
-    else if ret_days>400 then span_class='long (>400d)';
-    else span_class='300-400d';
-run;
-proc freq data=work.span_pre;
-    tables span_class / missing;
-run;
-title 'Actual prior-to-current return-window lengths after annual trimming';
-data work.span_final;
-    length span_class $16;
-    set work.final0;
-    if ret_days<300 then span_class='short (<300d)';
-    else if ret_days>400 then span_class='long (>400d)';
-    else span_class='300-400d';
-run;
-proc freq data=work.span_final;
-    tables span_class / missing;
-run;
-title 'Return-window coverage and missing or invalid daily returns';
-data work.return_audit;
-    length return_status $38;
-    set work.stage1;
-    if linkcnt ne 1 then return_status='No unique date-valid PERMNO';
-    else if missing(expdays) or expdays<=0 then return_status='No valid DSI window';
-    else if missing(nday) then return_status='No DSF daily observations';
-    else if retdup=1 then return_status='Duplicate DSF PERMNO-date';
-    else if last_obs ne exp_last then return_status='No DSF at last expected day';
-    else if first_obs ne exp_first then return_status='No DSF at first expected day';
-    else if nday<expdays then return_status='Interior DSI-session gap';
-    else if nday>expdays then return_status='Extra DSF session in window';
-    else if ret_bad=1 then return_status='Missing or invalid daily RET';
-    else if retok=1 then return_status='Complete daily RET window';
-    else return_status='Other incomplete return window';
-run;
-proc freq data=work.return_audit;
-    tables return_status / missing;
-run;
-title 'Final analysis variable and return coverage distributions';
-proc means data=work.final n nmiss mean std min p1 p50 p99 max maxdec=6;
-    var epspx ajex prevajex eps_prior_basis prevprcc price eps_price
-        ret ret_days nday expdays price_gap crsp_gap secday_gap mth_gap;
-run;
-title 'SAS output sample structure';
-proc contents data=work.final;
-run;
-title;
+%cnt(13, After 1 percent trim by year (rows with y and Return), w, where=t_main=1);
+%cnt(14, DOM for all three interval lengths (primary sample), w, where=s_main=1);
+%cnt(101, V1 rows with PRCCQ price and complete window, w, where=(y_v1 ne . and win=1));
+%cnt(102, V1 sample, w, where=s_v1=1);
+%cnt(103, V2 sample, w, where=s_v2=1);
+%cnt(104, V3 sample, w, where=s_v3=1);
+%cnt(105, V4 sample, w, where=s_v4=1);
+%cnt(106, V6 rows with every return valid, w, where=(y ne . and allvalid=1));
+%cnt(107, V6 sample, w, where=s_v6=1);
+
+/* 13. portfolios: 1 = highest DOM */
+%macro port(flag, v10, v5, v1, p10, p5, p1, by=);
+  %if &by ne %then %do; proc sort data=w; by &by; run; %end;
+  proc rank data=w(where=(&flag=1)) out=_r(keep=gvkey datadate &p10 &p5 &p1)
+            groups=3 descending ties=mean;
+    %if &by ne %then %do; by &by; %end;
+    var &v10 &v5 &v1;
+    ranks &p10 &p5 &p1;
+  run;
+  proc sort data=_r; by gvkey datadate; run;
+  proc sort data=w; by gvkey datadate; run;
+  data w; merge w _r; by gvkey datadate;
+    if &p10 ne . then &p10=&p10+1;
+    if &p5 ne . then &p5=&p5+1;
+    if &p1 ne . then &p1=&p1+1;
+  run;
+%mend;
+%port(s_main, dom10,  dom5,  dom1,  p10,   p5,   p1);
+%port(s_v1,   dom10,  dom5,  dom1,  p10v1, p5v1, p1v1);
+%port(s_v2,   dom10s, dom5s, dom1s, p10v2, p5v2, p1v2);
+%port(s_v3,   dom10x, dom5x, dom1x, p10v3, p5v3, p1v3);
+%port(s_v4,   dom10,  dom5,  dom1,  p10v4, p5v4, p1v4);
+%port(s_main, dom10,  dom5,  dom1,  p10v5, p5v5, p1v5, by=yq);
+%port(s_v6,   dom10,  dom5,  dom1,  p10v6, p5v6, p1v6);
 
 data out.reg;
-    set work.final;
-    label eps_price='EPSPX rebased to prior share basis / prior price'
-          ret='Compounded raw CRSP daily total return'
-          dum='Indicator for negative Return'
-          dum_return='DUM times Return'
-          ret_days='Days between actual adjacent DATADATEs';
-    format datadate prevdate price_date crsp_date
-           secday_date secmth_date exp_first exp_last
-           first_obs last_obs yymmdd10.;
+  set w;
+  if s_main or s_v1 or s_v2 or s_v3 or s_v4 or s_v6;
+  dum=(ret_q<0);
+  dumret=dum*ret_q;
+  label y='EPS(q) / Price(q-1)' y_v1='EPS(q) / PRCCQ(q-1)' ret_q='Return' dum='DUM'
+        dumret='DUM x Return' dom10='DOM, 10-day intervals' dom5='DOM, 5-day intervals'
+        dom1='DOM, 1-day intervals';
+  keep gvkey datadate year yq permno y y_v1 ret_q dum dumret
+       dom10 dom5 dom1 dom10s dom5s dom1s dom10x dom5x dom1x
+       s_main s_v1 s_v2 s_v3 s_v4 s_v6
+       p10 p5 p1 p10v1 p5v1 p1v1 p10v2 p5v2 p1v2 p10v3 p5v3 p1v3
+       p10v4 p5v4 p1v4 p10v5 p5v5 p1v5 p10v6 p5v6 p1v6 nsess nvalid;
 run;
 
-%put FULL_BUILD_DONE;
+/* checks */
+title 'Check: unique keys in the analysis file';
+proc sql;
+  select count(*) as rows, count(distinct catx('|',gvkey,put(datadate,yymmddn8.))) as keys,
+         sum(s_main) as main, min(datadate) as first format=yymmdd10., max(datadate) as last format=yymmdd10.
+    from out.reg;
+quit;
+title 'Check: distributions in the primary sample';
+proc means data=out.reg(where=(s_main=1)) n mean std min p1 p50 p99 max maxdec=6;
+  var y ret_q dom10 dom5 dom1 nsess nvalid;
+run;
+title 'Check: group sizes and DOM range by portfolio';
+%macro grp(p, d);
+  proc means data=out.reg(where=(s_main=1)) n min mean max maxdec=6 nway;
+    class &p; var &d;
+  run;
+%mend;
+%grp(p10, dom10); %grp(p5, dom5); %grp(p1, dom1);
+
+title 'Attrition by step (all years)';
+proc sort data=attrition; by step year; run;
+proc print data=attrition(where=(year=0)) noobs; var step label n; run;
+proc sort data=attrition out=_a; by year step; run;
+proc transpose data=_a(where=(year>0)) out=wide prefix=s;
+  by year; id step; var n;
+run;
+title 'Attrition by year (column = step number)';
+proc print data=wide(drop=_name_) noobs; run;
+proc export data=attrition outfile='tables/attrition.csv' dbms=csv replace; run;

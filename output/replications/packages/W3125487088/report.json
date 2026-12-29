@@ -1,90 +1,340 @@
 {
   "schema_version": "1.0",
-  "phase": "sweep",
+  "phase": "paper",
   "title": "Measuring Reporting Conservatism",
   "doi": "10.2308/accr.2007.82.1.65",
   "route": "reconstruction",
   "paper_id": "W3125487088",
   "years": 5,
   "sources_checked": [
-    "COMP.FUNDA current local file ${ACCTREPL_SAS_ROOT}/comp/d_na/funda.sas7bdat (launch-captured mtime 2026-07-22 UTC); filtered source audit in work/runtime/20261118T103704917671Z/build.lst reports FYEAR 1950–2006 and DATADATE 1950-06-30–2007-05-31.",
-    "COMP.SEC_DPRC current local file ${ACCTREPL_SAS_ROOT}/comp/d_na/security/sec_dprc.sas7bdat (launch-captured mtime 2026-08-14 UTC); accepted historical-HIID currency rows used by the build span DATADATE 1983-12-30–2008-12-31 in the aggregate coverage block.",
-    "COMP.SEC_MTHPRC current local file ${ACCTREPL_SAS_ROOT}/comp/d_na/security/sec_mthprc.sas7bdat (launch-captured mtime 2026-08-14 UTC); accepted historical-HIID currency rows used by the build span DATADATE 1962-01-31–2008-12-31 in the aggregate coverage block.",
-    "CRSP.CCMXPF_LINKTABLE current local file ${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat (launch-captured mtime 2026-08-14 UTC); accepted link-row summary reports LINKDT 1949-07-01–2025-12-22 and LINKENDDT through 2026-01-30; the native construction records date-effective eligible links by fiscal year.",
-    "CRSP.DSI current local file ${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsi.sas7bdat (launch-captured mtime 2025-12-05 UTC); filtered trading calendar spans DATE 1948-01-02–2008-12-31.",
-    "CRSP.DSF current local file ${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsf.sas7bdat (launch-captured mtime 2025-12-05 UTC); candidate-PERMNO price/return rows used by the build span DATE 1948-01-02–2008-12-31.",
-    "The current-vintage paths, sizes and modification times were sealed in launch.json; the six exact local tables are the sources declared in work/submission.json. No observation-level data were copied into the report."
+    "COMP.FUNDQ (comp/d_na), current vintage: INDL/STD/C/D records with nonmissing epspxq in every year 2002-2006; counted 2026-12-29",
+    "CRSP.DSF and CRSP.DSI (crsp/a_stock), current vintage: rows in every year 2002-2006, last 2006 session 2006-12-29; counted 2026-12-29",
+    "CRSP.CCMXPF_LINKTABLE (crsp/a_ccm), current vintage: dated LC/LU primary links extend past 2006",
+    "Source file sizes and modification times are recorded in the launch receipt"
   ],
   "changes": [
-    "Extended the annual pooled sample on its original FYEAR clock from 1951–2001 through FYEAR 2006, with FYEAR 1950 retained as lag support.",
-    "Moved the accepted CRSP DSI/DSF and Compustat security daily/monthly source filters from 31 December 2003 to 31 December 2008, retaining the 1 January 1948 lower bound so current DATADATE windows and prior-price lookups remain covered.",
-    "Added aggregate source date coverage summaries to the SAS build and counted the original and added ranges on the actual Stata e(sample); retained the handoff FYEAR column and emitted the required EXT_SAMPLE line.",
-    "Saved a fresh aggregate coefficient and sample-count table at work/artifacts/annual_pooled_eq1.csv. The pooled OLS terms, price/return construction, date-effective link and currency screens, annual trimming, and accepted best-effort choices were retained."
+    "build.sas: end date 31DEC2001 to 31DEC2006 for COMP.FUNDQ, CRSP.DSI and CRSP.DSF; attrition label 1962-2001 to 1962-2006",
+    "build.sas: temporary array bounds raised, calendar arrays sess/lsess and loop 16000 to 18000, session arrays sdate/has/rr/pp 11000 to 13000 (the old bounds cannot hold 2006 dates)",
+    "stata.ipynb cells t2_a, t2_b, t2_c: added e(sample) counts, last datadate and EXT_SAMPLE line per fit; estimator, terms, screens and trims unchanged",
+    "submission.json: sample description 1962-2001 to 1962-2006",
+    "work/preparation.json: copied unchanged from the accepted package (matches work_item.json preparation_sha256); job staging had omitted it"
   ],
   "limitations": [
-    "Inherited specification ambiguity remains: the paper gives alternative annual Return windows without identifying which produced the pooled fit and does not identify the estimator or inference procedure. The accepted construction continues to use fiscal-year returns compounded over actual adjacent DATADATE endpoints and pooled OLS with conventional standard errors.",
-    "The original study used Compustat 2001 products and its cited CRSP data file. The replay uses the named current merged Compustat and CRSP vintages; it is not a vintage-identical reconstruction of the historical source population. The fit remains the accepted best-effort implementation.",
-    "This assignment covers only the pooled annual Equation 1 coefficient. The paper’s quarterly estimates, simulations, and subsequent robustness or event analyses are outside this assigned scope.",
-    "The paper reports β2 = 0.302; the accepted predecessor reconstruction reported 0.2837306. The current pooled replay reports 0.300660. These comparisons do not resolve the paper’s return-window ambiguity or vintage differences."
+    "A first launch stopped before SAS or Stata started because the runner lock file was missing; no result existed then. That job was archived and this one prepared afresh with the same code.",
+    "The pooled three-group DOM ranking is redone on 1962-2006. Of 603,259 original-period firm-quarters, 457 change group in Panel A, 1,779 in Panel B and 2,438 in Panel C. Their keys, y, Return and DOM values match the accepted analysis file exactly.",
+    "The extended estimates pool 1962-2006; they are not estimates for 2002-2006 alone and no difference between periods was tested.",
+    "DUM x Return rises from portfolio 1 to portfolio 3 in all three panels, as in the accepted reproduction, whereas the paper reports a fall.",
+    "The accepted reproduction has 603,259 firm-quarters against 435,077 in the paper; the difference remains untraced.",
+    "Variant cells were not replayed. Before the launch, a 1 percent firm slice was run outside the controller only to test the code; its data were deleted."
   ],
   "analyses": [
     {
-      "scope_id": "annual_pooled_dt / annual_pooled_eq1",
+      "scope_id": "dt_by_event_dominance / table2_a_portfolio1",
       "key": "s1",
-      "label": "annual_pooled_dt / annual_pooled_eq1",
+      "label": "dt_by_event_dominance / table2_a_portfolio1",
       "sample_ids": [
         "annual_compustat_crsp"
       ],
       "status": "extended_full",
-      "reason": "The single controller run rebuilt the accepted annual Compustat/CRSP construction jointly over FYEAR 1951–2006, and the original pooled OLS fit succeeded on 139,737 original-period and 21,017 added-period firm-years. The maximum contributing added period is FY 2006. Aggregate current-source coverage reaches FYEAR 2006 (Compustat DATADATE through 2007-05-31, with the accepted market, quote, and currency streams available through 2008-12-31); the requested endpoint is fully supported.",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 35956 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
       "source_evidence": [
-        "output/samples/records/W3125487088.json: sample_period evidence on p. 5 states annual earnings availability 1951–2001 and identifies Compustat and CRSP.",
-        "output/models/records/W3125487088.json: annual_pooled_dt Equation 1 on p. 4; annual pooled β2 = 0.302 and annual sample/results on p. 5.",
-        "output/reproductions/packages/W3125487088/attempt_02/outcome.json: accepted predecessor marks annual_pooled_dt / annual_pooled_eq1 as executed using the assigned cell 6756ee91.",
-        "work/build.sas: lines 10–14 extend the filtered Compustat records through FYEAR 2006; line 131 selects the pooled FYEAR 1951–2006 analysis period; lines 296–300, 378–386, 522–524, and 582–584 shift required market and security source bounds through 2008-12-31.",
-        "work/runtime/20261118T103704917671Z/build.lst: aggregate current-vintage source coverage block (pp. 24–29) records the filtered date ranges; the SAS build ends with FULL_BUILD_DONE and the Stata handoff succeeds, including its nonempty and GVKEY/FYEAR uniqueness checks.",
-        "work/reg.dta metadata (pyreadstat metadata-only): FYEAR is an int16 fiscal-year variable labelled “Data Year - Fiscal”; GVKEY is string and the model variables retain their expected case and types.",
-        "work/stata.ipynb cell 6756ee91 and work/runtime/20261118T103704917671Z/cell_6756ee91.log: the original estimator is regress eps_price dum ret dum_return; the native log contains one computed marker, EXT_SAMPLE s1 139737 21017 2006.",
-        "work/artifacts/annual_pooled_eq1.csv: fresh aggregate extended coefficients and original/added estimation counts."
+        "Table 2 Panel A (PDF p. 10), portfolio 1; native cell t2_a, fit a1",
+        "Accepted attempt_02/estimates/t2_a.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
       ],
-      "original_begin": "1951",
+      "original_begin": "1962",
       "original_end": "2001",
       "requested_end": "2006",
-      "supported_end": "2006",
-      "last_added": "2006",
-      "count_unit": "Firm-year observations in the pooled Stata OLS estimation sample (e(sample)), counted by FYEAR.",
-      "original_n": 139737,
-      "added_n": 21017,
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 201389,
+      "added_n": 35956,
       "artifacts": [
-        "results/artifacts/annual_pooled_eq1.csv"
+        "results/tables/table2_panel_a.csv",
+        "results/tables/table2_panel_a.md"
       ],
-      "comparison": {
-        "parameter": "β2 on DUM × Return (differential-timeliness coefficient)",
-        "unit": "EPS per prior-period price per unit raw stock return; same coefficient scale across fits.",
-        "saved_original_estimate": 0.2837306,
-        "saved_original_location": "output/reproductions/packages/W3125487088/attempt_02/tables/annual_pooled_eq1.csv, “DUM times Return” row; native cell log cell_6756ee91.",
-        "extended_estimate": 0.30066,
-        "extended_location": "work/artifacts/annual_pooled_eq1.csv, “DUM times Return” row; work/runtime/20261118T103704917671Z/cell_6756ee91.log.",
-        "paper_reported_estimate": 0.302,
-        "paper_location": "output/models/records/W3125487088.json, annual_pooled_eq1 result evidence on p. 5.",
-        "note": "The original-period e(sample) count matches the saved predecessor count. Coefficients remain subject to the inherited return-window and source-vintage limitations."
-      },
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.196095, t = 112.79, N = 201086. Extended 1962-2006 (work/estimates/t2_a.tsv): 0.205581, t = 127.59, N = 237345. Conventional OLS standard errors.",
       "native_evidence": {
-        "path": "urn:sha256:5b25350ed1b07b1297ffcb5d0cc0dc707fbaf2dd0c914d561dcb852510721f43",
-        "sha256": "5b25350ed1b07b1297ffcb5d0cc0dc707fbaf2dd0c914d561dcb852510721f43",
-        "marker": "EXT_SAMPLE s1 139737 21017 2006"
+        "path": "urn:sha256:8000ea0de2967273a0f798f9332f97cbd837c5d519f80c3d0b42f269146d8bd8",
+        "sha256": "8000ea0de2967273a0f798f9332f97cbd837c5d519f80c3d0b42f269146d8bd8",
+        "marker": "EXT_SAMPLE s1 201389 35956 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_a_portfolio2",
+      "key": "s2",
+      "label": "dt_by_event_dominance / table2_a_portfolio2",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 36407 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel A (PDF p. 10), portfolio 2; native cell t2_a, fit a2",
+        "Accepted attempt_02/estimates/t2_a.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 200938,
+      "added_n": 36407,
+      "artifacts": [
+        "results/tables/table2_panel_a.csv",
+        "results/tables/table2_panel_a.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.318165, t = 120.74, N = 201087. Extended 1962-2006 (work/estimates/t2_a.tsv): 0.328030, t = 133.63, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:8000ea0de2967273a0f798f9332f97cbd837c5d519f80c3d0b42f269146d8bd8",
+        "sha256": "8000ea0de2967273a0f798f9332f97cbd837c5d519f80c3d0b42f269146d8bd8",
+        "marker": "EXT_SAMPLE s2 200938 36407 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_a_portfolio3",
+      "key": "s3",
+      "label": "dt_by_event_dominance / table2_a_portfolio3",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 36413 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel A (PDF p. 10), portfolio 3; native cell t2_a, fit a3",
+        "Accepted attempt_02/estimates/t2_a.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 200932,
+      "added_n": 36413,
+      "artifacts": [
+        "results/tables/table2_panel_a.csv",
+        "results/tables/table2_panel_a.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.543227, t = 111.64, N = 201086. Extended 1962-2006 (work/estimates/t2_a.tsv): 0.572008, t = 124.56, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:8000ea0de2967273a0f798f9332f97cbd837c5d519f80c3d0b42f269146d8bd8",
+        "sha256": "8000ea0de2967273a0f798f9332f97cbd837c5d519f80c3d0b42f269146d8bd8",
+        "marker": "EXT_SAMPLE s3 200932 36413 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_b_portfolio1",
+      "key": "s4",
+      "label": "dt_by_event_dominance / table2_b_portfolio1",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 34994 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel B (PDF p. 10), portfolio 1; native cell t2_b, fit b1",
+        "Accepted attempt_02/estimates/t2_b.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 202351,
+      "added_n": 34994,
+      "artifacts": [
+        "results/tables/table2_panel_b.csv",
+        "results/tables/table2_panel_b.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.192948, t = 110.42, N = 201086. Extended 1962-2006 (work/estimates/t2_b.tsv): 0.202245, t = 125.12, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:07819b4539e4f9ef212a4b5b3e44c0014296f5caf2a4a0a0bc9cad27aae2c95e",
+        "sha256": "07819b4539e4f9ef212a4b5b3e44c0014296f5caf2a4a0a0bc9cad27aae2c95e",
+        "marker": "EXT_SAMPLE s4 202351 34994 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_b_portfolio2",
+      "key": "s5",
+      "label": "dt_by_event_dominance / table2_b_portfolio2",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 37009 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel B (PDF p. 10), portfolio 2; native cell t2_b, fit b2",
+        "Accepted attempt_02/estimates/t2_b.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 200336,
+      "added_n": 37009,
+      "artifacts": [
+        "results/tables/table2_panel_b.csv",
+        "results/tables/table2_panel_b.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.332561, t = 131.56, N = 201087. Extended 1962-2006 (work/estimates/t2_b.tsv): 0.346182, t = 146.56, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:07819b4539e4f9ef212a4b5b3e44c0014296f5caf2a4a0a0bc9cad27aae2c95e",
+        "sha256": "07819b4539e4f9ef212a4b5b3e44c0014296f5caf2a4a0a0bc9cad27aae2c95e",
+        "marker": "EXT_SAMPLE s5 200336 37009 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_b_portfolio3",
+      "key": "s6",
+      "label": "dt_by_event_dominance / table2_b_portfolio3",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 36773 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel B (PDF p. 10), portfolio 3; native cell t2_b, fit b3",
+        "Accepted attempt_02/estimates/t2_b.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 200572,
+      "added_n": 36773,
+      "artifacts": [
+        "results/tables/table2_panel_b.csv",
+        "results/tables/table2_panel_b.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.554834, t = 125.56, N = 201086. Extended 1962-2006 (work/estimates/t2_b.tsv): 0.584683, t = 139.52, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:07819b4539e4f9ef212a4b5b3e44c0014296f5caf2a4a0a0bc9cad27aae2c95e",
+        "sha256": "07819b4539e4f9ef212a4b5b3e44c0014296f5caf2a4a0a0bc9cad27aae2c95e",
+        "marker": "EXT_SAMPLE s6 200572 36773 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_c_portfolio1",
+      "key": "s7",
+      "label": "dt_by_event_dominance / table2_c_portfolio1",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 34721 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel C (PDF p. 10), portfolio 1; native cell t2_c, fit c1",
+        "Accepted attempt_02/estimates/t2_c.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 202624,
+      "added_n": 34721,
+      "artifacts": [
+        "results/tables/table2_panel_c.csv",
+        "results/tables/table2_panel_c.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.150673, t = 95.14, N = 201086. Extended 1962-2006 (work/estimates/t2_c.tsv): 0.154872, t = 107.81, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:8dbf5b50f93f391ffe395c3d120e3ea9d5069d6c05b7d53ea5e842b5a489424d",
+        "sha256": "8dbf5b50f93f391ffe395c3d120e3ea9d5069d6c05b7d53ea5e842b5a489424d",
+        "marker": "EXT_SAMPLE s7 202624 34721 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_c_portfolio2",
+      "key": "s8",
+      "label": "dt_by_event_dominance / table2_c_portfolio2",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 38696 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel C (PDF p. 10), portfolio 2; native cell t2_c, fit c2",
+        "Accepted attempt_02/estimates/t2_c.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 198649,
+      "added_n": 38696,
+      "artifacts": [
+        "results/tables/table2_panel_c.csv",
+        "results/tables/table2_panel_c.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.253605, t = 142.32, N = 201087. Extended 1962-2006 (work/estimates/t2_c.tsv): 0.267453, t = 160.25, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:8dbf5b50f93f391ffe395c3d120e3ea9d5069d6c05b7d53ea5e842b5a489424d",
+        "sha256": "8dbf5b50f93f391ffe395c3d120e3ea9d5069d6c05b7d53ea5e842b5a489424d",
+        "marker": "EXT_SAMPLE s8 198649 38696 2006-12-31"
+      }
+    },
+    {
+      "scope_id": "dt_by_event_dominance / table2_c_portfolio3",
+      "key": "s9",
+      "label": "dt_by_event_dominance / table2_c_portfolio3",
+      "sample_ids": [
+        "annual_compustat_crsp"
+      ],
+      "status": "extended_full",
+      "reason": "Original and added quarters were rebuilt together and fitted in one controller launch; 35359 of 237345 firm-quarters in this portfolio are from 2002-2006. The DOM groups are formed on the pooled longer sample, so the original-period rows in a portfolio are not exactly those of the accepted fit.",
+      "source_evidence": [
+        "Table 2 Panel C (PDF p. 10), portfolio 3; native cell t2_c, fit c3",
+        "Accepted attempt_02/estimates/t2_c.tsv for the original estimate",
+        "Sample record period_detail and paper p. 5: quarterly sample 1962-2001; clock is the calendar year of datadate"
+      ],
+      "original_begin": "1962",
+      "original_end": "2001",
+      "requested_end": "2006",
+      "supported_end": "2006-12-31",
+      "last_added": "2006-12-31",
+      "count_unit": "firm-quarters",
+      "original_n": 201986,
+      "added_n": 35359,
+      "artifacts": [
+        "results/tables/table2_panel_c.csv",
+        "results/tables/table2_panel_c.md"
+      ],
+      "comparison": "DUM x Return coefficient (EPS/price per unit of return). Original 1962-2001 (accepted attempt_02 estimates): 0.432268, t = 144.38, N = 201086. Extended 1962-2006 (work/estimates/t2_c.tsv): 0.462528, t = 162.81, N = 237345. Conventional OLS standard errors.",
+      "native_evidence": {
+        "path": "urn:sha256:8dbf5b50f93f391ffe395c3d120e3ea9d5069d6c05b7d53ea5e842b5a489424d",
+        "sha256": "8dbf5b50f93f391ffe395c3d120e3ea9d5069d6c05b7d53ea5e842b5a489424d",
+        "marker": "EXT_SAMPLE s9 201986 35359 2006-12-31"
       }
     }
   ],
   "outcome": "extended_full",
   "counts": {
-    "extended_full": 1
+    "extended_full": 9
   },
   "prior_gaps": [],
   "worker": {
-    "agent": "codex:01a1ee32-e42a-7782-8728-475e57831b36",
-    "model": "gpt-6-luna",
-    "reasoning_effort": "max",
+    "agent": "sonnet-extension-W3125487088",
+    "model": "claude-sonnet-5-6",
+    "reasoning_effort": null,
     "fresh_context": true
   },
   "inputs": {
@@ -95,45 +345,33 @@
   },
   "input_hashes": {
     "sample": "2641faf5820edb1a94a9e625980930be7396d783dcf99d74b7843c2615d18d79",
-    "models": "ec141f4be8848f32b90b83a5cc2e5c5869197ec8a52aea12a9bc006335cdd915",
-    "predecessor": "a70262a230d0ef9a244cb771d1aa21c38c09e24144af22fc24530512d4708200",
-    "feasibility": "2b1ab569f419d99e2e189c9028a6aa92061ed40b4e4e95b713304f2cbd07c8c6"
+    "models": "2ce356b11f056d4d40dde95716963009a134034266ef04302e2a100033ef30b0",
+    "predecessor": "6ac7b28bb93658ae6c7bb22b8a42821d66307ed1c89bb61f628cc579b3d4258b",
+    "feasibility": "a28c842b01357bd6bd1b6be074bd16c80eec050809c7d6f634de6287ccac8faf"
   },
   "skill_files": {
-    "SKILL.md": "9afe22082c7743386e8c60b7e3c2f2bc6d5130139c79c61b2d0e0d98dd04c1b6",
+    "SKILL.md": "d5bd99c36048896a8037380df8919780995d3dc082d0e848f1504ec251fa9bd3",
     "references/report.md": "c5dc2b636a61e0d04602786f27b5656d93eaf1b62c741e4b7c6dad61e71c6458"
   },
   "native_receipt": {
-    "path": "urn:sha256:25c457cb43ff8889a0ad0624f6b3a4f7369f39046ac8e5492d2d637f83520acf",
-    "sha256": "25c457cb43ff8889a0ad0624f6b3a4f7369f39046ac8e5492d2d637f83520acf",
+    "path": "urn:sha256:1a458166d62def6615813fb7e8635c3f4b86044bcbd1c25c0f7c2ab620746cea",
+    "sha256": "1a458166d62def6615813fb7e8635c3f4b86044bcbd1c25c0f7c2ab620746cea",
     "ok": true,
-    "state_sha256": "95f60fa50a5ca4c6b788463bae85943ba65353a75a73475df5dc325b43c03ea1",
+    "state_sha256": "f11227ab6fedd9ffbe522a581e5233969e0a4450bf398aeb1b141b3efad61897",
     "code_unchanged": true,
     "inputs_unchanged": true,
     "source_vintages": [
       {
-        "dataset": "COMP.FUNDA",
-        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/funda.sas7bdat",
-        "bytes": 7258374144,
-        "mtime_ns": 1784706285269454991
+        "dataset": "COMP.FUNDQ",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/fundq.sas7bdat",
+        "bytes": 11168514048,
+        "mtime_ns": 1784706315462178578
       },
       {
-        "dataset": "COMP.SEC_DPRC",
-        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/security/sec_dprc.sas7bdat",
-        "bytes": 20562706432,
-        "mtime_ns": 1786704729902110610
-      },
-      {
-        "dataset": "COMP.SEC_MTHPRC",
-        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/security/sec_mthprc.sas7bdat",
-        "bytes": 598212608,
-        "mtime_ns": 1786704756970478757
-      },
-      {
-        "dataset": "CRSP.CCMXPF_LINKTABLE",
-        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat",
-        "bytes": 5373952,
-        "mtime_ns": 1786704782418825038
+        "dataset": "CRSP.DSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsf.sas7bdat",
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339
       },
       {
         "dataset": "CRSP.DSI",
@@ -142,16 +380,16 @@
         "mtime_ns": 1764951110019635009
       },
       {
-        "dataset": "CRSP.DSF",
-        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsf.sas7bdat",
-        "bytes": 17251565568,
-        "mtime_ns": 1764950931963294339
+        "dataset": "CRSP.CCMXPF_LINKTABLE",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
       }
     ],
     "working_code_hashes": {
-      "work/build.sas": "da3f005ac762f375b640093fa90d608bf6b32e2a7da4f213612c5957fe67ba18",
-      "work/stata.ipynb": "485e87c521a265ed32f17f58449d2062d075b10685f4179d7eadbdd86374c5ec",
-      "work/submission.json": "28a9179e87c3c37fdf5e27394facd07f5d71acbdfc5c087a53b5a7fc0852487a"
+      "work/build.sas": "4dc35a2a09a2dd2b940455c86ecdfba5758983264af00a7c7d1f6f38f6dd19d7",
+      "work/stata.ipynb": "d4f0b1dab6ff4a5d2cbbc65f307d373cf099c49517f2be80eec35f1dd60cedda",
+      "work/submission.json": "24cd2fe08f81e96cc57ae1c8c3036fd86859f9429cbe326ba947974a5416db00"
     }
   },
   "native_run_launched": true,
@@ -159,31 +397,23 @@
     {
       "path": "code/build.sas",
       "working_path": "work/build.sas",
-      "sha256": "fe0f6284483d48865aeec96e2765d611982269a5905d3d2cf947ca83a874551b",
+      "sha256": "4dc35a2a09a2dd2b940455c86ecdfba5758983264af00a7c7d1f6f38f6dd19d7",
       "predecessor": "output/reproductions/packages/W3125487088/attempt_02/build.sas",
-      "predecessor_sha256": "13374ed05dbf1bf8db783e5f1b00acdf3910ebaa0ab4f26a278d4f3afed71afa",
-      "executed_sha256": "da3f005ac762f375b640093fa90d608bf6b32e2a7da4f213612c5957fe67ba18",
-      "historical_predecessor_sha256": "c2077e1097f41b7bb793341627990c6ca507c7bd795dd5470d3d5cbeba110216"
+      "predecessor_sha256": "35e9c6ddbe8206fbd11c6cef637d9a7d40d9c17a6d5ca9d9266c54c106cb5792"
     },
     {
       "path": "code/stata.ipynb",
       "working_path": "work/stata.ipynb",
-      "sha256": "485e87c521a265ed32f17f58449d2062d075b10685f4179d7eadbdd86374c5ec",
+      "sha256": "d4f0b1dab6ff4a5d2cbbc65f307d373cf099c49517f2be80eec35f1dd60cedda",
       "predecessor": "output/reproductions/packages/W3125487088/attempt_02/stata.ipynb",
-      "predecessor_sha256": "ab588f5c198210aa196e395ce93dd5a0269cffb0560847a49b535c300e73f638",
-      "historical_predecessor_sha256": "4cec17f39c02ddf58086ce1eb8f2631bb222427ede2659be4a14feccb0d992b9"
+      "predecessor_sha256": "a8469f4320db31801388dc684c0eadee637cb0dfc705109c4a91c6acf48716fd"
     },
     {
       "path": "code/submission.json",
       "working_path": "work/submission.json",
-      "sha256": "28a9179e87c3c37fdf5e27394facd07f5d71acbdfc5c087a53b5a7fc0852487a",
+      "sha256": "24cd2fe08f81e96cc57ae1c8c3036fd86859f9429cbe326ba947974a5416db00",
       "predecessor": "output/reproductions/packages/W3125487088/attempt_02/submission.json",
-      "predecessor_sha256": "3b47cbffab9afabbe58a0af32ec9eec74031c6115ab4aa1b3d4bd23c27f2760e"
+      "predecessor_sha256": "f59bd26ebcdd741e7b153313b05071e4802d5dfdbfa926ab65def9a82c0d86fa"
     }
-  ],
-  "historical_input_hashes": {
-    "models": "daf77d296729170927ca4cf5029bc37543fff436ddd29324312303b95d7cc403",
-    "predecessor": "6a8c1f1559fe842e065c30805dd040fb94fbc3eadef1203a868c4b49bdfbe518",
-    "feasibility": "11fca0aa18b747780c5d3a8f5c85ecfb2a0d4a1feaab0d964f84b529498983d6"
-  }
+  ]
 }

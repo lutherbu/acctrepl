@@ -1,80 +1,82 @@
-# Independent source and code review
+# Independent review: Table 2, differential timeliness by DOM portfolio (attempt 2)
 
-## Scope and paper evidence
+Verdict: the nine fits can be accepted as best-effort reconstructions. No defect was found in the construction, the portfolio assignment or the estimation. The published pattern across portfolios is not reproduced.
 
-This review covers the frozen `annual_pooled_dt` / `annual_pooled_eq1` scope. I checked the original PDF directly. Physical page 4 (printed page 68) gives Equation (1): continuing-operations EPS divided by prior-period price, negative-return indicator `DUM`, `Return`, and `DUM×Return`. It defines `DUM=1` for negative returns and says annual Return may cover either the fiscal year or the 12 months beginning nine months before fiscal-year end. Footnote 3 specifies raw returns and continuing-operations EPS by default. Physical page 5 (printed page 69) gives 1951–2001 annual availability, 136,887 initial firm-years, 131,920 final firm-years after trimming the top and bottom 1% of EPS/price and Return each year, and pooled `β₂=0.302`. It also reports 14,383 firms. The paper does not identify the pooled fit's timing alternative, underlying estimator, standard errors, fixed effects, or weights, and it does not report separate `DUM` or `Return` rows.
+## Sources checked
+Paper pages (PDF pages) 4 (Equation 1, footnote 3), 5 (sample, footnote 4), 9 (DOM, Equation 3), 10 (Table 2 and notes); the model record; the accepted preparation; the coordinator's build decisions; `build.sas`, `stata.ipynb`, `design.md`, the SAS listings of both builder runs and the first-run tables.
 
-The fiscal-year Return option is the selected best-effort interpretation. The construction uses adjacent actual Compustat DATADATEs, daily CRSP total returns over `(prior DATADATE, current DATADATE]`, and the inclusive prior/current endpoint range for dated link support and the prior price. It does not switch to the unreported 12-month-from-nine-months-before window. Irregular DATADATE spans are retained and counted.
+## Independent rebuild
+The reviewer wrote a separate SAS program (streaming block accumulation instead of arrays) and Python code, starting from COMP.FUNDQ, CRSP.DSF, CRSP.DSI and the link table, following the written design.
 
-## Independent source decisions
+- Screen counts agree: 635,699 after the two link screens, 628,682 with y and Return, 604,765 after the trim, 603,259 in the primary sample.
+- The primary rows are the same set (603,259 in both, none on one side only).
+- y, Return, DUM, DUM x Return, DOM(10), DOM(5), DOM(1) and the three portfolio numbers agree on all 603,259 rows (y, Return, DOM and portfolio differences are exactly zero). A stratified draw of 360 rows by year and portfolio also agrees on all 360.
+- Portfolio 1 has the highest DOM. Group sizes are 201,086, 201,087 and 201,086 in every panel.
+- All nine regressions, rerun with separate OLS code on `reg.dta`, give the coefficients and adjusted R2 below. Each uses its own panel's portfolio variable, its own DOM and the primary sample flag.
+- Split basis: across 7,760 split or reverse-split quarters, the price ratio matches the direction used in EPS x AJEXQ(q-1) / AJEXQ(q) (median 0.999; within 10 percent for 98.6 percent).
+- 1,506 rows are lost to a missing DOM after the trim.
 
-- **Population and annual records.** Physical page 5 describes all eligible companies on the 2001 Primary-Supplementary-Tertiary, Full Coverage, and Research files, without an industry exclusion. The current `COMP.FUNDA` file is a later merged vintage. The build uses `POPSRC='D'`, `DATAFMT='STD'`, `CONSOL='C'`, and both `INDFMT='INDL'` and `INDFMT='FS'`; it does not drop financial services. FY 1950 is retained only to support the first FY 1951 lag. The paper does not specify these current-file descriptor filters or a historical duplicate-resolution rule, so they remain implementation choices rather than exact recovery of the 2001 extract.
-- **Historical format codes.** The local catalog labels `SICH` as historical SIC and `NAICSH` as historical NAICS. The 2004 Compustat guide identifies `SICH` as unavailable for some banks (physical page 97 / printed page 47) and describes the historical NAICS hierarchy from two-digit sectors through six-digit industries (physical page 90 / printed page 40). I repaired the duplicate-format rule to treat SICH zero or out-of-range values as unavailable and to derive the first two NAICS digits at the code's observed length; sector 52 maps to FS. This is a code-validity inference because the guide does not define a separate numeric missing code for SICH. The construction diagnostics show zero SICH zeros, zero out-of-range SICH values, and zero NAICSH zeros in the filtered source rows. The format-rule repair does not change the retained A1/A2 analysis rows or any common model input.
-- **EPS and price basis.** The 2011 Xpressfeed guide gives split-adjusted basic EPS as `EPSPX/AJEX` (physical page 29 / printed page 21) and describes prices and share items as unadjusted (physical pages 107–108 / printed pages 99–100). The 2004 guide describes `EPSPX` as basic EPS before extraordinary items and discontinued operations and documents the 1997 primary-to-basic EPS transition (physical pages 659–660 / printed pages 609–610). `PRCC_F` is the fiscal-year close, including the last available trading close for a suspended issue (physical pages 674–675 / printed pages 624–625). The code rebases the EPS numerator with the same-provider relative factor `EPSPX_t×AJEX_(t-1)/AJEX_t`; it does not assume Compustat and CRSP cumulative factors share an absolute terminal basis. For USD EPS, it divides by the absolute raw CRSP price at the latest trading date on or before the prior actual DATADATE, at most seven calendar days old. For non-USD EPS, it uses prior `PRCC_F` only when the security-price currency at the historical-primary `HIID` matches current `CURCD`. This scope's final sample happens to contain only USD EPS and CRSP prices.
-- **Issue links.** The local `FUNDA.IID` label is Header Primary Global Issue ID; `HIID` is Historic Primary Global Issue ID. The 2013 CRSP/Compustat guide documents the dated CCM fields and `P`/`C`, `LC`/`LU`, and `USEDFLAG=1` rules (physical pages 8–9, 15, and 17). It documents X-suffix dummy LIIDs for dated company ranges without an identified Compustat security (physical pages 19 and 21 / printed pages 15 and 17). The code requires stable HIID at both annual endpoints, uses exact LIID-to-HIID matches or dated X placeholders, coalesces only adjacent/overlapping same-GVKEY/HIID/PERMNO intervals, and excludes more than one candidate PERMNO. The previous header-IID-only diagnosis was superseded by the local historic-HIID and dated-X audit; no link is backdated.
-- **Return coverage.** The CRSP stock guide describes daily `RET` as a holding-period total return (physical pages 44 and 128). Expected sessions come from `CRSP.DSI`; every expected DSI date must have a unique DSF row with a valid daily return, and observed endpoints must match. Returns are compounded without zero-filling missing or coded values. No minimum trading-session cutoff is imposed, so a genuinely short adjacent DATADATE span can qualify if its own calendar coverage is complete. Possible early delistings with missing endpoint data remain unavailable; the paper does not prescribe a `DLRET` extension.
-- **Trimming and regression.** In-scope rows first require complete EPS/price and Return inputs; separate 1st/99th percentile cutoffs are then calculated by fiscal year for each variable. Values below/above the cutoffs are removed and ties at the cutoff remain. No winsorization or additional outlier rule is applied. Pooled built-in Stata OLS with an intercept and conventional homoskedastic errors is the best-effort estimator; the paper does not supply an estimator or inference method.
+The variants were checked by reading the code, not rebuilt.
 
-## Demonstrated repair: route attribution
+## Zero tolerance fix
+The reason holds. CRSP returns carry about single precision, so exactly offsetting days leave residues. Among 628,682 rows with y and Return, 8,274 have a nonzero raw compounded return of at most 1e-8, 3,162 between 1e-8 and 1e-7, 35 between 1e-7 and 1e-6, and 9 between 1e-6 and 1e-5. In all, 6,371 rows had a negative residue and therefore DUM = 1 for a return that is zero up to storage precision. The first run also rounded block returns to 1e-12; rounding residues of this size is the likely source of its DOM ratios up to 1.0069 (the rebuild without any rounding reaches only 1.0000001).
 
-In A1, `dummy_x_used` and `direct_id_used` were ORed over every link row in each coalesced history segment before selecting a segment that covered a particular annual period. These fields therefore described route availability anywhere in the coalesced history, not whether an X or direct-HIID row overlapped the firm's actual prior/current endpoint interval. A1's design presented those as period-specific counts.
+First run against final run (DUM x Return, portfolios 1, 2, 3):
 
-A2 now computes `dummy_x_used` and `direct_id_used` from original qualifying CCM rows overlapping the inclusive link-support interval `[prevdate, datadate]`. It keeps separate `dummy_x_history` and `direct_id_history` fields for the old whole-segment diagnostic. The final-sample route cross-tab is:
+| Panel | First run | Final |
+|---|---|---|
+| A (10-day) | 0.194, 0.318, 0.505 | 0.196, 0.318, 0.543 |
+| B (5-day) | 0.192, 0.333, 0.526 | 0.193, 0.333, 0.555 |
+| C (1-day) | 0.151, 0.254, 0.423 | 0.151, 0.254, 0.432 |
 
-| Route evidence over the annual link-support interval | Firm-years |
-| --- | ---: |
-| Direct HIID only | 134,366 |
-| X placeholder only | 4,590 |
-| Both direct HIID and X | 781 |
-| **Total** | **139,737** |
+Portfolios 1 and 2 barely move. Portfolio 3, which holds the near-zero returns, changes most (DUM goes from about zero to 0.006 to 0.009 and the Return slope moves toward zero). The ordering is the same in both runs.
 
-The separate coalesced-history cross-tab reproduces the A1 attribution: direct only 108,106, X only 130, and both 31,501. Before trimming, 8,756 unique linked periods overlap at least one X row and 168,323 overlap a direct-HIID row; the corresponding whole-history counts are 39,948 and 175,457. These fields are diagnostics; sample eligibility never depended on them.
+## Results against the paper
+t-statistics in parentheses (conventional). Published values are from Table 2.
 
-The repair is attribution-only. A one-to-one comparison of A1 and A2 `GVKEY`/`FYEAR` keys finds all 139,737 rows in both versions. All 50 shared non-route columns, including dates, source inputs, prices, Return, DUM, and the interaction, are identical. The data file adds two history-flag columns. Regression and descriptive table hashes are unchanged from A1.
+| Fit | N | b1 | b2 (DT) | Adj. R2 | Mean DOM | Paper b1 | Paper b2 | Paper adj. R2 | Paper mean DOM |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | 201,086 | -0.031 (-33.6) | 0.196 (112.8) | 0.109 | 0.838 | -0.061 (-50.67) | 0.246 (85.33) | 0.069 | 0.843 |
+| A2 | 201,087 | -0.082 (-79.9) | 0.318 (120.7) | 0.084 | 0.537 | -0.110 (-26.45) | 0.305 (60.96) | 0.045 | 0.550 |
+| A3 | 201,086 | -0.153 (-73.2) | 0.543 (111.6) | 0.062 | 0.198 | 0.218 (9.67) | 0.027 (1.18) | 0.070 | 0.210 |
+| B1 | 201,086 | -0.028 (-30.2) | 0.193 (110.4) | 0.109 | 0.704 | -0.048 (-37.82) | 0.196 (52.28) | 0.036 | 0.731 |
+| B2 | 201,087 | -0.083 (-85.6) | 0.333 (131.6) | 0.094 | 0.406 | 0.048 (7.59) | 0.107 (15.56) | 0.046 | 0.448 |
+| B3 | 201,086 | -0.164 (-79.2) | 0.555 (125.6) | 0.075 | 0.137 | 0.559 (12.33) | -0.348 (-7.67) | 0.086 | 0.164 |
+| C1 | 201,086 | -0.025 (-30.9) | 0.151 (95.1) | 0.080 | 0.399 | -0.009 (-5.84) | 0.182 (47.52) | 0.059 | 0.731 |
+| C2 | 201,087 | -0.067 (-73.6) | 0.254 (142.3) | 0.107 | 0.157 | 0.058 (16.61) | 0.062 (15.56) | 0.072 | 0.506 |
+| C3 | 201,086 | -0.141 (-78.6) | 0.432 (144.4) | 0.097 | 0.043 | 0.226 (12.76) | -0.117 (-6.57) | 0.050 | 0.236 |
 
-## Sample and estimates
+In the paper DT falls as DOM falls; here it rises in all three panels. Portfolio 3 has the opposite sign of b1 in all panels. The primary sample is 603,259 against 435,077; the difference was not traced to a cause.
 
-| Sample measure | Paper | A2 | Difference |
-| --- | ---: | ---: | ---: |
-| Initial annual firm-years before trimming | 136,887 | 145,055 complete cases | +8,168 |
-| Final annual firm-years | 131,920 | 139,737 | +7,817 |
-| Firms / identifiers | 14,383 firms | 15,767 unique GVKEYs | +1,384 identifiers |
+Mean DOM is close to the published values for 10-day blocks, a little lower for 5-day blocks and far lower for 1-day blocks. In these data DOM falls as blocks get shorter. The published 1-day means exceed the 5-day means in portfolios 2 and 3. This is recorded as an unexplained difference.
 
-The final A2 sample spans every FY 1951–2001. Annual retained counts range from 297 (1951) to 6,118 (1997). The constructed firm count is 15,767 unique GVKEYs; it is descriptive and was not used as a screen. The paper's sample-size differences remain unexplained by the current evidence. I checked the declared population, duplicate selection, lag, price/currency path, CCM uniqueness, daily coverage, complete-case screen, and annual trimming; the current modern merged vintage and timing/source choices cannot be isolated as the sole cause.
+## Reading of Equation 3
+The text of p. 9 and note b of p. 10 define |Return| over the larger of the absolute accumulated positive and negative interval returns. It does not say whether accumulation compounds or sums. Compounding (primary) and summing (variant V2) both keep DOM in [0,1]. No other reading was found that the text requires (log returns would be a form of summing that the paper does not mention). The primary is unchanged and there is no disagreement to refer.
 
-| Equation (1) term | Paper | A2 coefficient | Conventional SE | t | Two-sided p |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `DUM` | Not reported | -0.0161345 | 0.0014668 | -11.00 | <0.001 |
-| `Return` | Not reported | 0.0001854 | 0.0011757 | 0.16 | 0.875 |
-| `DUM×Return` (`β₂`) | 0.302 | 0.2837306 | 0.0034418 | 82.44 | <0.001 |
-| Intercept | Not reported | 0.0702411 | 0.0008431 | 83.31 | <0.001 |
+## Influential observations (diagnostic only)
+y has a long left tail (minimum about -1.4) after the by-year trim. DT levels are sensitive to it; the ordering across portfolios is not.
 
-A2 R-squared is 0.1211 and N is 139,737. The interaction is 0.0182694 below the published point estimate. No source inference procedure is given for `β₂`, so A2's reported t and p use conventional OLS inference and are not a same-method comparison.
+| DT, portfolios 1, 2, 3 | A | B | C |
+|---|---|---|---|
+| Primary | 0.196, 0.318, 0.543 | 0.193, 0.333, 0.555 | 0.151, 0.254, 0.432 |
+| Drop 1,000 rows with most influence on b2, per portfolio | 0.144, 0.227, 0.416 | 0.142, 0.247, 0.445 | 0.109, 0.188, 0.345 |
+| y winsorized 1/99 within portfolio | 0.172, 0.270, 0.454 | 0.170, 0.277, 0.469 | 0.132, 0.217, 0.377 |
+| abs(y) <= 0.25 only | 0.130, 0.207, 0.329 | 0.131, 0.215, 0.336 | 0.111, 0.176, 0.253 |
 
-Descriptives for the actual retained analysis sample:
+A related point for interpretation: |Return| is the numerator of DOM, so low-DOM portfolios also have a much narrower range of returns (standard deviation 0.10 against 0.35 in panel A).
 
-| Variable | Mean | SD | P25 | P50 | P75 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `EPS/Price` | 0.0246 | 0.1876 | 0.0002 | 0.0587 | 0.1044 |
-| `DUM` | 0.4496 | 0.4975 | 0.0000 | 0.0000 | 1.0000 |
-| `Return` | 0.1247 | 0.5739 | -0.2261 | 0.0503 | 0.3500 |
-| `DUM×Return` | -0.1353 | 0.2088 | -0.2261 | 0.0000 | 0.0000 |
-| Actual DATADATE span (days) | 365.4860 | 12.2118 | 365 | 365 | 366 |
+## Variants
+V1, V3, V4, V5 and V6 keep DT rising from portfolio 1 to 3. V2 (arithmetic sums) narrows the spread: DT still rises in panel A (0.205, 0.312, 0.345) but is highest in portfolio 2 in panels B (0.206, 0.340, 0.337) and C (0.183, 0.324, 0.255), and b1 of portfolio 3 turns positive in panel C (0.025). It does not produce the published decline.
 
-Actual DATADATE spans run from 30 to 701 days. With descriptive boundaries of under 300 and over 400 days, the retained sample has 390 short and 584 long spans; the complete-case pretrim counts are 408 and 624. All final return windows cover their expected DSI sessions. The session count ranges from 20 to 485 (median 253). Of 175,859 uniquely linked pretrim windows, 164,182 have a complete valid daily-return window, 11,341 have at least one missing/invalid `RET`, 15 lack the first expected session, 65 lack the last, and 256 have no DSF daily rows. These endpoint cases are not attributed exclusively to delisting.
+## Repairs in this attempt
+1. `design.md`: the fix note said no estimate had been opened and described the cap as rounding only. The first run had executed the estimation cells. The text now states that, gives the counts and explains the cap.
+2. `submission.json`: the limitation that attributed the sample difference to data vintage now states that the cause was not traced.
+3. `stata.ipynb`: the variant descriptive table printed a variable name (y\_s) as a row label; labels are now set in the export call.
 
-### Bounded raw-date attribution audit
+Construction code and sample declarations are unchanged, so the data were reused. All cells were rerun; the three baseline table files are identical to the first attempt's.
 
-I checked every one of the 974 retained windows with `RET_DAYS<300` or `RET_DAYS>400` against every raw annual date key for the same GVKEY in the build's exact filtered `COMP.FUNDA` universe (`FYEAR=1950–2001`, domestic source, standard format, consolidated, industrial/financial-services). To keep this diagnostic bounded after the failed temporary-build edit, the standalone native SAS audit used A1's retained date keys as its driver; A2's earlier successful comparison established the same 139,737 GVKEY/FYEAR keys and identical values in all 50 shared non-route columns, including both endpoint dates and `RET_DAYS`. The script then reread and filtered `COMP.FUNDA` for the 938 GVKEYs in these windows and reconstructed the exact annual one-row selector from `build.sas`. It did not use A1 for estimation or change the A2 sample.
-
-There are **zero intermediate raw DATADATE keys** strictly between `PREVDATE` and `DATADATE` in all 974 irregular windows: zero of 390 short windows and zero of 584 long windows. Consequently, none of these windows contains a date selected under another FYEAR label, a date discarded by the one-row-per-GVKEY/FYEAR selector, or an intermediate date with repeated FYEAR labels. The result is based on actual source dates, not nominal FYEAR adjacency alone. `FYR` differs between the prior and current source endpoints in all 974 windows, consistent with fiscal-year-end month changes. Thus the irregular spans are present in the selected adjacent observed annual source dates; there is no evidence that an intermediate annual report was discarded and caused an incorrect prior-price/return anchor. They remain in the model without a duration screen. This establishes adjacency within the available filtered source, not that the modern source contains every historical company report.
-
-The local FUNDA catalog labels `FYR` as “Fiscal Year-end Month,” `PDDUR` as “Period Duration,” and `APDEDATE` as “Actual Period End date.” In this bounded source subset, `PDDUR` is populated on both endpoints. Current-endpoint values are 9 for 160 windows, 10 for 2, 11 for 16, 12 for 781, 13 for 8, 14 for 3, and 15 for 4; prior-endpoint values are 1 for 1, 10 for 1, and 12 for 972. The S&P Xpressfeed *Understanding the Data* guide says that `PDDUR` gives the actual number of months in an annual source document for international companies (Fiscal Year Changes section, PDF page 9); it also says FYR and DATADATE indicate a fiscal-year change ([guide](https://w3.loibl.com/uni/xf_understanding_the_data.pdf)). Because this build uses `POPSRC='D'`, I report PDDUR's observed values as a descriptor and do not treat the guide's international-specific unit statement as a verified definition for these records. `APDEDATE` is missing on all 18,448 filtered raw FUNDA rows examined for these 938 GVKEYs, so it cannot refine the endpoint day or provide a second intermediate-date check for this historical subset. The audit therefore relies on the source's observed DATADATE keys and FYR month evidence, with the PDDUR interpretation limited as above.
-
-The final sample's prices are all CRSP USD quotes for USD EPS. The quote-age mean is 0.467 days, median 0, 99th percentile 2, and maximum 6. In the pretrim target years, 25,661 firm-years have CAD `CURCD`; 12,874 match security currency and a prior Compustat price, while 12,787 do not. These CAD matches do not appear in the trimmed model sample. No daily/monthly security-currency conflicts were observed.
-
-## Execution and remaining limits
-
-The final production SAS build and native SAS-to-Stata handoff succeeded in runtime `20261102T222532232445Z`; the unchanged template Stata cells `6756ee91` and `f388b926` succeeded in runtime `20261102T222748435650Z`. I inspected all four regression-table formats and all four descriptive-table formats. The coefficient-table and descriptive-table hashes match the prior successful A2 run, with N=139,737 and R-squared 0.1211. The bounded source-date audit's SAS code and ordinary log/output are retained at `runtime/temporal_audit.sas`, `runtime/temporal_audit.log`, and `runtime/temporal_audit.lst`. A temporary build-integrated diagnostic attempt at `runtime/20261102T221628933141Z` failed before producing analysis output because the diagnostic aggregated period-key fields a second time from a table that no longer carried those source descriptors. That diagnostic-only code was removed; final `build.sas` is byte-for-byte the previously successful A2 production source snapshot.
-
-The exact annual Return window and pooled fit inference are not stated in the paper. Modern Compustat/CRSP inputs also differ from the 2001 vintage. The current sample and coefficient are therefore a documented best-effort reconstruction, not a tuned numerical match. The reviewed scope is executable and its estimation limitations are explicit.
+## Remaining limits
+- Current Compustat and CRSP vintages; the 2001 files are not available.
+- Price source, return window for quarters, partial blocks, missing daily returns, delisting returns, ranking scope and standard errors are not stated in the paper.
+- The paper calls its statistics t-statistics without describing them; conventional OLS is assumed. The exported tables show p-values.
+- Reported-row links (link-reported-results) were not drafted in this review.

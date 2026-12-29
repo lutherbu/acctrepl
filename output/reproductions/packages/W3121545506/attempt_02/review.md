@@ -1,63 +1,83 @@
-# Independent review: audit fee model
+# Review: W3121545506, Table 4 columns 2, 4 and 6 (attempt 2)
 
-## Scope and sources
+## Verdict
+Accept after one repair. All three fits execute. Agreement with the published estimates is a separate matter: the unexplained audit fee (UAF) is positive and significant in all three, but samples and several other coefficients differ.
 
-This review checks Equation (1) and Table 1 Panel B (paper pp. 515 and 519–520; PDF pp. 10 and 14–15), the predecessor's build, the registered SAS construction, the Stata cell, and the final native logs and aggregate exports. The target is the 11-year by 10-size-decile audit-fee system. The paper's 54,545 observations are a comparison result, not a selection rule. The separate accrual-quality sample is outside this fit.
+## Sources checked
+Paper (physical PDF pages): 10-15 (audit fee model, accrual quality), 17 and 24 (variable definitions), 20-22 (events, timing, matching), 23-24 (Table 4 and its note). The model record, the accepted preparation, `design.md`, `build.sas` and `stata.ipynb`.
 
-The final native SAS and Stata logs were inspected and both stages completed successfully. The SAS log confirms that the two supplemental CRSP tables were read from the catalogued CRSP directories. Support merges preserve 68,762 distinct fee IDs with no duplicate rows. The portable aggregate files are `tables/uaf_panelB_mean.*` and `tables/uaf_descriptives.*`.
+## Repair: SDC issuer link for MERGER, IPO, SEO and ISSUANCE
+**This change was decided after attempt 1's estimates existed and were known to the coordinator. It rests on dates only.**
 
-## Construction and sample
+Attempt 1 counted a deal only if the issuer link was active on the deal date. Page 11 defines IPO as an indicator for the year of the initial public offering. Checked independently before the code was changed:
+- Among firms with a Compustat IPODATE in 2000-2010, the first validated CIK-CUSIP link starts after IPODATE for 96% of 1,893 firms (median 135 days); the first CRSP link does so for 13% of 2,207.
+- Among linked fee firm-years whose fiscal year contains IPODATE (1,603), the dated rule flags 8.6% and the repaired rule 66.9%.
+- Flagged years that IPODATE contradicts: 8 before, 30 after. Flagged years with no IPODATE: 20 before, 182 after.
 
-The fee screen uses 2000–2010 positive USD-reported fees with a fiscal-end date and auditor key. It keeps one positive fee row per company/FYE and excludes repeated company/FYE rows instead of summing snapshots or selecting by restatement date. The source has 130,507 positive USD rows, 126,037 company/FYE keys, and 4,323 repeated keys. The build then matches dated CIK–GVKEY links to the unique nearest positive-assets Compustat annual row within 31 days. The resulting analysis universe has 68,762 distinct mapped firm-years. Fiscal-year labels are retained for the study's year groups; the join and lag assignments use actual dates.
+Firm-years flagged, before to after: MERGER 17,127 to 17,871; IPO 166 to 1,285; SEO 3,148 to 3,222; ISSUANCE 2,456 to 2,491. No other definition changed. The column titles of the sensitivity descriptives table were also made descriptive.
 
-The predecessor had 27,766 complete cases because it required a supported SEC CIK/CUSIP route for the SDC event controls. The final build preserves that route and supplements only fee-years with no SEC CIK/CUSIP issuer when a P/C LC/LU CCM interval and an 8-character historical DSENAMES NCUSIP interval produce one six-character issuer. In the actual 68,762-row build universe, 7,526 fee-years gain one additional issuer; 294 have multiple potential CRSP issuers and 8,735 have neither an old nor a unique supplemental route. Where the two routes each identify one issuer, 43,921 of 44,304 agree and 383 conflict. Conflicts remain on the original SEC route and are not silently resolved by the CRSP candidate.
+## UAF estimates before and after the repair
+Conditional logit coefficient on UAF, two-sided p in parentheses. Numbers of observations are unchanged by the repair.
 
-Positive SDC events must fall in the actual fiscal-year interval and the active CUSIP/NCUSIP link interval. The primary indicators are zero only when the build has a supported issuer route; otherwise they remain missing. A same-fiscal-year event-link variant disagrees with strict dated matching on 716 M&A, 1,097 IPO, 73 SEO, and 35 debt fee-years among rows with issuer support. IPO, SEO, and public-debt events require a settled, nonwithdrawn public offering; M&A uses completed effective-date events and either party may qualify. This strict treatment raises complete cases to 30,794, an increase of 3,028 over the predecessor. It remains 23,751 below the paper's 54,545.
+| Sample | N | Attempt 1 | Attempt 2 |
+|---|---:|---:|---:|
+| Restatement (primary) | 826 | 0.480 (0.001) | 0.476 (0.001) |
+| Fraud (primary) | 460 | 0.581 (0.005) | 0.563 (0.007) |
+| Comment letter (primary) | 16,026 | 0.251 (<0.001) | 0.251 (<0.001) |
+| Restatement, period-end rule | 1,054 | 0.406 (0.002) | 0.401 (0.002) |
+| Restatement, 365-day window | 756 | 0.456 (0.003) | 0.451 (0.004) |
+| Restatement, pair UAF timing | 826 | 0.429 (0.004) | 0.422 (0.004) |
+| Fraud, pair UAF timing | 460 | 0.526 (0.009) | 0.510 (0.011) |
+| Restatement, firm exclusion | 826 | 0.495 (0.001) | 0.491 (0.001) |
+| Fraud, firm exclusion | 460 | 0.664 (0.002) | 0.646 (0.002) |
+| Comment letter, firm exclusion | 5,818 | 0.794 (<0.001) | 0.803 (<0.001) |
+| Restatement, MKVALT | 816 | 0.505 (0.001) | 0.499 (0.001) |
+| Fraud, MKVALT | 448 | 0.583 (0.006) | 0.565 (0.008) |
+| Comment letter, MKVALT | 15,664 | 0.191 (<0.001) | 0.193 (<0.001) |
 
-Contemporaneous segment rows remain primary. A latest-SRCDate version gives 31,370 complete cases, 576 more. Requiring BTM reduces the complete-case count by 1,266; removing BTM only for a diagnostic would yield 32,060. No market value is imputed. The other largest non-mutually-exclusive missingness counts on the mapped population are foreign-segment support (20,282), business-segment support (6,766), event-link support after supplementation (9,029), three-year LOSS inputs (5,195), lag-asset ratios (3,257), USD lag assets (1,903), auditor-tenure support (1,341), and audit-opinion values (3,548). These documented support losses do not close the remaining sample gap.
+## Comparison with Table 4 (page 23)
+Paper p-values are as printed; its note marks one-tailed tests where a sign is predicted. Ours are two-sided.
 
-The published Table 1 Panel A fee mean and median are −0.941 and −0.992. The reconstruction's mean and median logs of the stored USD fee values are 13.144 and 13.113. If those amounts were dollars and the paper's fees were in millions, subtracting `ln(1,000,000)` would give −0.672 and −0.703. The available field metadata identifies USD currency but does not establish the unit scale. The scale conversion is therefore a comparison only; the intercept is not treated as a direct match. A common unit shift does not change slope estimates or fit statistics.
+| | Restatement: paper | ours | Fraud: paper | ours | Comment letter: paper | ours |
+|---|---:|---:|---:|---:|---:|---:|
+| N | 786 | 826 | 382 | 460 | 5,714 | 16,026 |
+| UAF | 0.359 (0.007) | 0.476 (0.001) | 0.566 (0.007) | 0.563 (0.007) | 0.420 (0.001) | 0.251 (<0.001) |
+| AQ | 1.914 (0.040) | 1.239 (0.398) | -1.330 (0.090) | 1.258 (0.568) | -0.456 (0.002) | -0.878 (0.004) |
+| SMOOTH | 0.150 (0.083) | 0.250 (<0.001) | 0.006 (0.930) | -0.072 (0.166) | 0.027 (0.051) | 0.014 (0.174) |
+| Pseudo R2 | 0.050 | 0.065 | 0.061 | 0.049 | 0.015 | 0.007 |
 
-The complete-case descriptives show a different sample composition. Reconstructed mean ROA is 0.006, compared with −0.240 in Table 1 Panel A; the discussion on p. 518 separately states −0.33. Big 4 share is 0.769 versus 0.683, mean log assets 5.600 versus 5.211, and MERGER share 0.311 versus 0.143. IPO share is 0.002 versus 0.022. The full reconstructed descriptive table is available in `tables/uaf_descriptives.*`. These differences are consistent with the remaining coverage and complete-case gap, but do not identify its cause.
+Read as one-tailed, the comment letter SMOOTH coefficient would have p of about 0.087; the exported table gives it no star. The paper's quartile changes in probability were not computed.
 
-The controls' construction follows the paper's definitions: assets, operating income after depreciation, debt, inventory, and receivables use the listed Compustat fields; INV, REC, LEV, and ROA use positive lagged assets; CR is ACT/LCT; BTM is CEQ/MKVALT with positive market value; and EMPLS is the square root of EMP in thousands. FGN uses same-currency geographic segment sales coded as foreign. Unavailable denominators and unsupported segment or event values remain missing. Segment geography is zero only when usable contemporaneous geographic rows exist and none is foreign.
+## What was recomputed independently
+Code written for this review (Python, from raw library extracts) reproduced:
+- audit fee inputs for all 71,036 linked fee firm-years, and UAF for all 48,957 complete firm-years;
+- AQ, SMOOTH, sCFO, the other six controls and total assets for all 105,186 panel rows in 2000-2010;
+- the irregularity (800), period-end (1,025), 365-day (733), fraud (465) and comment letter (16,792) event firm-years, with identical keys;
+- every matched pair in all 13 samples, and the UAF coefficient of all 13 logits (all coefficients for the three primary ones).
 
-LOSS uses current and two prior annual IB values. The paper's p. 520 Table 1 note says income before extraordinary items; p. 516 also mentions discontinued operations, but the paper does not cite a Compustat item number. The local guide maps A18 to IB and A123 to IBC; IB excludes discontinued operations, while IBC is a cash-flow-statement measure unavailable for banks and utilities. An aggregate comparison on the final 30,794 rows finds 16,845 IB-based losses. IBC is complete on 30,754 rows, 40 fewer; among common rows the indicator differs nine times, and IB/IBC identify 16,819/16,818 losses. IB remains the primary field, with this verbal-definition ambiguity recorded.
+All compared values matched. The recomputation follows the same written design, so it checks the implementation and not the design choices. The CIK-GVKEY rule was reproduced as coded, not as described (see below).
 
-## Estimation and fit
+Matching: every pair has the same fiscal year and two-digit SIC; no control is used twice within a year; a firm can be a control in more than one year. In the outcome coding, 1 is the event firm-year.
 
-Direct Stata `regress` fits the 20 controls and two-digit SIC effects separately in all 110 observed year–size cells. Cell N ranges from 82 to 415. Coefficient means use only cells where the native coefficient has a positive standard error; omitted coefficients are not treated as zero. The final table has 102 estimable BIG4 cells, 41 IPO, 100 SEO, and 66 ISSUANCE cells; most slopes and the intercept are available in all 110 cells. The build contains 4,750 expected SIC contrasts, with 4,747 estimable. Native regressions govern because the local `asreg` diagnostic has 39 slope-estimability differences; its adjusted R-squared agrees with native regress in the 108 cells where it returns a value.
+Week-based fiscal years: in the cases inspected, a period ending a few days after a month-end was assigned to the preceding DATADATE, and the few-day overlap did not create an extra event year.
 
-Footnote 12 on p. 518 identifies 85.4% as total explained variance across the 110 fits. I compute the block-diagonal system's total residual sum of squares and residual degrees of freedom, then divide residual mean square by the sample variance of the union of its disjoint firm-years. The actual stacked values are N=30,794, summed residual df=23,868, total R-squared=0.887937, and adjusted R-squared=0.855424 (85.5%). The simple mean within-cell adjusted R-squared is 0.366319 and is separately reported; it is not the paper's total measure. This resolves the earlier apparent fit-statistic discrepancy without changing the sample to target the paper's N or R-squared.
+The TeX tables compile with shell escape disabled; the descriptive tables are wider than a page unless scaled. CSV, Markdown, RTF and TeX exports carry the same decimal numbers.
 
-The Stata table reports mean-cell t statistics as the mean coefficient divided by its standard error across the available cell coefficients. The paper says t statistics are based on coefficient standard errors but does not specify this exact aggregation. The template's p-values are two-sided, while the paper's note uses one-tailed tests for predicted signs and two-tailed tests otherwise. These conventions are not identical.
+## Comment letters
+Linked firm-years by fiscal year: 2001: 2; 2002: 7; 2003: 66; 2004: 1,526; 2005: 2,200; 2006: 2,168; 2007: 2,368; 2008: 2,944; 2009: 3,075; 2010: 2,436 (total 16,792). Matched pairs: 8,013 against 2,857 in the paper.
 
-| Variable | Paper coefficient | Reconstructed mean | Paper t | Reconstructed t |
-| --- | ---: | ---: | ---: | ---: |
-| Intercept | −4.00 | 10.023 | −45.06 | 85.32 |
-| BIG4 | 0.32 | 0.198 | 18.84 | 9.51 |
-| Ln(ASSETS) | 0.37 | 0.411 | 29.42 | 25.43 |
-| BUS SEG | 0.12 | 0.114 | 15.44 | 9.12 |
-| FGN | 0.21 | 0.289 | 14.93 | 9.73 |
-| INV | 0.11 | 0.032 | 3.06 | 0.74 |
-| REC | 0.11 | 0.398 | 3.25 | 7.26 |
-| CR | −0.01 | −0.034 | −19.79 | −10.73 |
-| BTM | −0.04 | −0.052 | −11.92 | −9.08 |
-| LEV | −0.04 | −0.075 | −4.52 | −4.46 |
-| EMPLS | 0.28 | 0.163 | 5.19 | 3.54 |
-| MERGER | 0.03 | 0.027 | 3.43 | 2.02 |
-| DEC_YE | −0.05 | −0.038 | −2.89 | −2.29 |
-| ROA | −0.09 | −0.363 | −3.17 | −8.55 |
-| LOSS | 0.23 | 0.182 | 28.50 | 17.03 |
-| AUD OPIN | 0.15 | 0.133 | 21.43 | 13.74 |
-| CLIENT | 0.00 | −0.007 | −0.47 | −2.74 |
-| IPO | 0.13 | 0.054 | 3.53 | 0.49 |
-| SEO | 0.05 | 0.027 | 2.17 | 1.09 |
-| ISSUANCE | 0.02 | 0.017 | 1.24 | 0.49 |
-| LITRISK | 0.06 | 0.063 | 4.76 | 4.71 |
+No coding error was found.
+- 62.4% of 13,100 mapped conversations mark one fiscal year, 36.5% mark two and about 1% more. Of the two-year ones, 95.7% are a 10-K year plus only 10-Qs of the following year. This follows from counting every cited filing.
+- A diagnostic that marks only the earliest year of each conversation gives 12,779 firm-years. It was not adopted or estimated.
+- 10-Q mapping by filing date: 60 of 8,522 references are filed 300 or more days before the assigned year-end (probably late filings); 29 firm-years rest only on them.
+- 136 firm-years are left out because the filing's known period matches no firm-year.
 
-## Findings and qualifications
+The reason for the gap with the paper is not established.
 
-Most reconstructed slopes have the paper's reported sign, but there are material magnitude and inference differences, notably for INV, REC, ROA, CLIENT, IPO, and SEO. IPO is not significant in the reconstruction. The intercept and its t statistic depend on the unresolved fee scale and can also vary with the omitted SIC category. Panel A differences and the remaining 23,751-row gap indicate that additional source and definition differences persist.
-
-The SDC supplement is supported by two dated issuer routes and produces verified additional complete cases without treating unsupported issuer years as zeros. The latest-segment and market-value checks show feasible sensitivity bounds but do not justify replacing the contemporaneous-segment or BTM definitions. Remaining qualifications include the exact fee snapshot/restatement convention, the size-decile ranking universe, pooled versus cell-specific winsorization, the original Francis litigation-risk code list, event completion/timing conventions, the difference between the paper's verbal LOSS definitions, and coefficient-t inference aggregation.
+## Remaining limits
+- CIK-GVKEY link: rows with an open end date (.E) are not used, because the code tests only for a blank end date. Treating them as open would add 306 GVKEY-fiscal years in 2000-2010 (of about 90,000), and many second, non-header CIKs on years already linked. Not changed; referred to the coordinator. No estimate was run under the alternative.
+- IPO still misses about a third of fee firm-years whose fiscal year contains IPODATE.
+- Processing order leaves the number of pairs unchanged but moves estimates. UAF ranged over 0.464-0.480 (restatement, six orders), 0.563-0.567 (fraud, six orders) and 0.251-0.303 (comment letter, four orders). The declared order gives the highest restatement and the lowest comment letter value among those tried. It is kept.
+- Comment letter controls are often far in size from their events: the median relative asset gap is 19% and 7% of pairs differ by more than 100%; 882 events with all variables have no control. The matched samples of the other two tests are close (median 2%).
+- Current data vintages. SDC filters, tenure and litigation SIC ranges are not checked against the authors' code.
+- Missing-value alternatives, other comment letter mappings, the literal cash-sales formula, a current-asset SMOOTH deflator, matching with replacement and unwinsorized accrual inputs remain untested.

@@ -93,7 +93,7 @@ The assigned `submission.json` scaffold contains:
 - In `source_datasets`, list the exact qualified names from the assigned catalog for the SAS tables you read. A program can use a shorter libref in `build.sas`. Match its physical directory and member to the catalog before writing the declaration. Include any corrected table and explain changes in frequency or product in `design.md`.
 - For a prepared assignment, put the preparation input IDs actually used in each executable fit's `input_ids`. Follow every supporting-model dependency when declaring these IDs. Use `source_datasets` for cataloged SAS tables. Describe how downloaded files or deposited identifiers enter the SAS construction under their preparation IDs.
 - Each sample: `sample_id`, `sas_file`, `dta_file`, `key`, `description`. Paths are relative, inside this attempt; a Stata entry file is named `reg.dta`.
-- Each fit: frozen `model_id`/`result_set_id`, `cell_id`, `table_basename`, `fidelity` (`source_supported` or `best_effort`), `assumptions`, and `blocked_reason`.
+- Each fit: frozen `model_id`/`result_set_id`, `cell_id`, `table_basename`, `estimate`, `fidelity` (`source_supported` or `best_effort`), `assumptions`, and `blocked_reason`. `estimate` is the `est store` name of the column that stands for this fit; give it whenever a table prints more than one column.
 - A blocked fit has null cell/table references and an explicit reason. Do not mark a fit blocked merely because the prior feasibility result was undetermined. Readable local candidates should be attempted using the authorized best-effort policy.
 - `table_basename` excludes its extension and normally begins `tables/`. Several fits may share a table/cell. Baselines in one joint system remain separately represented in this map.
 
@@ -102,6 +102,10 @@ Check each exported table against the native estimates, including column order, 
 Write the scientific interpretation/assumptions in `design.md`; reference evidence with physical PDF page and table/equation. Put review findings in `review.md` for review/repair assignments. Do not copy published coefficient values into generated result tables. The coordinator separately compares executed outputs at their available precision.
 
 The helper-generated administrative records and normal logs are outside Stata analysis code. They track file integrity, attempts and execution only, and are not an exception permitting Stata model-metadata or coefficient dumps.
+
+Before each CSV export the runner itself saves the printed estimates at full precision to `estimates/CELL_ID.tsv`. `scripts/review.py` compares them with the paper. Do not write or edit these files, and do not add such code to a cell. Store every tabulated model with `est store` under its own name, so that the file can tell the columns apart.
+
+An accepted package needs this same layout when it was built from an author deposit: `submission.json` with cell IDs, a `reg.dta` handoff and runner-made estimates. A package without them can only be compared through its rounded tables and is reported as not rerun.
 
 ## Runtime
 

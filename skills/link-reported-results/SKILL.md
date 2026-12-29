@@ -27,7 +27,7 @@ Links must not depend on whether the numbers agree. While drafting, do not open 
       "row_13_other": {"unclear": "Two terms fit the label equally well."}}}
    ```
 
-   `estimate` is needed only where the worksheet shows none. `scale` defaults to 1. Add `estimate` to a row only when another stored estimate of the same table holds it, for example when each average is stored separately. Three further forms are for special rows:
+   `estimate` is needed only where the worksheet shows none, for example because the names contradict the column order. Choose it from names, titles and code. `scale` defaults to 1. Add `estimate` to a row only when another stored estimate of the same table holds it, for example when each average is stored separately. Three further forms are for special rows:
 
    - `{"confirm": "The stored estimate is the marginal effect."}` accepts the term shown after `suggested:`. The script suggests rather than links when the paper prints something other than a coefficient.
    - `statistic_expression` beside `expression` names the quantity that the printed t or p tests, when that is not the printed estimate.

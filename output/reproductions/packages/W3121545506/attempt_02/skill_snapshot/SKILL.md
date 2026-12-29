@@ -5,7 +5,11 @@ description: Write and run original-period baseline accounting analyses using lo
 
 # Reproduce accounting models
 
-Read the assigned `work_item.json`. Use **Author deposit** when `route` is `author_deposit`. Otherwise follow **Prepare one paper** and the remaining independent reconstruction instructions. Work in the assigned private directory.
+Check the sample and model records before starting. Stop at N/A if the sample has `uses_archival_data: false` or a completed model extraction reports `status: no_baseline_regression` with `models: []`. Keep the record that established N/A and create no downstream record. Hold missing, unreadable or incomplete extractions for review. For mixed methods, use only the archival baseline.
+
+Check [reconstruction feasibility](../check-replication-feasibility/SKILL.md) for the assigned targets, including JAR referrals. Use the signed baseline review for earlier frozen assignments. If data preparation was required, verify the accepted `prepared` report first. Stop the affected route if either check is Blocked. Hold missing evidence, unresolved checks and pending approvals.
+
+Read the assigned `work_item.json`. Use **Author deposit** when `route` is `author_deposit`. Otherwise follow **Prepare one paper** and the remaining independent reconstruction instructions. Before each native launch verify the resolved working directory and every relative output path against the assigned private directory. Afterward, check the export locations recorded in the native log.
 
 ## Reassess feasibility
 
@@ -17,7 +21,9 @@ For `prepared_reconstruction`, read the assignment's frozen `preparation.json`. 
 
 The coordinator runs `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir PRIVATE_DIRECTORY` from the repository root. An execution fallback also supplies `--execution-review REVIEW.json`. Read the frozen input hashes, deposit and assessment paths, and the catalog paper ID, which can differ from the package ID. For a fallback, write code only for the targets in `handoff.uncovered_baselines`. For a deposit without runnable code, identify all baseline targets from the paper and deposit documentation.
 
-Write original analysis code using the deposited inputs. Combine them with verified local sources when the target requires additional variables. Follow the SAS preparation and Stata notebook conventions below where applicable, including direct package commands for the paper’s actual statistical procedure. Preserve experimental, repeated-measures and other nonregression tests in their original form. Document the comparison target, inputs, sample, estimator and omissions. Keep raw data and native logs in the private work directory.
+Write original analysis code using the deposited inputs. Combine them with verified local sources when the target requires additional variables. Follow the SAS preparation and Stata notebook conventions below where applicable, including direct package commands for the paper’s actual statistical procedure. Retain the eligible archival baseline models and their original estimators. Document the comparison target, inputs, sample, estimator and omissions. Keep raw data and native logs in the private work directory.
+
+Include replay steps in `design.md`. Specify the working directory, how to restore the required inputs, which empty folders to create, the required environment variable names and the order of commands. Start in a fresh private copy, create the output folders before the first command writes to them, and verify the resolved destinations. The reviewer checks these steps against the published file list. A clean checkout omits private inputs, empty folders and logs.
 
 Write `result.json` with `fits` and `limitations`. Give each fit a unique `model_id` and `result_set_id`, its `fidelity`, and an `execution_status` of `executed` or `blocked`. For each executed fit, give `execution_detail` and an `evidence_path` under `tables/` containing its native numerical result. Several fits can cite the same table. The review must include that table and the source code in `publish_files`. For a blocked fit, give the specific `blocked_reason`. For a fallback, supply the original `target_id` if it differs from the model ID. Keep numerical agreement separate from successful execution. Use relative paths in reviewed source, documentation and aggregate results.
 
@@ -54,6 +60,8 @@ The prepared SAS runner binds each assigned filing prefix (`ACCTREPL_SEC_RAW`, `
 Check scales and currencies before combining amounts. Distinguish raw shares from thousands or millions of shares, and a security's trading currency from the firm's reporting currency. For changes, ratios with a lagged denominator and rolling measures, check every period used. Convert with verified dated rates when required or restrict incompatible comparisons and report the losses. In auxiliary regressions, check whether units matter for terms such as inverse assets.
 
 Align prices, dividends, book values and analyst forecasts on a common per-share basis. Check the direction of split factors against overlapping observations and apply each adjustment once. For a portfolio formed at the beginning of a month, use information available by that date. Give the first and last months of both the signal and return windows and check the gap between them.
+
+For ownership ratios, align the holdings and shares outstanding by security, share class, units and split basis. Check the report and file dates separately. If ratios exceed one, trace the paired numerator, denominator and identifier links, and report the effect on the estimation sample in aggregate. Distinguish diagnostic comparisons from eligibility screens. Document the basis and observation loss for any screen.
 
 ## Build SAS, then Stata
 
@@ -96,6 +104,8 @@ Inspect logs and exported tables alongside the process exit code. Fix actual cod
 
 Reserve `tables/` for aggregate statistics and analysis results. Keep issuer matches, filing lists, row-level diagnostics and working data in the private `data/` directory. Report aggregate checks and error evidence in messages and reviews. Keep raw observations, local paths and credentials private.
 
+A SAS warning stop leaves the original exit code and log intact. For a prepared build with only NLMIXED covariance warnings, ask the coordinator to trace every affected group through the intermediate calculations, cutoffs and final samples. Any affected group used in those calculations requires correction. After independent verification of zero use, the coordinator may resume just the handoff with `run --stage sas --attempt ATTEMPT --reviewed-nlmixed REVIEW_SHA256`. Never change the native status or approve your own warning. Document the warning count, exclusion rule and effect in the design and review.
+
 An early failure in a table cell does not establish failure of later models. Attempt those fits independently, splitting self-contained cells if necessary. Preserve failed commands and native logs. Numerical diagnostics that remove observations are not new primary sample screens; restore the intended sample unless a source-supported correction justifies a change.
 
 Complete `submission.json` using the assigned scaffold. Its administrative fit-to-cell/table mapping is written by you, never generated by Stata metadata machinery. Mark each fit source-supported or best-effort, and record blocked reasons. The coordinator determines execution status from logs and files. Run `sync` again after changing `build.sas` or `design.md`; it generates `sas.ipynb` mechanically. Return the attempt path, executed/blocked scope counts, and material limitations.
@@ -103,6 +113,8 @@ Complete `submission.json` using the assigned scaffold. Its administrative fit-t
 ## Review assignment
 
 Read the predecessor's source and outputs, then independently check them against the original paper, including sample screens, auxiliary population, temporal alignment, links, formulas, estimator/inference, and all assigned scopes. Preserve the previous attempt. Repair demonstrated defects in the new directory; explain each change. Reuse a predecessor's data only when its construction code and sample declarations are unchanged and the runner verifies the data hashes. Otherwise rebuild. Do not rerun unchanged accepted calculations just to obtain different estimates.
+
+Once the notebook is final, draft the links from the paper's rows to Stata terms with [link-reported-results](../link-reported-results/SKILL.md), before reading the comparison.
 
 Write `review.md` with checked source locations, findings, repairs, and unresolved issues. On acceptance, the controller installs the selected files under `output/reproductions/packages/` and keeps the frozen working attempt in `.local/`. Use checkout-relative pointers in the published package. Completion means reviewed runnable code and an explicit result or limitation for every assigned fit, not a numerical match. Do not spawn agents or allocate further assignments yourself; the coordinator enforces the current per-paper budget (six assignments, including pilots).
 
