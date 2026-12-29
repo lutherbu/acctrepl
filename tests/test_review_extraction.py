@@ -99,6 +99,12 @@ def test_value_from_another_column_or_row_is_caught():
         assert focal['s0', 'estimate'] != X.VERIFIED or any(r['check'] == 'column' for r in found)
 
 
+def test_value_copied_from_the_next_column_is_flagged():
+    """The t-statistic is right, so only the count of printed values gives the error away."""
+    found, _ = change(lambda r: r[0][2].__setitem__(1, ('0.125', '(−4.05)')))
+    assert {r['result_set_id'] for r in found if (r['check'], r['status']) == ('column', 'conflict')} == {'s0', 's1'}
+
+
 def test_wrong_statistic_is_caught():
     _, focal = change(lambda r: r[0][2].__setitem__(0, ('0.125', '(2.13)')))
     assert focal['s0', 'statistic'] in (X.MISMATCH, X.MISSING)
