@@ -1,0 +1,546 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "The Benefits of Financial Statement Comparability",
+  "doi": "10.1111/j.1475-679x.2011.00415.x",
+  "route": "reconstruction",
+  "paper_id": "W1532913612",
+  "years": 5,
+  "sources_checked": [
+    "Current local SAS libraries, aggregate-only, 2026-12-30 SGT: COMP.FUNDQ, COMP.FUNDA, COMP.COMPANY, CRSP.MSF, CRSP.DSF, CRSP.CCMXPF_LINKTABLE and WRDSAPPS.IBCRSPHIST; see work/scratch/source_coverage.lst, work/scratch/input_integrity_v2.lst, work/scratch/dsf_2011_2013_v2.lst and work/scratch/dsf_2014.lst.",
+    "Current local I/B/E/S files, aggregate-only, 2026-12-30 SGT: IBES.STATSUMU_EPSUS, IBES.DETU_EPSUS and IBES.ACTU_EPSUS; see work/scratch/source_coverage.lst and work/scratch/fallback_dates_2005_2011.lst.",
+    "Current COMP.FUNDQ FY2011 Q4 RDQ support and duplicates, aggregate-only, 2026-12-30 SGT; see work/scratch/q4_rdq_2011.lst and work/scratch/fallback_dates_2005_2011.lst.",
+    "Accepted coverage, accuracy and dispersion Stata dataset metadata (no rows): work/scratch/stata_metadata_all.log; t is integer in all three datasets, whose stored data date is 24NOV2024.",
+    "Post-run source member vintages from launch.json, rendered by inspect_method.py --vintages; times are Asia/Singapore. COMP.FUNDQ 2026-07-22 15:45:15; COMP.FUNDA 2026-07-22 15:44:45; COMP.COMPANY 2026-07-22 15:45:16; CRSP.MSF 2025-12-06 00:12:12; CRSP.CCMXPF_LINKTABLE 2026-08-14 18:53:02; CRSP.DSF 2025-12-06 00:08:51; WRDSAPPS.IBCRSPHIST 2026-08-15 19:43:48; IBES.ACTU_EPSUS 2026-07-25 18:47:51; IBES.DETU_EPSUS 2026-07-25 18:54:39; IBES.STATSUMU_EPSUS 2026-07-25 19:40:40.",
+    "Native receipt and successful-cell evidence rechecked with .local/handoffs/extended_samples_2026-12-29/inspect_native.py --focal: receipt valid, 38 verified files, three successful cells, no failed cell, and zero controller diagnostic lines."
+  ],
+  "changes": [
+    "Preserve the accepted primary start t=1982 and extend the accepted primary t=1982–2005 convention to requested t=2010; the paper and sample record do not state the panel years.",
+    "Expand the upstream cap td to 2010. Pin the unassigned to2008 period sensitivity to 2008 so its historical endpoint and Stata cell stay fixed.",
+    "Extend Compustat annual and historical SIC inputs through FY2011 and FUNDQ through FY2011 for the t+1 Q4 RDQ fallback. Extend I/B/E/S detail, summary and actual target periods through FY2011.",
+    "Extend CRSP daily factor input through 29JAN2014, the latest eligible ACTU announcement date in the checked FY2005–FY2011 periods; retain the accepted 10-calendar-day backward factor lookup.",
+    "Add six computed EXT_SAMPLE markers to the assigned baseline regressions, using the accepted t field, original end 2005 and row keys s1–s6. No specification, forecast-timing or horizon filter changes."
+  ],
+  "limitations": [
+    "The source paper and sample record do not state the panel years. The t=1982–2005 original interval is the accepted design convention, not a period reported by the paper; t=2010 is the configured five-year extension endpoint.",
+    "Each current fit’s original-period sample count matches its accepted N (coverage 28,279; accuracy 29,857; dispersion 24,340). A coordinator matched-handoff check finds identical historical key sets for each outcome; accuracy and dispersion fields match exactly, and coverage fields differ by no more than 2.04e-14. Both the original and newly generated Stata DTAs carry the same 24NOV2024 08:56 metadata header, which cannot establish source vintage or actual build time. Reported estimates are pooled over t=1982–2010, not historical-only re-estimates.",
+    "The Table 7 accuracy and dispersion datasets each contain one more row before HDFE singleton removal than in the fitted sample (38,739 to 38,738; 31,961 to 31,960). Both models for a given outcome drop that one singleton; Table 6 has no singleton loss. Native cell logs show no other Stata diagnostics. The SAS build, handoff and all three Stata cells succeeded; inspect_native.py reports zero native diagnostic lines. No SAS WARNING or ERROR message was emitted; conditional warning/error strings in the source did not fire.",
+    "The accepted annual-actual precedence and RDQ fallback are preserved. Native aggregate diagnostics show zero RDQ announcement-date substitutions in t=2005–2010 for both forecast outcomes, including all added t=2006–2010. FY2011 Q4 RDQ input was included; eight FY2011 fallback dates are later than 2013 (latest 25SEP2018), but no assigned extended row uses those dates. The latest eligible annual USD ACTU ANNDATS is 29JAN2014 for FY2008, which is covered by the CRSP daily-factor input.",
+    "The accepted rule has no strict upper forecast-horizon/date screen. The aggregate diagnostic counts 35 added accuracy records and 27 added dispersion records with raw calendar forecast horizons above 450 days. The regression variable Days is logged, so those raw horizons are distinct from Days. No horizon screen was applied; the accepted 10-calendar-day backward factor lookup remains unchanged.",
+    "The t1 and td values are comparability-year caps, with the primary comparability cap at t=2010; corresponding t+1 forecast outcomes extend through fiscal year 2011. The expanded td cap supplies upstream observations. The unassigned to2008 companion remains pinned at 2008, and other historical sensitivity cells are unchanged.",
+    "Clerical correction to archived report W1532913612-1: s3–s6 now link to the accepted accuracy and dispersion submission samples because their extracted models have null sample IDs; no analytical changes were made."
+  ],
+  "analyses": [
+    {
+      "scope_id": "coverage_compacct4 / table6_col1",
+      "key": "s1",
+      "label": "coverage_compacct4 / table6_col1",
+      "sample_ids": [
+        "dec_fye"
+      ],
+      "status": "extended_full",
+      "reason": "The full requested comparability-year cap t=2010 is observed; corresponding t+1 outcomes extend through fiscal year 2011. In the pooled 1982–2010 analyst-coverage regression, CompAcct4 remains positively associated with coverage (N=37,299).",
+      "source_evidence": [
+        "Paper pp. 20–21 defines the December-FYE t+1 forecast outcomes; Table 6 is p. 24 and Table 7 is pp. 25–26. The paper and sample record omit panel endpoints. The 1982–2005 original interval is the accepted work/design.md convention, and 2010 is the configured five-year endpoint.",
+        "The accepted timing and screens remain unchanged: December target year t+1; same-calendar-year STATPERS/FPEDATS consensus alignment; annual USD ACTU actual with its ANNDATS and Q4 RDQ fallback; positive Days; accepted accuracy-availability screen in the dispersion path; no upper forecast-horizon screen. Date and source checks are in work/scratch/dates.md and the named aggregate preflight listings.",
+        "Native source construction and diagnostics: work/runtime/20261229T212837703265Z/build.log and handoff.log; row-level native fit markers and results are in the respective successful cell log. Aggregate actual-announcement-date and >450-day counts are in work/tables/announcement_dates_by_year.csv.",
+        "Current source coverage checks dated 2026-12-30 SGT are in work/scratch/source_coverage.lst, work/scratch/input_integrity_v2.lst, work/scratch/dsf_2011_2013_v2.lst and work/scratch/dsf_2014.lst. FY2011 Q4 RDQ checks are in work/scratch/q4_rdq_2011.lst and work/scratch/fallback_dates_2005_2011.lst. The latest eligible FY2005–FY2011 USD ACTU ANNDATS is 29JAN2014 (FY2008), and CRSP daily factor input extends through that date with the accepted 10-calendar-day backward lookup.",
+        "Accepted outcome data metadata, inspected without opening rows, is in work/scratch/stata_metadata_all.log; integer t is the panel year in all three assigned estimation datasets."
+      ],
+      "original_begin": "1982",
+      "original_end": "2005",
+      "requested_end": "2010",
+      "supported_end": "2010",
+      "last_added": "2010",
+      "count_unit": "firm-year",
+      "original_n": 28279,
+      "added_n": 9020,
+      "artifacts": [
+        "results/tables/table6_coverage.md"
+      ],
+      "comparison": "Pooled coefficient 4.0378 (SE 0.4985, p=8.09e-9; N=37,299), positive and statistically significant. This is below the accepted historical estimate 4.5822 (SE 0.5168, p=7.03e-9; N=28,279) and the published Table 6 value 5.70. The original-period portion of the current fit is 28,279, matching the accepted N; 9,020 firm-years are added through 2010.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CompAcct4",
+          "published": "5.70",
+          "original": {
+            "estimate": 4.58221,
+            "se": 0.516805,
+            "p": 7.03175e-09,
+            "n": 28279.0
+          },
+          "extended": {
+            "estimate": 4.0378,
+            "se": 0.49852,
+            "p": 8.08767e-09,
+            "n": 37299.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:d6e8bcfbe2c4d49eb5e1805d8fc1d5b03b0abafe7d052bf363aaa64e65f68c39",
+        "sha256": "d6e8bcfbe2c4d49eb5e1805d8fc1d5b03b0abafe7d052bf363aaa64e65f68c39",
+        "marker": "EXT_SAMPLE s1 28279 9020 2010"
+      }
+    },
+    {
+      "scope_id": "coverage_compacctind / table6_col2",
+      "key": "s2",
+      "label": "coverage_compacctind / table6_col2",
+      "sample_ids": [
+        "dec_fye"
+      ],
+      "status": "extended_full",
+      "reason": "The full requested comparability-year cap t=2010 is observed; corresponding t+1 outcomes extend through fiscal year 2011. In the pooled 1982–2010 analyst-coverage regression, CompAcctInd remains positively associated with coverage (N=37,299).",
+      "source_evidence": [
+        "Paper pp. 20–21 defines the December-FYE t+1 forecast outcomes; Table 6 is p. 24 and Table 7 is pp. 25–26. The paper and sample record omit panel endpoints. The 1982–2005 original interval is the accepted work/design.md convention, and 2010 is the configured five-year endpoint.",
+        "The accepted timing and screens remain unchanged: December target year t+1; same-calendar-year STATPERS/FPEDATS consensus alignment; annual USD ACTU actual with its ANNDATS and Q4 RDQ fallback; positive Days; accepted accuracy-availability screen in the dispersion path; no upper forecast-horizon screen. Date and source checks are in work/scratch/dates.md and the named aggregate preflight listings.",
+        "Native source construction and diagnostics: work/runtime/20261229T212837703265Z/build.log and handoff.log; row-level native fit markers and results are in the respective successful cell log. Aggregate actual-announcement-date and >450-day counts are in work/tables/announcement_dates_by_year.csv.",
+        "Current source coverage checks dated 2026-12-30 SGT are in work/scratch/source_coverage.lst, work/scratch/input_integrity_v2.lst, work/scratch/dsf_2011_2013_v2.lst and work/scratch/dsf_2014.lst. FY2011 Q4 RDQ checks are in work/scratch/q4_rdq_2011.lst and work/scratch/fallback_dates_2005_2011.lst. The latest eligible FY2005–FY2011 USD ACTU ANNDATS is 29JAN2014 (FY2008), and CRSP daily factor input extends through that date with the accepted 10-calendar-day backward lookup.",
+        "Accepted outcome data metadata, inspected without opening rows, is in work/scratch/stata_metadata_all.log; integer t is the panel year in all three assigned estimation datasets."
+      ],
+      "original_begin": "1982",
+      "original_end": "2005",
+      "requested_end": "2010",
+      "supported_end": "2010",
+      "last_added": "2010",
+      "count_unit": "firm-year",
+      "original_n": 28279,
+      "added_n": 9020,
+      "artifacts": [
+        "results/tables/table6_coverage.md"
+      ],
+      "comparison": "Pooled coefficient 2.2703 (SE 0.2881, p=1.39e-8; N=37,299), positive and statistically significant. This is below the accepted historical estimate 2.6374 (SE 0.3473, p=1.03e-7; N=28,279) and the published Table 6 value 3.18. The original-period portion of the current fit is 28,279, matching the accepted N; 9,020 firm-years are added through 2010.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CompAcctInd",
+          "published": "3.18",
+          "original": {
+            "estimate": 2.63735,
+            "se": 0.347252,
+            "p": 1.03375e-07,
+            "n": 28279.0
+          },
+          "extended": {
+            "estimate": 2.27029,
+            "se": 0.288074,
+            "p": 1.3881e-08,
+            "n": 37299.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:d6e8bcfbe2c4d49eb5e1805d8fc1d5b03b0abafe7d052bf363aaa64e65f68c39",
+        "sha256": "d6e8bcfbe2c4d49eb5e1805d8fc1d5b03b0abafe7d052bf363aaa64e65f68c39",
+        "marker": "EXT_SAMPLE s2 28279 9020 2010"
+      }
+    },
+    {
+      "scope_id": "accuracy_compacct4 / table7_col1",
+      "key": "s3",
+      "label": "accuracy_compacct4 / table7_col1",
+      "sample_ids": [
+        "submission:accuracy"
+      ],
+      "status": "extended_full",
+      "reason": "The full requested comparability-year cap t=2010 is observed; corresponding t+1 outcomes extend through fiscal year 2011. In the pooled 1982–2010 forecast-accuracy regression, CompAcct4 remains positively associated with accuracy (N=38,738).",
+      "source_evidence": [
+        "Paper pp. 20–21 defines the December-FYE t+1 forecast outcomes; Table 6 is p. 24 and Table 7 is pp. 25–26. The paper and sample record omit panel endpoints. The 1982–2005 original interval is the accepted work/design.md convention, and 2010 is the configured five-year endpoint.",
+        "The accepted timing and screens remain unchanged: December target year t+1; same-calendar-year STATPERS/FPEDATS consensus alignment; annual USD ACTU actual with its ANNDATS and Q4 RDQ fallback; positive Days; accepted accuracy-availability screen in the dispersion path; no upper forecast-horizon screen. Date and source checks are in work/scratch/dates.md and the named aggregate preflight listings.",
+        "Native source construction and diagnostics: work/runtime/20261229T212837703265Z/build.log and handoff.log; row-level native fit markers and results are in the respective successful cell log. Aggregate actual-announcement-date and >450-day counts are in work/tables/announcement_dates_by_year.csv.",
+        "Current source coverage checks dated 2026-12-30 SGT are in work/scratch/source_coverage.lst, work/scratch/input_integrity_v2.lst, work/scratch/dsf_2011_2013_v2.lst and work/scratch/dsf_2014.lst. FY2011 Q4 RDQ checks are in work/scratch/q4_rdq_2011.lst and work/scratch/fallback_dates_2005_2011.lst. The latest eligible FY2005–FY2011 USD ACTU ANNDATS is 29JAN2014 (FY2008), and CRSP daily factor input extends through that date with the accepted 10-calendar-day backward lookup.",
+        "Accepted outcome data metadata, inspected without opening rows, is in work/scratch/stata_metadata_all.log; integer t is the panel year in all three assigned estimation datasets.",
+        "The extracted model has no sample ID. In both notebooks, Stata cell table7_accuracy loads data/accuracy/reg.dta for this fit. The accepted submission.json entry matches the dataset recorded in each SAS handoff in runtime/latest.json."
+      ],
+      "original_begin": "1982",
+      "original_end": "2005",
+      "requested_end": "2010",
+      "supported_end": "2010",
+      "last_added": "2010",
+      "count_unit": "firm-year",
+      "original_n": 29857,
+      "added_n": 8881,
+      "artifacts": [
+        "results/tables/table7_accuracy.md"
+      ],
+      "comparison": "Pooled coefficient 163.4853 (SE 39.7050, p=0.000306; N=38,738), positive and statistically significant. This exceeds the accepted historical estimate 153.9570 (SE 32.9095, p=0.000104; N=29,857) and the published Table 7 value 62.63. The original-period portion of the current fit is 29,857, matching the accepted N; 8,881 firm-years are added through 2010.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CompAcct4",
+          "published": "62.63",
+          "original": {
+            "estimate": 153.957,
+            "se": 32.9095,
+            "p": 0.000103809,
+            "n": 29857.0
+          },
+          "extended": {
+            "estimate": 163.485,
+            "se": 39.705,
+            "p": 0.00030641,
+            "n": 38738.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:cd0a8564b9080fcf7ddb5a17bd98da25ab214e1da2b7ccab47930203341f5a5b",
+        "sha256": "cd0a8564b9080fcf7ddb5a17bd98da25ab214e1da2b7ccab47930203341f5a5b",
+        "marker": "EXT_SAMPLE s3 29857 8881 2010"
+      }
+    },
+    {
+      "scope_id": "accuracy_compacctind / table7_col2",
+      "key": "s4",
+      "label": "accuracy_compacctind / table7_col2",
+      "sample_ids": [
+        "submission:accuracy"
+      ],
+      "status": "extended_full",
+      "reason": "The full requested comparability-year cap t=2010 is observed; corresponding t+1 outcomes extend through fiscal year 2011. In the pooled 1982–2010 forecast-accuracy regression, CompAcctInd remains positively associated with accuracy (N=38,738).",
+      "source_evidence": [
+        "Paper pp. 20–21 defines the December-FYE t+1 forecast outcomes; Table 6 is p. 24 and Table 7 is pp. 25–26. The paper and sample record omit panel endpoints. The 1982–2005 original interval is the accepted work/design.md convention, and 2010 is the configured five-year endpoint.",
+        "The accepted timing and screens remain unchanged: December target year t+1; same-calendar-year STATPERS/FPEDATS consensus alignment; annual USD ACTU actual with its ANNDATS and Q4 RDQ fallback; positive Days; accepted accuracy-availability screen in the dispersion path; no upper forecast-horizon screen. Date and source checks are in work/scratch/dates.md and the named aggregate preflight listings.",
+        "Native source construction and diagnostics: work/runtime/20261229T212837703265Z/build.log and handoff.log; row-level native fit markers and results are in the respective successful cell log. Aggregate actual-announcement-date and >450-day counts are in work/tables/announcement_dates_by_year.csv.",
+        "Current source coverage checks dated 2026-12-30 SGT are in work/scratch/source_coverage.lst, work/scratch/input_integrity_v2.lst, work/scratch/dsf_2011_2013_v2.lst and work/scratch/dsf_2014.lst. FY2011 Q4 RDQ checks are in work/scratch/q4_rdq_2011.lst and work/scratch/fallback_dates_2005_2011.lst. The latest eligible FY2005–FY2011 USD ACTU ANNDATS is 29JAN2014 (FY2008), and CRSP daily factor input extends through that date with the accepted 10-calendar-day backward lookup.",
+        "Accepted outcome data metadata, inspected without opening rows, is in work/scratch/stata_metadata_all.log; integer t is the panel year in all three assigned estimation datasets.",
+        "The extracted model has no sample ID. In both notebooks, Stata cell table7_accuracy loads data/accuracy/reg.dta for this fit. The accepted submission.json entry matches the dataset recorded in each SAS handoff in runtime/latest.json."
+      ],
+      "original_begin": "1982",
+      "original_end": "2005",
+      "requested_end": "2010",
+      "supported_end": "2010",
+      "last_added": "2010",
+      "count_unit": "firm-year",
+      "original_n": 29857,
+      "added_n": 8881,
+      "artifacts": [
+        "results/tables/table7_accuracy.md"
+      ],
+      "comparison": "Pooled coefficient 90.6121 (SE 25.7243, p=0.001487; N=38,738), positive and statistically significant. This exceeds the accepted historical estimate 76.7169 (SE 20.8726, p=0.001255; N=29,857) and the published Table 7 value 36.64. The original-period portion of the current fit is 29,857, matching the accepted N; 8,881 firm-years are added through 2010.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CompAcctInd",
+          "published": "36.64",
+          "original": {
+            "estimate": 76.7169,
+            "se": 20.8726,
+            "p": 0.00125469,
+            "n": 29857.0
+          },
+          "extended": {
+            "estimate": 90.6121,
+            "se": 25.7243,
+            "p": 0.00148708,
+            "n": 38738.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:cd0a8564b9080fcf7ddb5a17bd98da25ab214e1da2b7ccab47930203341f5a5b",
+        "sha256": "cd0a8564b9080fcf7ddb5a17bd98da25ab214e1da2b7ccab47930203341f5a5b",
+        "marker": "EXT_SAMPLE s4 29857 8881 2010"
+      }
+    },
+    {
+      "scope_id": "dispersion_compacct4 / table7_col3",
+      "key": "s5",
+      "label": "dispersion_compacct4 / table7_col3",
+      "sample_ids": [
+        "submission:dispersion"
+      ],
+      "status": "extended_full",
+      "reason": "The full requested comparability-year cap t=2010 is observed; corresponding t+1 outcomes extend through fiscal year 2011. In the pooled 1982–2010 forecast-dispersion regression, CompAcct4 remains negatively associated with dispersion (N=31,960).",
+      "source_evidence": [
+        "Paper pp. 20–21 defines the December-FYE t+1 forecast outcomes; Table 6 is p. 24 and Table 7 is pp. 25–26. The paper and sample record omit panel endpoints. The 1982–2005 original interval is the accepted work/design.md convention, and 2010 is the configured five-year endpoint.",
+        "The accepted timing and screens remain unchanged: December target year t+1; same-calendar-year STATPERS/FPEDATS consensus alignment; annual USD ACTU actual with its ANNDATS and Q4 RDQ fallback; positive Days; accepted accuracy-availability screen in the dispersion path; no upper forecast-horizon screen. Date and source checks are in work/scratch/dates.md and the named aggregate preflight listings.",
+        "Native source construction and diagnostics: work/runtime/20261229T212837703265Z/build.log and handoff.log; row-level native fit markers and results are in the respective successful cell log. Aggregate actual-announcement-date and >450-day counts are in work/tables/announcement_dates_by_year.csv.",
+        "Current source coverage checks dated 2026-12-30 SGT are in work/scratch/source_coverage.lst, work/scratch/input_integrity_v2.lst, work/scratch/dsf_2011_2013_v2.lst and work/scratch/dsf_2014.lst. FY2011 Q4 RDQ checks are in work/scratch/q4_rdq_2011.lst and work/scratch/fallback_dates_2005_2011.lst. The latest eligible FY2005–FY2011 USD ACTU ANNDATS is 29JAN2014 (FY2008), and CRSP daily factor input extends through that date with the accepted 10-calendar-day backward lookup.",
+        "Accepted outcome data metadata, inspected without opening rows, is in work/scratch/stata_metadata_all.log; integer t is the panel year in all three assigned estimation datasets.",
+        "The extracted model has no sample ID. In both notebooks, Stata cell table7_dispersion loads data/dispersion/reg.dta for this fit. The accepted submission.json entry matches the dataset recorded in each SAS handoff in runtime/latest.json."
+      ],
+      "original_begin": "1982",
+      "original_end": "2005",
+      "requested_end": "2010",
+      "supported_end": "2010",
+      "last_added": "2010",
+      "count_unit": "firm-year",
+      "original_n": 24340,
+      "added_n": 7620,
+      "artifacts": [
+        "results/tables/table7_dispersion.md"
+      ],
+      "comparison": "Pooled coefficient −51.9893 (SE 13.7250, p=0.000740; N=31,960), negative and statistically significant. Its absolute magnitude exceeds the accepted historical estimate −41.9589 (SE 10.2009, p=0.000424; N=24,340) and published Table 7 value −13.34. The original-period portion of the current fit is 24,340, matching the accepted N; 7,620 firm-years are added through 2010.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CompAcct4",
+          "published": "−13.34",
+          "original": {
+            "estimate": -41.9589,
+            "se": 10.2009,
+            "p": 0.000424479,
+            "n": 24340.0
+          },
+          "extended": {
+            "estimate": -51.9893,
+            "se": 13.725,
+            "p": 0.000739833,
+            "n": 31960.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:a921045314e65a80281b92d520016073741fc35b4a5272d44a64b375a2ff3694",
+        "sha256": "a921045314e65a80281b92d520016073741fc35b4a5272d44a64b375a2ff3694",
+        "marker": "EXT_SAMPLE s5 24340 7620 2010"
+      }
+    },
+    {
+      "scope_id": "dispersion_compacctind / table7_col4",
+      "key": "s6",
+      "label": "dispersion_compacctind / table7_col4",
+      "sample_ids": [
+        "submission:dispersion"
+      ],
+      "status": "extended_full",
+      "reason": "The full requested comparability-year cap t=2010 is observed; corresponding t+1 outcomes extend through fiscal year 2011. In the pooled 1982–2010 forecast-dispersion regression, CompAcctInd remains negatively associated with dispersion (N=31,960).",
+      "source_evidence": [
+        "Paper pp. 20–21 defines the December-FYE t+1 forecast outcomes; Table 6 is p. 24 and Table 7 is pp. 25–26. The paper and sample record omit panel endpoints. The 1982–2005 original interval is the accepted work/design.md convention, and 2010 is the configured five-year endpoint.",
+        "The accepted timing and screens remain unchanged: December target year t+1; same-calendar-year STATPERS/FPEDATS consensus alignment; annual USD ACTU actual with its ANNDATS and Q4 RDQ fallback; positive Days; accepted accuracy-availability screen in the dispersion path; no upper forecast-horizon screen. Date and source checks are in work/scratch/dates.md and the named aggregate preflight listings.",
+        "Native source construction and diagnostics: work/runtime/20261229T212837703265Z/build.log and handoff.log; row-level native fit markers and results are in the respective successful cell log. Aggregate actual-announcement-date and >450-day counts are in work/tables/announcement_dates_by_year.csv.",
+        "Current source coverage checks dated 2026-12-30 SGT are in work/scratch/source_coverage.lst, work/scratch/input_integrity_v2.lst, work/scratch/dsf_2011_2013_v2.lst and work/scratch/dsf_2014.lst. FY2011 Q4 RDQ checks are in work/scratch/q4_rdq_2011.lst and work/scratch/fallback_dates_2005_2011.lst. The latest eligible FY2005–FY2011 USD ACTU ANNDATS is 29JAN2014 (FY2008), and CRSP daily factor input extends through that date with the accepted 10-calendar-day backward lookup.",
+        "Accepted outcome data metadata, inspected without opening rows, is in work/scratch/stata_metadata_all.log; integer t is the panel year in all three assigned estimation datasets.",
+        "The extracted model has no sample ID. In both notebooks, Stata cell table7_dispersion loads data/dispersion/reg.dta for this fit. The accepted submission.json entry matches the dataset recorded in each SAS handoff in runtime/latest.json."
+      ],
+      "original_begin": "1982",
+      "original_end": "2005",
+      "requested_end": "2010",
+      "supported_end": "2010",
+      "last_added": "2010",
+      "count_unit": "firm-year",
+      "original_n": 24340,
+      "added_n": 7620,
+      "artifacts": [
+        "results/tables/table7_dispersion.md"
+      ],
+      "comparison": "Pooled coefficient −33.8178 (SE 9.0431, p=0.000841; N=31,960), negative and statistically significant. Its absolute magnitude exceeds the accepted historical estimate −23.7322 (SE 6.1702, p=0.000824; N=24,340) and published Table 7 value −9.53. The original-period portion of the current fit is 24,340, matching the accepted N; 7,620 firm-years are added through 2010.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CompAcctInd",
+          "published": "−9.53",
+          "original": {
+            "estimate": -23.7322,
+            "se": 6.17023,
+            "p": 0.000823503,
+            "n": 24340.0
+          },
+          "extended": {
+            "estimate": -33.8178,
+            "se": 9.04311,
+            "p": 0.00084078,
+            "n": 31960.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:a921045314e65a80281b92d520016073741fc35b4a5272d44a64b375a2ff3694",
+        "sha256": "a921045314e65a80281b92d520016073741fc35b4a5272d44a64b375a2ff3694",
+        "marker": "EXT_SAMPLE s6 24340 7620 2010"
+      }
+    }
+  ],
+  "outcome": "extended_full",
+  "counts": {
+    "extended_full": 6
+  },
+  "prior_gaps": [
+    "Panel years, generic-word list, minimum peer count and several variable details are not stated in the paper; see design.md.",
+    "Sensitivity tables are diagnostics and are not mapped to any published result."
+  ],
+  "worker": {
+    "agent": "luna_032",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "max",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/W1532913612.json",
+    "models": "output/models/records/W1532913612.json",
+    "predecessor": "output/reproductions/packages/W1532913612/attempt_02/outcome.json",
+    "feasibility": "output/feasibility_reproduction/records/W1532913612.json"
+  },
+  "input_hashes": {
+    "sample": "4fa7eb5444a71391576c0f442b6deea1bc1693c209ad5af734f814b83e7b00b0",
+    "models": "a2b275c0ba2c96a795ac3912034f8e13d1f206f7bde155aa5f284ea516484e64",
+    "predecessor": "3b592d749914f6ce526fd416e785764c82f40ecee35b84a75a9123fdd6eed1ba",
+    "feasibility": "d66e441755c0e9bde120bd53f9f40b9b9cc439ea411dd3c8c1ab3107a59a829a"
+  },
+  "skill_files": {
+    "SKILL.md": "a7fc91f03b77f086b7f1fea94e5a08fab7698d918630b6f0a49960165fa02462",
+    "references/report.md": "bf6e212325a151527e5ed21485f89ce98b589c2e7c7331ca5fee5d61c825af62"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:93e417196ff72b41323d65ebb557bd0e7b730471db319f38c5763f640b6ea180",
+    "sha256": "93e417196ff72b41323d65ebb557bd0e7b730471db319f38c5763f640b6ea180",
+    "ok": true,
+    "state_sha256": "f918710cc313d39792135200fe0408016580dd8bd2329f97a44a3b5bc8654119",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "comp_company",
+        "path": null,
+        "bytes": 173408256,
+        "mtime_ns": 1784706316542204460
+      },
+      {
+        "dataset": "comp_funda",
+        "path": null,
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "comp_fundq",
+        "path": null,
+        "bytes": 11168514048,
+        "mtime_ns": 1784706315462178578
+      },
+      {
+        "dataset": "crsp_ccm",
+        "path": null,
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "crsp_dsf",
+        "path": null,
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339
+      },
+      {
+        "dataset": "crsp_msf",
+        "path": null,
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "ibcrsphist",
+        "path": null,
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      },
+      {
+        "dataset": "ibes_actu",
+        "path": null,
+        "bytes": 138018816,
+        "mtime_ns": 1784976471729604650
+      },
+      {
+        "dataset": "ibes_detu",
+        "path": null,
+        "bytes": 4703977472,
+        "mtime_ns": 1784976879087107809
+      },
+      {
+        "dataset": "ibes_statsumu",
+        "path": null,
+        "bytes": 2407137280,
+        "mtime_ns": 1784979640655830437
+      },
+      {
+        "dataset": "COMP.FUNDQ",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/fundq.sas7bdat",
+        "bytes": 11168514048,
+        "mtime_ns": 1784706315462178578
+      },
+      {
+        "dataset": "COMP.FUNDA",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/funda.sas7bdat",
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "COMP.COMPANY",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/company/company.sas7bdat",
+        "bytes": 173408256,
+        "mtime_ns": 1784706316542204460
+      },
+      {
+        "dataset": "CRSP.MSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/msf.sas7bdat",
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "CRSP.CCMXPF_LINKTABLE",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "CRSP.DSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsf.sas7bdat",
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339
+      },
+      {
+        "dataset": "WRDSAPPS.IBCRSPHIST",
+        "path": "${ACCTREPL_SAS_ROOT}/wrdsapps/linking/iclink/ibcrsphist.sas7bdat",
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      },
+      {
+        "dataset": "IBES.STATSUMU_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/statsumu_epsus.sas7bdat",
+        "bytes": 2407137280,
+        "mtime_ns": 1784979640655830437
+      },
+      {
+        "dataset": "IBES.DETU_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/detu_epsus.sas7bdat",
+        "bytes": 4703977472,
+        "mtime_ns": 1784976879087107809
+      },
+      {
+        "dataset": "IBES.ACTU_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/actu_epsus.sas7bdat",
+        "bytes": 138018816,
+        "mtime_ns": 1784976471729604650
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "9adf1083619eed82c3fa8918421ca9e46a937fc3bc1d2951eee302e18e1e7ed9",
+      "work/stata.ipynb": "4e98f049f0bd848daf39951072d52a778956d4fa81fb0fd9930d73ab4771d701",
+      "work/submission.json": "b273c4cd90e0199dfbd8132a2560f999896abd99569253375e4afd5c0b351e0c"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "9adf1083619eed82c3fa8918421ca9e46a937fc3bc1d2951eee302e18e1e7ed9",
+      "predecessor": "output/reproductions/packages/W1532913612/attempt_02/build.sas",
+      "predecessor_sha256": "9a10dbac0a97320edcb3db1b6b3ecdb054d6dfa477597cd13ba2d98ef1321b17"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "4e98f049f0bd848daf39951072d52a778956d4fa81fb0fd9930d73ab4771d701",
+      "predecessor": "output/reproductions/packages/W1532913612/attempt_02/stata.ipynb",
+      "predecessor_sha256": "b5b0ec1115a4aeb1551ba52c8778d7fb92453d1fa9309e8d2cd78899dada261f"
+    }
+  ]
+}

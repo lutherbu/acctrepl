@@ -1,0 +1,756 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "Inferring the Cost of Capital Using the Ohlson–Juettner Model",
+  "doi": "10.1023/a:1027378728141",
+  "route": "reconstruction",
+  "paper_id": "W1546044195",
+  "years": 5,
+  "sources_checked": [
+    "COMP.FUNDA in funda.sas7bdat was in the actual launch inventory at 2026-07-22 15:44:45 SGT. COMP.FUNDQ in fundq.sas7bdat was at 2026-07-22 15:45:15 SGT. Bounded source_support_3 and source_support listings confirm unique accepted annual GVKEY-FYEAR keys for 1998–2003, 2003 fiscal dates through 2004-05-31, positive denominator coverage, and unique accepted Q4 GVKEY-DATADATE keys in each year 1998–2005. The assigned launch inventory has no pinned content hashes.",
+    "COMP.G_EXRT_MTH in g_exrt_mth.sas7bdat was in the actual launch inventory at 2026-08-14 18:15:13 SGT. Bounded source_support confirms positive same-month GBP-CAD and GBP-USD legs for all months in 1998–2005. The assigned launch inventory has no pinned content hash.",
+    "CRSP.DSENAMES, DSF, DSI, MSF, and MSI were in the actual launch inventory at 2025-12-06 00:06:42, 00:08:51, 00:11:50, 00:12:12, and 00:12:22 SGT, respectively. Bounded source_support and source_support_2 confirm daily and monthly training support through 2005, June price and share support through 2003, and daily and monthly market series coverage. The 60-month monthly beta window and the preceding-year daily residual window were preserved. The assigned launch inventory has no pinned content hashes.",
+    "FRB.RATES_DAILY in rates_daily.sas7bdat was in the actual launch inventory at 2025-12-06 00:03:13 SGT. The read-only aggregate check of that exact launch-inventory member finds 21 nonmissing June 2003 quotes, a maximum DGS10 of 3.58 percent on 2003-06-27, and a last-date quote of 3.54 percent on 2003-06-30. Build.sas lines 120–130 select the last nonmissing June quote in each year, and all 1,499 receipt-bound DTA rows with formation year 2003 carry rate_date 2003-06-30 and rf 0.0354. Source_support_2.sas lines 24–29 report max(date) and max(dgs10) as independent aggregates, so the maximum is not the quote used by the build. The assigned launch inventory has no pinned content hash.",
+    "IBES.STATSUM_EPSUS, STATSUMU_EPSUS, ACTUAL, and DETAIL were in the actual launch inventory at 2026-07-25 18:43:38, 2026-07-25 19:40:40, 2026-07-25 18:46:00, and 2026-07-25 19:01:32 SGT, respectively. Bounded source_support_2 confirms June FPI1 and FPI2 target coverage through 2004 and 2005, and confirms 1998 FPI2 ends through 2000-05-31 and 2003 FPI2 ends through 2005-05-31. June 2003 LTG coverage is present. The assigned launch inventory has no pinned content hashes.",
+    "WRDSAPPS.IBCRSPHIST and CRSP.CCMXPF_LINKTABLE were in the actual launch inventory at 2026-08-15 19:43:48 and 2026-08-14 18:53:02 SGT, respectively. Bounded source_support_2 confirms date-valid link histories spanning the 1999–2003 formation years. The assigned launch inventory has no pinned content hashes.",
+    "The accepted FF48 industry map is unchanged. All source modification dates above are the launch.json member dates independently displayed by inspect_method.py --vintages. The native receipt verifies the launched source and code bindings. No assigned current-source content hashes are available."
+  ],
+  "changes": [
+    "Extended the accepted pooled formation panel from 1984–1998 to 1984–2003. Expanded only the existing source reads for annual and quarterly Compustat, DGS10, I/B/E/S summaries, June prices, and CRSP monthly and daily return training windows. Kept the June formation date, 60-month beta window, preceding-year daily residual window, five annual forecast-error lags, source definitions, screens, and model specifications. Annual and Q4 Compustat are read through 2004 so fiscal-year 2003 statements dated as late as May 2004 remain available to the accepted accounting construction.",
+    "Added three fit-specific EXT_SAMPLE markers in baseline_table4. Each marker counts its own regression sample through 1998, after 1998, and its last usable year.",
+    "Linked each model with its originally null sample ID to the same accepted submission dataset table4_firmyear after checking the shared literal DTA load in baseline_table4. Retained each regression’s distinct dependent variable and complete-case control mask.",
+    "The runner resolved the handoff ado path to [redacted-path-762fb04e39cd]. The notebook cell uses a relative path to the repository scripts/stata helper directory. Both resolutions are recorded in the successful handoff and cell logs.",
+    "The existing EARNVAR first-factor fit now uses all eligible 1984–2003 formation components. This changes historical EARNVAR scores through pooled re-estimation, as quantified in work/scratch/postrun.md."
+  ],
+  "limitations": [
+    "The current named local source files have no pinned content hashes in the assigned launch inventory. Their actual launch modification dates are recorded in sources_checked, and bounded source-date and denominator checks are documented in work/scratch/dates.md. The native receipt verifies the exact bound inputs and code for this launch.",
+    "The historical 1984–1998 EARNVAR factor scores are not fixed across the extension. The first factor is re-estimated on the pooled 1984–2003 formation components, changing 14,457 historical nonmissing earnvar values, with maximum absolute change 0.1877674. This affects comparisons of coefficients involving EARNVAR in addition to the added formation years. The historical MAE and variation components remain the same, and all three historical RPOJ, RIV1, and RIV2 premiums are exactly unchanged.",
+    "On the added rows retained by the baseline masks, 108 RPOJ rows and 115 rows in each RIV fit have an FY1 target period ending before the June snapshot. Within those already-ended FY1 rows, 59 RPOJ rows and 61 rows in each RIV fit have an FY1 actual public by the formation cutoff. Thirteen rows in each fit have the accepted EPS0 ratio conflict flag. These diagnostics do not alter or relax any original screen. Some observations therefore do not represent a strictly forward FY1 estimate at formation. The June 2003 FPI2 source extends through 2005-05-31 as the accepted forecast lead. Future-period forecast outcomes are ex-post measurements and remain separate from ex-ante June forecasts. EARNVAR past actuals remain subject to the accepted cutoff-date rule.",
+    "The private historical scratch field pv differs on 1,043 accepted-period rows. Every such row has neither RIV model tried, and none is in any of the three baseline complete-case fits. This scratch field is not an RPOJ or RIV premium. Historical rpoj, rpriv1, and rpriv2 are exactly unchanged.",
+    "Historical published-table reconciliation and sample discrepancies documented in task.json remain inherited gaps. The extended fit does not revise those historical checks.",
+    "Relative to the prior report W1546044195-1, this report adds the Stata cell status and the purpose of unrun cells. The build and handoff stages completed successfully. The receipt records baseline_table4 as the only successful Stata cell, with no failed cells and no earlier attempts. This cell ran the RPOJ, RIV1, and RIV2 baseline specifications with the regression terms beta, unsyst_sd, earnvar, lndm, lnm, ltg, lnbm, and rpind, and the native log contains markers s1, s2, and s3. The unrun descriptive cells desc_rpoj, desc_rpriv1, and desc_rpriv2 would report summary statistics for the three premium specifications. The unrun sensitivity cells are grouped by purpose. sensitivity_unsyst_var substitutes daily residual variance for the residual standard deviation, sensitivity_log1p_debt uses ln(1 + D/M) instead of ln(D/M), sensitivity_unadjusted_dispersion uses raw dispersion in EARNVAR, and sensitivity_signed_cv uses signed-mean CV. sensitivity_fwd1 excludes FY1 targets ending before STATPERS, sensitivity_known_fy1 excludes FY1 actuals public by June, and sensitivity_eps0_pair restricts to verified nonconflicted June share pairs. sensitivity_rpind_loo uses a leave-one-out prior-industry mean. sensitivity_unadjusted_forecasts uses unadjusted EPS forecasts. This disclosure adds only cell-status and purpose information and changes no estimates.",
+    "The prior disclosure remains unchanged. This clerical correction to archived report W1546044195-2 separates the build's last-date quote of 3.54 percent on 2003-06-30 from the June maximum of 3.58 percent on 2003-06-27. It supersedes the erroneous preflight note in work/scratch/dates.md line 49, which paired the June maximum with the last date. The preflight file remains unchanged. This report-only correction changes no data, model, method, date, estimate or outcome."
+  ],
+  "analyses": [
+    {
+      "scope_id": "rpoj_full / table4_panel_b_full",
+      "key": "s1",
+      "label": "rpoj_full / table4_panel_b_full",
+      "sample_ids": [
+        "submission:table4_firmyear"
+      ],
+      "status": "extended_full",
+      "reason": "rpoj_full is the Table 4 Panel B on page 16 full-control pooled firm-year regression. The original model record has a null sample_id. The accepted submission dataset table4_firmyear is the single shared data/reg.dta panel loaded in Stata cell baseline_table4. This row uses its own complete-case sample_oj with rpoj and rpind_oj restriction.",
+      "source_evidence": [
+        "model record output/models/records/W1546044195.json, rpoj_full, null sample_id, Table 4 Panel B on page 16; work/submission.json, table4_firmyear, key gvkey/year; work/stata.ipynb cell baseline_table4, literal load use \"data/reg.dta\", clear and row-specific mask sample_oj with rpoj and rpind_oj. The accepted-sample fallback is cited as submission:table4_firmyear. The generated fit marker in work/runtime/20261230T061241305457Z/cell_baseline_table4.log verifies the extension counts and last period. The fresh aggregate coefficients, p-values, and full regression Ns are in work/tables/table4_full.md. The native cell and its table artifact completed successfully with zero diagnostic lines.",
+        "work/build.sas lines 53, 121, 136, 153, 168, 226, 332, 338, 381, 386, 417, 581, and 920 preserve the accepted construction and extend required reads and formation year through 2003. Current source coverage is summarized in work/scratch/source_support.lst, source_support_2.lst, and source_support_3.lst. The successful SAS and Stata native run verified the exact merged panel and each regression mask. All three model records have null sample IDs, and each links to this same submission panel because baseline_table4 loads data/reg.dta once. The RPOJ, RIV1, and RIV2 rows keep their own dependent variables and rpind_oj, rpind_r1, and rpind_r2 restrictions.",
+        "The bounded date checks in work/scratch/dates.md verify the June 2003 formation and DGS10 quote, monthly and daily beta training support, annual and Q4 accounting dates and unique-key screens, and I/B/E/S forecast leads. FPI2 target dates reach 2005-05-31 for a June 2003 formation. The aggregate post-run audit in work/scratch/postrun.md verifies the FY1 caveat counts, pooled EARNVAR change, unchanged historical premiums, and historical pv scratch support."
+      ],
+      "original_begin": 1984,
+      "original_end": 1998,
+      "requested_end": 2003,
+      "supported_end": 2003,
+      "last_added": 2003,
+      "count_unit": "firm-year rows",
+      "original_n": 12938,
+      "added_n": 4778,
+      "artifacts": [
+        "results/tables/table4_full.md"
+      ],
+      "comparison": "The longer sample preserves all seven focal coefficient directions. EARNVAR falls from 0.485 to 0.367 and remains precisely estimated, while ln(M) falls to 0.034 with p=0.0326. This coefficient comparison combines added formation years with a first factor re-estimated on the pooled 1984–2003 panel.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "β",
+          "published": "0.10",
+          "original": {
+            "estimate": 0.351712,
+            "se": 0.0576568,
+            "p": 1.09035e-09,
+            "n": 12938.0
+          },
+          "extended": {
+            "estimate": 0.121507,
+            "se": 0.0461171,
+            "p": 0.00842708,
+            "n": 17716.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "UNSYST",
+          "published": "28.92",
+          "original": {
+            "estimate": 58.9875,
+            "se": 4.17665,
+            "p": 5.90069e-45,
+            "n": 12938.0
+          },
+          "extended": {
+            "estimate": 56.5907,
+            "se": 2.63143,
+            "p": 2.71578e-101,
+            "n": 17716.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "EARNVAR",
+          "published": "0.31",
+          "original": {
+            "estimate": 0.484557,
+            "se": 0.0255163,
+            "p": 2.46479e-79,
+            "n": 12938.0
+          },
+          "extended": {
+            "estimate": 0.367445,
+            "se": 0.0220543,
+            "p": 7.45611e-62,
+            "n": 17716.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(D/M)",
+          "published": "1.14",
+          "original": {
+            "estimate": 0.235225,
+            "se": 0.0161814,
+            "p": 1.67903e-47,
+            "n": 12938.0
+          },
+          "extended": {
+            "estimate": 0.267411,
+            "se": 0.0136636,
+            "p": 2.12432e-84,
+            "n": 17716.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(M)",
+          "published": "0.02",
+          "original": {
+            "estimate": 0.0867301,
+            "se": 0.0198397,
+            "p": 1.24337e-05,
+            "n": 12938.0
+          },
+          "extended": {
+            "estimate": 0.034311,
+            "se": 0.0160573,
+            "p": 0.0326294,
+            "n": 17716.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LTG",
+          "published": "10.43",
+          "original": {
+            "estimate": 8.59879,
+            "se": 0.531687,
+            "p": 2.92913e-58,
+            "n": 12938.0
+          },
+          "extended": {
+            "estimate": 7.11916,
+            "se": 0.442462,
+            "p": 7.72364e-58,
+            "n": 17716.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(B/M)",
+          "published": "0.95",
+          "original": {
+            "estimate": 1.10041,
+            "se": 0.0437607,
+            "p": 2.85462e-136,
+            "n": 12938.0
+          },
+          "extended": {
+            "estimate": 1.12448,
+            "se": 0.0356899,
+            "p": 4.79209e-212,
+            "n": 17716.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:00ee131a795918af0efa095954de311e30398ee303346e5286d4d45a21666162",
+        "sha256": "00ee131a795918af0efa095954de311e30398ee303346e5286d4d45a21666162",
+        "marker": "EXT_SAMPLE s1 12938 4778 2003"
+      }
+    },
+    {
+      "scope_id": "rpriv1_full / table4_panel_c_full",
+      "key": "s2",
+      "label": "rpriv1_full / table4_panel_c_full",
+      "sample_ids": [
+        "submission:table4_firmyear"
+      ],
+      "status": "extended_full",
+      "reason": "rpriv1_full is the Table 4 Panel C on page 16 full-control pooled firm-year regression. The original model record has a null sample_id. The accepted submission dataset table4_firmyear is the single shared data/reg.dta panel loaded in Stata cell baseline_table4. This row uses its own complete-case sample_r1 with rpriv1 and rpind_r1 restriction.",
+      "source_evidence": [
+        "model record output/models/records/W1546044195.json, rpriv1_full, null sample_id, Table 4 Panel C on page 16; work/submission.json, table4_firmyear, key gvkey/year; work/stata.ipynb cell baseline_table4, literal load use \"data/reg.dta\", clear and row-specific mask sample_r1 with rpriv1 and rpind_r1. The accepted-sample fallback is cited as submission:table4_firmyear. The generated fit marker in work/runtime/20261230T061241305457Z/cell_baseline_table4.log verifies the extension counts and last period. The fresh aggregate coefficients, p-values, and full regression Ns are in work/tables/table4_full.md. The native cell and its table artifact completed successfully with zero diagnostic lines.",
+        "work/build.sas lines 53, 121, 136, 153, 168, 226, 332, 338, 381, 386, 417, 581, and 920 preserve the accepted construction and extend required reads and formation year through 2003. Current source coverage is summarized in work/scratch/source_support.lst, source_support_2.lst, and source_support_3.lst. The successful SAS and Stata native run verified the exact merged panel and each regression mask. All three model records have null sample IDs, and each links to this same submission panel because baseline_table4 loads data/reg.dta once. The RPOJ, RIV1, and RIV2 rows keep their own dependent variables and rpind_oj, rpind_r1, and rpind_r2 restrictions.",
+        "The bounded date checks in work/scratch/dates.md verify the June 2003 formation and DGS10 quote, monthly and daily beta training support, annual and Q4 accounting dates and unique-key screens, and I/B/E/S forecast leads. FPI2 target dates reach 2005-05-31 for a June 2003 formation. The aggregate post-run audit in work/scratch/postrun.md verifies the FY1 caveat counts, pooled EARNVAR change, unchanged historical premiums, and historical pv scratch support."
+      ],
+      "original_begin": 1984,
+      "original_end": 1998,
+      "requested_end": 2003,
+      "supported_end": 2003,
+      "last_added": 2003,
+      "count_unit": "firm-year rows",
+      "original_n": 13242,
+      "added_n": 4888,
+      "artifacts": [
+        "results/tables/table4_full.md"
+      ],
+      "comparison": "The longer sample preserves all seven focal coefficient directions, but beta falls from 0.339 to 0.013 and is no longer significant with p=0.776. EARNVAR moves from −0.271 to −0.306 and remains precisely estimated. This comparison combines added formation years with a first factor re-estimated on the pooled 1984–2003 panel.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "β",
+          "published": "0.20",
+          "original": {
+            "estimate": 0.339256,
+            "se": 0.0559301,
+            "p": 1.34946e-09,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 0.0132129,
+            "se": 0.0463418,
+            "p": 0.775557,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "UNSYST",
+          "published": "45.50",
+          "original": {
+            "estimate": 49.6838,
+            "se": 4.08863,
+            "p": 8.50215e-34,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 56.8508,
+            "se": 2.68368,
+            "p": 2.09384e-98,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "EARNVAR",
+          "published": "−0.03",
+          "original": {
+            "estimate": -0.270831,
+            "se": 0.0247136,
+            "p": 7.94164e-28,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": -0.305641,
+            "se": 0.0220877,
+            "p": 2.51079e-43,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(D/M)",
+          "published": "0.58",
+          "original": {
+            "estimate": 0.0999902,
+            "se": 0.0159264,
+            "p": 3.53023e-10,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 0.127449,
+            "se": 0.0138762,
+            "p": 4.5609e-20,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(M)",
+          "published": "0.02",
+          "original": {
+            "estimate": 0.221076,
+            "se": 0.0196484,
+            "p": 3.08684e-29,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 0.18756,
+            "se": 0.0163461,
+            "p": 2.2618e-30,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LTG",
+          "published": "4.43",
+          "original": {
+            "estimate": 11.9145,
+            "se": 0.52212,
+            "p": 4.41925e-113,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 11.2632,
+            "se": 0.444249,
+            "p": 2.20463e-139,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(B/M)",
+          "published": "1.89",
+          "original": {
+            "estimate": 3.61161,
+            "se": 0.042794,
+            "p": 0.0,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 3.5062,
+            "se": 0.0358464,
+            "p": 0.0,
+            "n": 18130.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:00ee131a795918af0efa095954de311e30398ee303346e5286d4d45a21666162",
+        "sha256": "00ee131a795918af0efa095954de311e30398ee303346e5286d4d45a21666162",
+        "marker": "EXT_SAMPLE s2 13242 4888 2003"
+      }
+    },
+    {
+      "scope_id": "rpriv2_full / table4_panel_d_full",
+      "key": "s3",
+      "label": "rpriv2_full / table4_panel_d_full",
+      "sample_ids": [
+        "submission:table4_firmyear"
+      ],
+      "status": "extended_full",
+      "reason": "rpriv2_full is the Table 4 Panel D on page 17 full-control pooled firm-year regression. The original model record has a null sample_id. The accepted submission dataset table4_firmyear is the single shared data/reg.dta panel loaded in Stata cell baseline_table4. This row uses its own complete-case sample_r2 with rpriv2 and rpind_r2 restriction.",
+      "source_evidence": [
+        "model record output/models/records/W1546044195.json, rpriv2_full, null sample_id, Table 4 Panel D on page 17; work/submission.json, table4_firmyear, key gvkey/year; work/stata.ipynb cell baseline_table4, literal load use \"data/reg.dta\", clear and row-specific mask sample_r2 with rpriv2 and rpind_r2. The accepted-sample fallback is cited as submission:table4_firmyear. The generated fit marker in work/runtime/20261230T061241305457Z/cell_baseline_table4.log verifies the extension counts and last period. The fresh aggregate coefficients, p-values, and full regression Ns are in work/tables/table4_full.md. The native cell and its table artifact completed successfully with zero diagnostic lines.",
+        "work/build.sas lines 53, 121, 136, 153, 168, 226, 332, 338, 381, 386, 417, 581, and 920 preserve the accepted construction and extend required reads and formation year through 2003. Current source coverage is summarized in work/scratch/source_support.lst, source_support_2.lst, and source_support_3.lst. The successful SAS and Stata native run verified the exact merged panel and each regression mask. All three model records have null sample IDs, and each links to this same submission panel because baseline_table4 loads data/reg.dta once. The RPOJ, RIV1, and RIV2 rows keep their own dependent variables and rpind_oj, rpind_r1, and rpind_r2 restrictions.",
+        "The bounded date checks in work/scratch/dates.md verify the June 2003 formation and DGS10 quote, monthly and daily beta training support, annual and Q4 accounting dates and unique-key screens, and I/B/E/S forecast leads. FPI2 target dates reach 2005-05-31 for a June 2003 formation. The aggregate post-run audit in work/scratch/postrun.md verifies the FY1 caveat counts, pooled EARNVAR change, unchanged historical premiums, and historical pv scratch support."
+      ],
+      "original_begin": 1984,
+      "original_end": 1998,
+      "requested_end": 2003,
+      "supported_end": 2003,
+      "last_added": 2003,
+      "count_unit": "firm-year rows",
+      "original_n": 13242,
+      "added_n": 4888,
+      "artifacts": [
+        "results/tables/table4_full.md"
+      ],
+      "comparison": "Six of seven focal coefficient directions persist, while beta reverses from 0.122 to −0.115 with p=0.00689. EARNVAR moves from −0.220 to −0.247 and remains precisely estimated. This comparison combines added formation years with a first factor re-estimated on the pooled 1984–2003 panel.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "β",
+          "published": "0.04",
+          "original": {
+            "estimate": 0.122378,
+            "se": 0.0512462,
+            "p": 0.0169526,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": -0.114621,
+            "se": 0.042412,
+            "p": 0.00688695,
+            "n": 18130.0
+          },
+          "same_direction": false
+        },
+        {
+          "reading": "baseline",
+          "label": "UNSYST",
+          "published": "27.09",
+          "original": {
+            "estimate": 17.9369,
+            "se": 3.77029,
+            "p": 1.98127e-06,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 27.8444,
+            "se": 2.39273,
+            "p": 3.4453e-31,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "EARNVAR",
+          "published": "−0.04",
+          "original": {
+            "estimate": -0.22023,
+            "se": 0.0226223,
+            "p": 2.53768e-22,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": -0.246553,
+            "se": 0.0200471,
+            "p": 1.26501e-34,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(D/M)",
+          "published": "0.62",
+          "original": {
+            "estimate": 0.128815,
+            "se": 0.0147189,
+            "p": 2.35362e-18,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 0.156556,
+            "se": 0.0127664,
+            "p": 1.95606e-34,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(M)",
+          "published": "0.05",
+          "original": {
+            "estimate": 0.18912,
+            "se": 0.0179164,
+            "p": 6.06254e-26,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 0.159821,
+            "se": 0.0147422,
+            "p": 2.66683e-27,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LTG",
+          "published": "2.47",
+          "original": {
+            "estimate": 8.86783,
+            "se": 0.485324,
+            "p": 1.11149e-73,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 7.49286,
+            "se": 0.41115,
+            "p": 1.50639e-73,
+            "n": 18130.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ln(B/M)",
+          "published": "1.59",
+          "original": {
+            "estimate": 3.33002,
+            "se": 0.0393736,
+            "p": 0.0,
+            "n": 13242.0
+          },
+          "extended": {
+            "estimate": 3.1245,
+            "se": 0.0327468,
+            "p": 0.0,
+            "n": 18130.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:00ee131a795918af0efa095954de311e30398ee303346e5286d4d45a21666162",
+        "sha256": "00ee131a795918af0efa095954de311e30398ee303346e5286d4d45a21666162",
+        "marker": "EXT_SAMPLE s3 13242 4888 2003"
+      }
+    }
+  ],
+  "outcome": "extended_full",
+  "counts": {
+    "extended_full": 3
+  },
+  "prior_gaps": [
+    "The five-year EARNVAR history uses the latest pre-fiscal-year-end adjusted annual I/B/E/S summary and only actuals public by the June formation date. The frozen preparation does not assign quarterly Compustat; the build reads supplementary local COMP.FUNDQ at ACCTREPL_SAS_ROOT/comp/d_na/fundq.sas7bdat, read-only, using GVKEY, DATADATE, FQTR, RDQ, INDFMT, DATAFMT, CONSOL, POPSRC, and CURCDQ for 1977–1998. Eligible Q4 rows must be domestic standard industrial consolidated USD rows with nonmissing RDQ after DATADATE, and the exact GVKEY–DATADATE key must have one such row. If I/B/E/S ANNDATS_ACT is missing, that RDQ is used only as an announcement-date proxy; the unchanged I/B/E/S ACTUAL supplies earnings. For RIV historical ROE medians, a unique matching Q4 RDQ dates publication when present; otherwise the documented four-month-after-year-end convention applies. Strict observed I/B/E/S-date availability is separately measured. RDQ may differ from an I/B/E/S announcement: the assigned 1983 preflight check found 302 exact dates among 1,121 matched pairs and 1,091 within seven days.",
+    "The primary EPS coefficient-of-variation measure divides standard deviation by the mean absolute realized EPS; a positive signed-mean alternative is estimated separately. Only positive measures enter logs.",
+    "Historical industry codes use Compustat SICH when valid and unique date-effective CRSP name SIC through CCM otherwise; the historical classification affects RIV targets and prior-year industry premiums.",
+    "The factor score orientation follows the estimated first-factor loading direction; benchmark loadings are diagnostics and are not imposed.",
+    "On the primary complete 1984–1998 inputs, the estimated standardized factor explains 60.3% of component variance with loadings 0.882, 0.816, and 0.605 for logged MAE, EPS variation, and dispersion. The paper reports more than 65% and loadings 0.95, 0.90, and 0.80; this measurement gap remains unresolved and the reported weights are not imposed.",
+    "The Table 4 Table-wide N differs by 287 from the 15 annual counts in Table 1 and Table 3; reported table N is not a sample selection rule.",
+    "No-adjustment panels deliberately retain current I/B/E/S EPS1/EPS2 or dispersion on its STATPERS share basis while comparing with June price and shares. They are unit-basis diagnostics; the primary model uses the CFACSHR rebasing supported by the assigned checks. EPS0 uses adjusted STATSUM actuals with a verified same-ticker June raw/adjusted FPI1/FPI2 factor and the current June CFACSHR ratio; historical five-year adjusted summaries are not re-adjusted.",
+    "Some June FY1 forecasts have a fiscal-period end before STATPERS. The primary build preserves those summaries and reports a separate sensitivity that excludes them, consistent with the paper’s discussion of I/B/E/S reference-date updates on announcement.",
+    "RIV selects EPS0 and B0 strictly before the FPI1 fiscal end, matches payout inputs to the exact EPS0 fiscal end, and rolls book only across a consecutive Compustat fiscal year with unchanged fiscal-year-end month. FPI1 actuals already public by June are flagged and excluded in a timing sensitivity.",
+    "The text defines UNSYST as a residual variance while the reported mean of 0.019 implies a standard deviation; the standard deviation is used and the variance is reported as a sensitivity."
+  ],
+  "worker": {
+    "agent": "luna_056",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "max",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/W1546044195.json",
+    "models": "output/models/records/W1546044195.json",
+    "predecessor": "output/reproductions/packages/W1546044195/attempt_04/outcome.json",
+    "feasibility": "output/feasibility_reproduction/records/W1546044195.json"
+  },
+  "input_hashes": {
+    "sample": "d1158ed8cd1e6576ff39410314646614673b2ce95eebeeeb4fe9f326d87cea61",
+    "models": "4d0addaacaa7d630f5d38e2bd9328c9824ec31289233dfbfe74526019cd2e069",
+    "predecessor": "a0834ea1c39ac6a2ebc04b6b7223e8ae83ff93023e6c7b9da6e18374f73bd119",
+    "feasibility": "51961226d762bb170e493f4b65eece28e3be707de082e86363f4bd8b73ea6874"
+  },
+  "skill_files": {
+    "SKILL.md": "a5802f3f2c490452a46ee3a5b91b0bb9b91bca4f7136ef8dde02323900ebedc9",
+    "references/report.md": "bf6e212325a151527e5ed21485f89ce98b589c2e7c7331ca5fee5d61c825af62"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:2b572e7c04b36005ab3bf65842f8a6379263c2357e6d9fffa83d7918fe499538",
+    "sha256": "2b572e7c04b36005ab3bf65842f8a6379263c2357e6d9fffa83d7918fe499538",
+    "ok": true,
+    "state_sha256": "90e5a3daeb4ef23398c806606130b97e44d19de5d0c1e2ca329ae18dda987147",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "local_comp_funda",
+        "path": null,
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "local_comp_fx_monthly",
+        "path": null,
+        "bytes": 12976128,
+        "mtime_ns": 1786702513863095070
+      },
+      {
+        "dataset": "local_crsp_comp_link",
+        "path": null,
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "local_crsp_dsenames",
+        "path": null,
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      },
+      {
+        "dataset": "local_crsp_dsf",
+        "path": null,
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339
+      },
+      {
+        "dataset": "local_crsp_dsi",
+        "path": null,
+        "bytes": 2490368,
+        "mtime_ns": 1764951110019635009
+      },
+      {
+        "dataset": "local_crsp_msf",
+        "path": null,
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "local_crsp_msi",
+        "path": null,
+        "bytes": 262144,
+        "mtime_ns": 1764951142316422381
+      },
+      {
+        "dataset": "local_frb_rates",
+        "path": null,
+        "bytes": 17498112,
+        "mtime_ns": 1764950593951055297
+      },
+      {
+        "dataset": "local_ibes_actual",
+        "path": null,
+        "bytes": 138018816,
+        "mtime_ns": 1784976360570971934
+      },
+      {
+        "dataset": "local_ibes_crsp_link",
+        "path": null,
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      },
+      {
+        "dataset": "local_ibes_detail",
+        "path": null,
+        "bytes": 6376652800,
+        "mtime_ns": 1784977292832777993
+      },
+      {
+        "dataset": "local_ibes_statsum",
+        "path": null,
+        "bytes": 2774728704,
+        "mtime_ns": 1784976218535591980
+      },
+      {
+        "dataset": "local_ibes_statsumu",
+        "path": null,
+        "bytes": 2407137280,
+        "mtime_ns": 1784979640655830437
+      },
+      {
+        "dataset": "COMP.FUNDA",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/funda.sas7bdat",
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "COMP.FUNDQ",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/fundq.sas7bdat",
+        "bytes": 11168514048,
+        "mtime_ns": 1784706315462178578
+      },
+      {
+        "dataset": "COMP.G_EXRT_MTH",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_global/currency/g_exrt_mth.sas7bdat",
+        "bytes": 12976128,
+        "mtime_ns": 1786702513863095070
+      },
+      {
+        "dataset": "CRSP.CCMXPF_LINKTABLE",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "CRSP.DSENAMES",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsenames.sas7bdat",
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      },
+      {
+        "dataset": "CRSP.DSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsf.sas7bdat",
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339
+      },
+      {
+        "dataset": "CRSP.DSI",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsi.sas7bdat",
+        "bytes": 2490368,
+        "mtime_ns": 1764951110019635009
+      },
+      {
+        "dataset": "CRSP.MSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/msf.sas7bdat",
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "CRSP.MSI",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/msi.sas7bdat",
+        "bytes": 262144,
+        "mtime_ns": 1764951142316422381
+      },
+      {
+        "dataset": "FRB.RATES_DAILY",
+        "path": "${ACCTREPL_SAS_ROOT}/frb/rates_daily.sas7bdat",
+        "bytes": 17498112,
+        "mtime_ns": 1764950593951055297
+      },
+      {
+        "dataset": "IBES.STATSUM_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/statsum_epsus.sas7bdat",
+        "bytes": 2774728704,
+        "mtime_ns": 1784976218535591980
+      },
+      {
+        "dataset": "IBES.STATSUMU_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/statsumu_epsus.sas7bdat",
+        "bytes": 2407137280,
+        "mtime_ns": 1784979640655830437
+      },
+      {
+        "dataset": "WRDSAPPS.IBCRSPHIST",
+        "path": "${ACCTREPL_SAS_ROOT}/wrdsapps/linking/iclink/ibcrsphist.sas7bdat",
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "8e421d427d8a77a5d27cc0c6390a71214e4df95a16602b74cb80d4d9f840465c",
+      "work/stata.ipynb": "026105bc73d33425dffaf5bc1a5c35d2e0943c73c553bac70ecbe4aa3bd738a8",
+      "work/submission.json": "f774d43e528280938db996efaa9366c0bf2821570bccfac1a7cf02d942e88989"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "8e421d427d8a77a5d27cc0c6390a71214e4df95a16602b74cb80d4d9f840465c",
+      "predecessor": "output/reproductions/packages/W1546044195/attempt_04/build.sas",
+      "predecessor_sha256": "0f234011df74716504f8f50e49df9501dd6f2e5e25f8a6d5ecdd92cede620205"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "026105bc73d33425dffaf5bc1a5c35d2e0943c73c553bac70ecbe4aa3bd738a8",
+      "predecessor": "output/reproductions/packages/W1546044195/attempt_04/stata.ipynb",
+      "predecessor_sha256": "02579fddbe012395052847904ee1b5ed6623414fb8a77ba00719877d8ebd1f05"
+    },
+    {
+      "path": "code/submission.json",
+      "working_path": "work/submission.json",
+      "sha256": "f774d43e528280938db996efaa9366c0bf2821570bccfac1a7cf02d942e88989",
+      "predecessor": "output/reproductions/packages/W1546044195/attempt_04/submission.json",
+      "predecessor_sha256": "c48b70f7ef84a2da071d349157ffec7640bb44752cc6a01a8f43fab323b4d283"
+    }
+  ]
+}

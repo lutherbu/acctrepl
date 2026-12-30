@@ -1,0 +1,996 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "Real Activity Forecasts Using Loan Portfolio Information",
+  "doi": "10.1111/1475-679x.12110",
+  "route": "reconstruction",
+  "paper_id": "jar-76b61760c0c9",
+  "years": 5,
+  "sources_checked": [
+    "Chicago Fed Call Report archive inputs call_1989q4 through call_2010q4. All 85 assigned archive hashes match. The last assigned archive is call_2010q4 and its file timestamp is 2026-12-24 09:45:14 +08:00. Source report dates end at 2010Q4.",
+    "FDIC BankFind financial report inputs fdic_20091231 and fdic_20110331 through fdic_20131231. All 13 assigned report hashes match. The 2009Q4 file is the accepted provider bridge and financials_20131231.json is the latest main-panel report. The assigned 2013 FDIC files have file timestamps of 2026-12-24 11:38:05 +08:00.",
+    "FDIC Summary of Deposits branch deposit inputs. All 191 assigned JSON partition hashes match. The June partitions cover 1994 through 2013 and are joined by calendar year. The 2013 partition files have file timestamps of 2026-12-24 11:52:43 +08:00.",
+    "Philadelphia Fed revised state coincident-index workbook coincident-revised.xls. Its assigned hash matches. It has 575 monthly observations through 2026-11 and complete quarter-end values for all 50 states from 1989Q4 through 2014Q4. Its file timestamp is 2026-12-24 09:45:22 +08:00.",
+    "Federal Reserve monthly three-year constant-maturity Treasury series FRB.RATES_MONTHLY. Its assigned local-resource hash matches and its recorded file timestamp is 2025-12-06 00:03:14 +08:00. Required quarter-end values are nonmissing from 1990Q1 through 2013Q4, with the 1989Q4 lag present.",
+    "Project resource catalog generated 2026-10-27. It lists no FDIC, Summary of Deposits, or Call Report continuation. Its listed Compustat bank files are a different source and were not substituted.",
+    "Accepted state-quarter dataset reg.dta. The 4,800 rows have 4,800 unique state-quarter keys, 50 states, and 96 predictor quarters. The 2013Q1 through 2013Q4 quarters each have 50 baseline-eligible state rows. The quarter field is the integer 4*year+quarter and is not a Stata %tq date."
+  ],
+  "changes": [
+    "For the eight cumulative and marginal forecasts, extend the accepted state-index outcome cap through 2014Q4 while retaining the predictor-quarter cap at 2013Q4.",
+    "Record fit-specific e(sample) counts and the last predictor quarter t in each of the nine Table 4 baseline fits. The state and quarter fixed effects and two-way state_id and quarter clustering remain unchanged.",
+    "Keep the current-index analysis baseline-only because its observation is measured at predictor quarter t. Its m1 result remains in the shared current and cumulative table export, and the concurrent analysis row has no extension artifact.",
+    "Use the job-relative Stata ado path ../../../../../../../output/reproductions/resources/ado, which resolves to the repository shared reconstruction ado directory."
+  ],
+  "limitations": [
+    "The Chicago Fed Call Report inputs end at 2010Q4 and the FDIC financial series continues from 2011Q1 through 2013Q4, with the accepted 2009Q4 bridge check. Same-calendar-year June SOD ends in 2013. The verified resource catalog has no continuation for these banking series. The state index extends to 2014Q4, so all eight forecast fits can use later outcomes but no predictor t later than 2013Q4. Their supported predictor-clock end is 2013-12-31, while the requested five-year endpoints are 2018-09-30, 2018-06-30, 2018-03-31, and 2017-12-31 for h1 through h4. Their future outcome dates reach 2014Q1 through 2014Q4 by horizon.",
+    "The accepted quarter variable is the integer 4*year+quarter and is displayed without a Stata %tq format. Markers and report dates use predictor quarter t with quarter-end dates. The native log records EXT_SAMPLE s1 4750 0 2013-12-31, s2 4700 50 2013-12-31, s3 4650 100 2013-12-31, s4 4600 150 2013-12-31, s5 4550 200 2013-12-31, s6 4700 50 2013-12-31, s7 4650 100 2013-12-31, s8 4600 150 2013-12-31, and s9 4550 200 2013-12-31. All nine fits have N=4,750. Each fit uses all 50 states and 95 occupied quarter clusters after extension. State and full quarter fixed effects and two-way state_id and quarter clustering are retained.",
+    "The accepted and extended datasets each contain 4,800 rows with the same 4,800 state-quarter keys, 50 states numbered 1 through 50, and 96 quarters. There are no added or dropped keys or columns. In the overlap, only the intended lead outcomes change from missing to observed. dv_cum1, dv_marg1, dv_cum2, dv_marg2, dv_cum3, dv_marg3, dv_cum4, and dv_marg4 become observed in 50, 50, 100, 100, 150, 150, 200, and 200 rows respectively. The derived h1_equal flag changes from missing to 1 in 50 rows. There are no observed-to-missing or different-nonmissing outcome changes and no other overlap values change. Each horizon is unchanged through its prior outcome cap. At the newly added h1 origins, all 50 state rows have both cumulative and marginal outcomes and h1_equal=1. The cumulative and marginal h1 estimates are exactly equal.",
+    "Historical loan_growth values are unchanged in the 4,750-row base_ok sample. Twelve observations exceed 100 percent in absolute value and the largest absolute value is 555.517050159 percent. These values are present in the accepted baseline and do not come from new predictor quarters.",
+    "The shared table4-baseline cell completed once. The SAS build, handoff, and Stata cell returned exit code 0. All nine m1 through m9 fits are present in the three refreshed aggregate tables. The Stata log retains nine non-positive-semidefinite two-way cluster covariance warnings and the Cameron-Gelbach-Miller adjustment. The p-values below use that adjusted covariance. The ado path was relocated to ../../../../../../../output/reproductions/resources/ado relative to the job work directory and resolved to the shared repository reconstruction ado directory.",
+    "The current m1 fit is baseline-only in the shared current and cumulative export. Its p-values are unchanged at 0.00767483 for PLLTL, 0.00638069 for ΔNPLTL, 0.00337646 for ΔEXYIELD, and 0.765645 for LGROWTH. All 32 forecast coefficient direction comparisons across the eight forecast fits are preserved. PLLTL and ΔNPLTL are negative in every horizon. Cumulative ΔEXYIELD is positive in all horizons, while marginal ΔEXYIELD is positive at h1, h2, and h4 and negative at h3. LGROWTH stays negative and close to zero. The p-value pairs in the following table are original followed by pooled extended values. The h1 cumulative and marginal fits are equal.",
+    "| Fit | PLLTL p | ΔNPLTL p | ΔEXYIELD p | LGROWTH p |\n| --- | --- | --- | --- | --- |\n| Cumulative h1 | 0.0100171 → 0.0100227 | 0.0078602 → 0.0072882 | 0.142266 → 0.136026 | 0.245258 → 0.246178 |\n| Cumulative h2 | 0.0199995 → 0.0193071 | 0.010431 → 0.0078849 | 0.232332 → 0.227571 | 0.310148 → 0.315530 |\n| Cumulative h3 | 0.0345686 → 0.0332447 | 0.0067281 → 0.0044255 | 0.532596 → 0.508238 | 0.454102 → 0.459554 |\n| Cumulative h4 | 0.0461759 → 0.0439161 | 0.0062171 → 0.0022935 | 0.220739 → 0.210740 | 0.506437 → 0.525904 |\n| Marginal h1 | 0.0100171 → 0.0100227 | 0.0078602 → 0.0072882 | 0.142266 → 0.136026 | 0.245258 → 0.246178 |\n| Marginal h2 | 0.043054 → 0.0417639 | 0.0181978 → 0.0149174 | 0.519108 → 0.511632 | 0.431217 → 0.436229 |\n| Marginal h3 | 0.125313 → 0.121985 | 0.0041425 → 0.0033924 | 0.650996 → 0.667735 | 0.743313 → 0.742490 |\n| Marginal h4 | 0.147615 → 0.149286 | 0.0016597 → 0.0004502 | 0.172847 → 0.176660 | 0.783027 → 0.761784 |",
+    "At the 5 percent threshold, cumulative PLLTL and ΔNPLTL remain significant at all four horizons. Marginal PLLTL remains significant at h1 and h2 and nonsignificant at h3 and h4. Marginal ΔNPLTL remains significant at all four horizons. Forecast ΔEXYIELD and LGROWTH remain nonsignificant at every horizon. These threshold classifications do not change. P-value movement alone is not treated as evidence of improved precision.",
+    "The unrun sensitivity cells are table4-matched-growth, table4-gross, table4-complete, table4-complete-no-2011q1, table4-prebridge, table4-lagsod, table4-rate-absorbed, and table4-fe-only. The unrun descriptive cells are desc-base-current, desc-base-h1, desc-base-h2, desc-base-h3, desc-base-h4, desc-matched-current, desc-matched-h1, desc-matched-h2, desc-matched-h3, desc-matched-h4, desc-gross-current, desc-gross-h1, desc-gross-h2, desc-gross-h3, desc-gross-h4, desc-strict-current, desc-strict-h1, desc-strict-h2, desc-strict-h3, desc-strict-h4, desc-prebridge-current, desc-prebridge-h1, desc-prebridge-h2, desc-prebridge-h3, desc-prebridge-h4, desc-lagsod-current, desc-lagsod-h1, desc-lagsod-h2, desc-lagsod-h3, and desc-lagsod-h4. Only table4-baseline was run as a Stata notebook cell."
+  ],
+  "analyses": [
+    {
+      "scope_id": "table4_concurrent / current_t",
+      "key": "s1",
+      "label": "table4_concurrent / current_t",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "no_added_observations",
+      "reason": "The current dependent variable is measured at predictor quarter t. The accepted bank panel and same-year SOD support t through 2013Q4, which was already included in the baseline. Later Philadelphia Fed index values are future outcomes and do not create a later concurrent observation.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the 4,750-observation concurrent fit. The accepted state-quarter dataset has 50 baseline-eligible rows at each 2013 quarter and the current outcome is nonmissing through 2013Q4.",
+        "work/build.sas lines 269 and 621-628 retain bank predictor time t and the current outcome at t. Verified banking and same-year SOD support ends at 2013Q4 and 2013, respectively.",
+        "work/stata.ipynb cell table4-baseline stored m1 and printed EXT_SAMPLE s1 4750 0 2013-12-31. m1 remains present in work/tables/table4_baseline_current_cum1_2.md as the baseline-only column. This row has no extension artifact."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2013-12-31",
+      "requested_end": "2018-12-31",
+      "supported_end": "2013-12-31",
+      "last_added": null,
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4750,
+      "added_n": 0,
+      "native_log": "work/runtime/20261230T124630672841Z/cell_table4-baseline.log",
+      "artifacts": [],
+      "comparison": null
+    },
+    {
+      "scope_id": "table4_cumulative / cum_i1",
+      "key": "s2",
+      "label": "table4_cumulative / cum_i1",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=1 cumulative outcome uses the index at t+1. Extending its future index endpoint through 2014Q1 (2014-03-31) adds predictor origins 2013Q4 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the cumulative h=1 fit. work/design.md records the original predictor-clock endpoint 2013-09-30 and the horizon-specific baseline N of 4700.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=1 outcome at t+1 through 2014Q1.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q4 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m2, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_current_cum1_2.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2013-09-30",
+      "requested_end": "2018-09-30",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4700,
+      "added_n": 50,
+      "artifacts": [
+        "results/tables/table4_baseline_current_cum1_2.md"
+      ],
+      "comparison": "This pooled cumulative h=1 fit adds 50 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q1. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.813",
+          "original": {
+            "estimate": -0.509925,
+            "se": 0.190321,
+            "p": 0.0100171,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": -0.514942,
+            "se": 0.192209,
+            "p": 0.0100227,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.351",
+          "original": {
+            "estimate": -0.119809,
+            "se": 0.0432254,
+            "p": 0.00786024,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": -0.119815,
+            "se": 0.0427883,
+            "p": 0.00728818,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.013",
+          "original": {
+            "estimate": 0.0142113,
+            "se": 0.00952883,
+            "p": 0.142266,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": 0.0145266,
+            "se": 0.00958425,
+            "p": 0.136026,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.002",
+          "original": {
+            "estimate": -0.000689016,
+            "se": 0.000585874,
+            "p": 0.245258,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": -0.000699267,
+            "se": 0.000595767,
+            "p": 0.246178,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s2 4700 50 2013-12-31"
+      }
+    },
+    {
+      "scope_id": "table4_cumulative / cum_i2",
+      "key": "s3",
+      "label": "table4_cumulative / cum_i2",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=2 cumulative outcome uses the index at t+2. Extending its future index endpoint through 2014Q2 (2014-06-30) adds predictor origins 2013Q3 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the cumulative h=2 fit. work/design.md records the original predictor-clock endpoint 2013-06-30 and the horizon-specific baseline N of 4650.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=2 outcome at t+2 through 2014Q2.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q3 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m3, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_current_cum1_2.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2013-06-30",
+      "requested_end": "2018-06-30",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4650,
+      "added_n": 100,
+      "artifacts": [
+        "results/tables/table4_baseline_current_cum1_2.md"
+      ],
+      "comparison": "This pooled cumulative h=2 fit adds 100 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q2. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.779",
+          "original": {
+            "estimate": -0.455108,
+            "se": 0.189242,
+            "p": 0.0199995,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": -0.463753,
+            "se": 0.191687,
+            "p": 0.0193071,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.339",
+          "original": {
+            "estimate": -0.125997,
+            "se": 0.0473016,
+            "p": 0.010431,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": -0.129781,
+            "se": 0.0468432,
+            "p": 0.00788488,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.011",
+          "original": {
+            "estimate": 0.0104364,
+            "se": 0.00862974,
+            "p": 0.232332,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": 0.010631,
+            "se": 0.00870002,
+            "p": 0.227571,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.002",
+          "original": {
+            "estimate": -0.000527875,
+            "se": 0.000514732,
+            "p": 0.310148,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": -0.000538994,
+            "se": 0.000531515,
+            "p": 0.31553,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s3 4650 100 2013-12-31"
+      }
+    },
+    {
+      "scope_id": "table4_cumulative / cum_i3",
+      "key": "s4",
+      "label": "table4_cumulative / cum_i3",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=3 cumulative outcome uses the index at t+3. Extending its future index endpoint through 2014Q3 (2014-09-30) adds predictor origins 2013Q2 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the cumulative h=3 fit. work/design.md records the original predictor-clock endpoint 2013-03-31 and the horizon-specific baseline N of 4600.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=3 outcome at t+3 through 2014Q3.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q2 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m4, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_cum3_4.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2013-03-31",
+      "requested_end": "2018-03-31",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4600,
+      "added_n": 150,
+      "artifacts": [
+        "results/tables/table4_baseline_cum3_4.md"
+      ],
+      "comparison": "This pooled cumulative h=3 fit adds 150 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q3. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.718",
+          "original": {
+            "estimate": -0.402696,
+            "se": 0.185237,
+            "p": 0.0345686,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": -0.412054,
+            "se": 0.188075,
+            "p": 0.0332447,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.323",
+          "original": {
+            "estimate": -0.136029,
+            "se": 0.0480649,
+            "p": 0.00672814,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": -0.142697,
+            "se": 0.0478182,
+            "p": 0.00442548,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.008",
+          "original": {
+            "estimate": 0.00495245,
+            "se": 0.00787981,
+            "p": 0.532596,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": 0.00531896,
+            "se": 0.00798082,
+            "p": 0.508238,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.002",
+          "original": {
+            "estimate": -0.000431488,
+            "se": 0.000571812,
+            "p": 0.454102,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": -0.000443326,
+            "se": 0.000594701,
+            "p": 0.459554,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s4 4600 150 2013-12-31"
+      }
+    },
+    {
+      "scope_id": "table4_cumulative / cum_i4",
+      "key": "s5",
+      "label": "table4_cumulative / cum_i4",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=4 cumulative outcome uses the index at t+4. Extending its future index endpoint through 2014Q4 (2014-12-31) adds predictor origins 2013Q1 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the cumulative h=4 fit. work/design.md records the original predictor-clock endpoint 2012-12-31 and the horizon-specific baseline N of 4550.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=4 outcome at t+4 through 2014Q4.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q1 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m5, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_cum3_4.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2012-12-31",
+      "requested_end": "2017-12-31",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4550,
+      "added_n": 200,
+      "artifacts": [
+        "results/tables/table4_baseline_cum3_4.md"
+      ],
+      "comparison": "This pooled cumulative h=4 fit adds 200 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q4. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.657",
+          "original": {
+            "estimate": -0.363942,
+            "se": 0.177908,
+            "p": 0.0461759,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": -0.372794,
+            "se": 0.180246,
+            "p": 0.0439161,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.309",
+          "original": {
+            "estimate": -0.133193,
+            "se": 0.046579,
+            "p": 0.00621713,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": -0.143769,
+            "se": 0.0446824,
+            "p": 0.00229347,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.010",
+          "original": {
+            "estimate": 0.00796776,
+            "se": 0.00642361,
+            "p": 0.220739,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": 0.00820782,
+            "se": 0.00647232,
+            "p": 0.21074,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.001",
+          "original": {
+            "estimate": -0.000397077,
+            "se": 0.00059326,
+            "p": 0.506437,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": -0.000395304,
+            "se": 0.000618787,
+            "p": 0.525904,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s5 4550 200 2013-12-31"
+      }
+    },
+    {
+      "scope_id": "table4_marginal / marg_i1",
+      "key": "s6",
+      "label": "table4_marginal / marg_i1",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=1 marginal outcome uses the index at t+1. Extending its future index endpoint through 2014Q1 (2014-03-31) adds predictor origins 2013Q4 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the marginal h=1 fit. work/design.md records the original predictor-clock endpoint 2013-09-30 and the horizon-specific baseline N of 4700.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=1 outcome at t+1 through 2014Q1.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q4 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m6, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_marg1_4.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2013-09-30",
+      "requested_end": "2018-09-30",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4700,
+      "added_n": 50,
+      "artifacts": [
+        "results/tables/table4_baseline_marg1_4.md"
+      ],
+      "comparison": "This pooled marginal h=1 fit adds 50 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q1. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.813",
+          "original": {
+            "estimate": -0.509925,
+            "se": 0.190321,
+            "p": 0.0100171,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": -0.514942,
+            "se": 0.192209,
+            "p": 0.0100227,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.351",
+          "original": {
+            "estimate": -0.119809,
+            "se": 0.0432254,
+            "p": 0.00786024,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": -0.119815,
+            "se": 0.0427883,
+            "p": 0.00728818,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.013",
+          "original": {
+            "estimate": 0.0142113,
+            "se": 0.00952883,
+            "p": 0.142266,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": 0.0145266,
+            "se": 0.00958425,
+            "p": 0.136026,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.002",
+          "original": {
+            "estimate": -0.000689016,
+            "se": 0.000585874,
+            "p": 0.245258,
+            "n": 4700.0
+          },
+          "extended": {
+            "estimate": -0.000699267,
+            "se": 0.000595767,
+            "p": 0.246178,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s6 4700 50 2013-12-31"
+      }
+    },
+    {
+      "scope_id": "table4_marginal / marg_i2",
+      "key": "s7",
+      "label": "table4_marginal / marg_i2",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=2 marginal outcome uses the index at t+2. Extending its future index endpoint through 2014Q2 (2014-06-30) adds predictor origins 2013Q3 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the marginal h=2 fit. work/design.md records the original predictor-clock endpoint 2013-06-30 and the horizon-specific baseline N of 4650.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=2 outcome at t+2 through 2014Q2.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q3 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m7, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_marg1_4.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2013-06-30",
+      "requested_end": "2018-06-30",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4650,
+      "added_n": 100,
+      "artifacts": [
+        "results/tables/table4_baseline_marg1_4.md"
+      ],
+      "comparison": "This pooled marginal h=2 fit adds 100 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q2. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.748",
+          "original": {
+            "estimate": -0.404788,
+            "se": 0.194879,
+            "p": 0.043054,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": -0.412265,
+            "se": 0.19719,
+            "p": 0.0417639,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.332",
+          "original": {
+            "estimate": -0.137408,
+            "se": 0.056236,
+            "p": 0.0181978,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": -0.140587,
+            "se": 0.0557139,
+            "p": 0.0149174,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.008",
+          "original": {
+            "estimate": 0.00645848,
+            "se": 0.00994521,
+            "p": 0.519108,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": 0.00659959,
+            "se": 0.00998244,
+            "p": 0.511632,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.001",
+          "original": {
+            "estimate": -0.000366467,
+            "se": 0.000461741,
+            "p": 0.431217,
+            "n": 4650.0
+          },
+          "extended": {
+            "estimate": -0.000374464,
+            "se": 0.000477021,
+            "p": 0.436229,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s7 4650 100 2013-12-31"
+      }
+    },
+    {
+      "scope_id": "table4_marginal / marg_i3",
+      "key": "s8",
+      "label": "table4_marginal / marg_i3",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=3 marginal outcome uses the index at t+3. Extending its future index endpoint through 2014Q3 (2014-09-30) adds predictor origins 2013Q2 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the marginal h=3 fit. work/design.md records the original predictor-clock endpoint 2013-03-31 and the horizon-specific baseline N of 4600.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=3 outcome at t+3 through 2014Q3.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q2 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m8, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_marg1_4.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2013-03-31",
+      "requested_end": "2018-03-31",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4600,
+      "added_n": 150,
+      "artifacts": [
+        "results/tables/table4_baseline_marg1_4.md"
+      ],
+      "comparison": "This pooled marginal h=3 fit adds 150 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q3. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.589",
+          "original": {
+            "estimate": -0.295172,
+            "se": 0.189273,
+            "p": 0.125313,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": -0.301321,
+            "se": 0.191469,
+            "p": 0.121985,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.304",
+          "original": {
+            "estimate": -0.166245,
+            "se": 0.0552668,
+            "p": 0.0041425,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": -0.17046,
+            "se": 0.0553495,
+            "p": 0.00339237,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.004",
+          "original": {
+            "estimate": -0.0056685,
+            "se": 0.0124536,
+            "p": 0.650996,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": -0.00541007,
+            "se": 0.0125273,
+            "p": 0.667735,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.002",
+          "original": {
+            "estimate": -0.000237296,
+            "se": 0.000720549,
+            "p": 0.743313,
+            "n": 4600.0
+          },
+          "extended": {
+            "estimate": -0.000244554,
+            "se": 0.000740127,
+            "p": 0.74249,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s8 4600 150 2013-12-31"
+      }
+    },
+    {
+      "scope_id": "table4_marginal / marg_i4",
+      "key": "s9",
+      "label": "table4_marginal / marg_i4",
+      "sample_ids": [
+        "state-quarter-panel"
+      ],
+      "status": "extended_partial",
+      "reason": "The h=4 marginal outcome uses the index at t+4. Extending its future index endpoint through 2014Q4 (2014-12-31) adds predictor origins 2013Q1 through 2013Q4. Bank predictors and same-year SOD remain capped at 2013Q4 and 2013, so no predictor quarter after 2013Q4 enters the fit.",
+      "source_evidence": [
+        "Paper Table 4 on page 21 reports the marginal h=4 fit. work/design.md records the original predictor-clock endpoint 2012-12-31 and the horizon-specific baseline N of 4550.",
+        "work/build.sas lines 529-531 verify 50-state Philadelphia Fed index support through 2014Q4. Lines 621-628 retain predictor t at or before 2013Q4 and permit the h=4 outcome at t+4 through 2014Q4.",
+        "Accepted input checks verify the 2013Q4 FDIC financial file and all 2013 June SOD partitions. The state-quarter panel has 50 baseline-eligible state rows at each new origin quarter from 2013Q1 through 2013Q4.",
+        "work/stata.ipynb cell table4-baseline stores m9, absorbs state_id and quarter, and clusters by state_id and quarter. The fit-specific e(sample) marker on predictor quarter t is recorded in the native log. The new aggregate table is work/tables/table4_baseline_marg1_4.md."
+      ],
+      "original_begin": "1990-06-30",
+      "original_end": "2012-12-31",
+      "requested_end": "2017-12-31",
+      "supported_end": "2013-12-31",
+      "last_added": "2013-12-31",
+      "count_unit": "state-quarter predictor observation at quarter t",
+      "original_n": 4550,
+      "added_n": 200,
+      "artifacts": [
+        "results/tables/table4_baseline_marg1_4.md"
+      ],
+      "comparison": "This pooled marginal h=4 fit adds 200 eligible state-quarter predictor origins through 2013Q4 and uses future index outcomes through 2014Q4. The pooled comparison cannot isolate a separate fit on those added origins or establish stability in a standalone post-2013 predictor sample.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "PLLTL",
+          "published": "–0.466",
+          "original": {
+            "estimate": -0.240941,
+            "se": 0.163766,
+            "p": 0.147615,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": -0.241497,
+            "se": 0.164835,
+            "p": 0.149286,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔNPLTL",
+          "published": "–0.280",
+          "original": {
+            "estimate": -0.129641,
+            "se": 0.0389403,
+            "p": 0.0016597,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": -0.147594,
+            "se": 0.0392296,
+            "p": 0.000450235,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "ΔEXYIELD",
+          "published": "0.016",
+          "original": {
+            "estimate": 0.0163505,
+            "se": 0.0118201,
+            "p": 0.172847,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": 0.016149,
+            "se": 0.01178,
+            "p": 0.17666,
+            "n": 4750.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "LGROWTH",
+          "published": "0.000",
+          "original": {
+            "estimate": -0.000203254,
+            "se": 0.000734055,
+            "p": 0.783027,
+            "n": 4550.0
+          },
+          "extended": {
+            "estimate": -0.000231153,
+            "se": 0.000758293,
+            "p": 0.761784,
+            "n": 4750.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "sha256": "65a0e690cec280d80ae3c749aa6cbf6516a96379da589a1b2537b789473d8f87",
+        "marker": "EXT_SAMPLE s9 4550 200 2013-12-31"
+      }
+    }
+  ],
+  "outcome": "extended_partial",
+  "counts": {
+    "extended_partial": 8,
+    "no_added_observations": 1
+  },
+  "prior_gaps": [
+    "The accepted source roster starts at 908,341 bank-quarter records before study screens, 6,521 below the paper’s 914,862 starting count.",
+    "The revised Philadelphia Fed coincident-index growth already has SD 0.773112% for the 4,750-observation current window, versus 0.901% in Table 3, before bank merges.",
+    "The 2011–2013 foreign-interest component is missing for most bank reports. The primary gross-definition sensitivity uses observed domestic interest as an explicitly flagged proxy; it does not treat missing foreign income as zero. A separate strict complete-component panel is reported.",
+    "The Call-to-FDIC financial bridge is checked at 2009Q4 but is not exact for all banks; the 2010Q4 predictor cutoff reports the effect of excluding post-bridge bank observations.",
+    "The assigned 1989Q4 Call file supports balance lags but not a quarterly 1989Q4 income amount because 1989Q3 YTD income is outside the assigned window. Thus the first change in excess yield, 1990Q1, is missing and the Table 4 common estimation window begins at 1990Q2.",
+    "The credit-card special-description field is not present in the 1989Q4–1993Q4 Call archives. Those early observations cannot receive the paper’s special-description exclusion.",
+    "Table 4 Equation (1) describes loan interest and fee income, while Table 3 and Appendix A specify net interest income. The 2009Q4 cross-source check supports NIM as the continuation of RIAD4074, but the reconstructed bank-level yield moments more closely match gross RIAD4010. The baseline follows Table 3 and Appendix A, with a gross-income specification reported separately.",
+    "All nine baseline regressions report a non-positive-semidefinite two-way cluster covariance warning and apply the Cameron–Gelbach–Miller adjustment. The corrected covariance matrix underlies the reported two-sided p-values; each fit has 50 state clusters and 91–95 occupied calendar-quarter clusters."
+  ],
+  "worker": {
+    "agent": "luna_077",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "max",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/jar-76b61760c0c9.json",
+    "models": "output/models/records/jar-76b61760c0c9.json",
+    "predecessor": "output/reproductions/packages/jar-76b61760c0c9/attempt_02/outcome.json",
+    "feasibility": "output/feasibility_execution/packages/jar-76b61760c0c9/assessment.json"
+  },
+  "input_hashes": {
+    "sample": "e59b082061c08702453b9b493f25ee3685146c2618bee4748d080721575f75f6",
+    "models": "9c1436be99909c983225d5f113c52b88bee64c74b65c710cd243139f6a1111fd",
+    "predecessor": "f570c6aafb7f3b16c2d2256c152d5e510779806b1191d027c89fd57e29f3cd5c",
+    "feasibility": "fb5795df07ee4c6b3454ed2188699a2f67bbc5706c5cca225aed37139694c175"
+  },
+  "skill_files": {
+    "SKILL.md": "0aa816079b0c733d7330367668222ebcb5d325747384187c3aaa4c87f17376ea",
+    "references/deposit-replay.md": "61bc52b07289d3aa16154dced46f60a1074a1c6b86caba3bc52983de6300ce0f",
+    "references/report.md": "08728ad4ceedf07a80c1d4025ed5fcb5dcc738f35a3fd2cffac21b6e3835b56e"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:ca2cd3d22d83645989c0ffb8f6942ff299936dbf930204afe5d392e66a726e71",
+    "sha256": "ca2cd3d22d83645989c0ffb8f6942ff299936dbf930204afe5d392e66a726e71",
+    "ok": true,
+    "state_sha256": "691b6b4f31471f773d39977e1c32e35c9a5ed15c5d4ce950047d698374ed2699",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "FRB.RATES_MONTHLY",
+        "path": "${ACCTREPL_SAS_ROOT}/frb/rates_monthly.sas7bdat",
+        "bytes": 983040,
+        "mtime_ns": 1764950594183060951
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "fde1045d0f4f646905643b2cd175fdb731e2c7a207c335298c31927783abcbfa",
+      "work/stata.ipynb": "b2c9cbdded7d293a350059aeff1482b9d1a40dfee31c29b04c4626cf942875f4",
+      "work/submission.json": "0a11e8ee38401e0fcdfb98886981b14988c98090f622ca77908842f3d26e6311"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "fde1045d0f4f646905643b2cd175fdb731e2c7a207c335298c31927783abcbfa",
+      "predecessor": "output/reproductions/packages/jar-76b61760c0c9/attempt_02/build.sas",
+      "predecessor_sha256": "fd2bd3ad9025c057cba151ab9d8105e0625d5b64f7262a1150e021f2091f535f"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "b2c9cbdded7d293a350059aeff1482b9d1a40dfee31c29b04c4626cf942875f4",
+      "predecessor": "output/reproductions/packages/jar-76b61760c0c9/attempt_02/stata.ipynb",
+      "predecessor_sha256": "97ddceb59a561761ee64a9e7ffd608d2ef6084468622e308b8909079a73ca75f"
+    }
+  ]
+}

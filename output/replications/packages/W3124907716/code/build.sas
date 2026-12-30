@@ -10,8 +10,8 @@ libname crsp "%sysget(ACCTREPL_SAS_ROOT)/crsp/a_ccm" access=readonly;
 libname crspstk "%sysget(ACCTREPL_SAS_ROOT)/crsp/a_stock" access=readonly;
 libname outdata "data";
 
-/* Current-vintage annual Compustat input. The envelope retains t-2 and t+1
-   history for the pooled FY1994-2005 Tables 2/3 and FY1994-2004 Table 4. */
+/* Current-vintage annual Compustat input. The fiscal-year envelope retains
+   t-2 and t+1 history for the assigned forward-looking model. */
 proc sql;
   create table work.comp_src as
   select gvkey, iid, hiid, datadate, fyear, fic, curcd, sich, indfmt, consol, popsrc, datafmt,
@@ -43,14 +43,6 @@ data _null_;
     abort cancel;
   end;
 run;
-proc sql;
-  title 'Screened Compustat fiscal-year source coverage';
-  select fyear, count(*) as source_rows,
-         min(datadate) as first_datadate format=date9.,
-         max(datadate) as last_datadate format=date9.
-  from work.comp_src group by fyear order by fyear;
-  title;
-quit;
 
 data work.compbase;
   set work.comp_src;
@@ -76,13 +68,13 @@ data work.price_key;
 run;
 data work.sec_marker;
   set secmth.sec_mth(keep=gvkey iid datadate primiss);
-  where datadate between '01JAN1992'd and '31DEC2005'd;
+  where datadate between '01JAN1992'd and '31MAY2005'd;
   iid=upcase(strip(iid));
   primiss=upcase(strip(primiss));
 run;
 data work.sec_mthprice;
   set secmth.sec_mthprc(keep=gvkey iid datadate prccm curcdm);
-  where datadate between '01JAN1992'd and '31DEC2005'd;
+  where datadate between '01JAN1992'd and '31MAY2005'd;
   curcdm=upcase(strip(curcdm));
   iid=upcase(strip(iid));
 run;
@@ -173,7 +165,7 @@ options msglevel=i;
       data work.sec_part;
         set secmth.sec_dprc(keep=gvkey iid datadate curcdd prccd
             where=(gvkey in (&keylist)
-              and datadate between '01JAN1992'd and '31DEC2005'd)
+              and datadate between '01JAN1992'd and '31MAY2005'd)
             idxname=gvkey);
       run;
       %if &first_price_bucket=1 %then %do;
@@ -195,7 +187,7 @@ data work.sec_prc;
 run;
 data work.market_days;
   set crspstk.dsi(keep=date);
-  where date between '01JAN1992'd and '31DEC2005'd;
+  where date between '01JAN1992'd and '31MAY2005'd;
 run;
 proc sql;
   create table work.daily_date as
@@ -322,14 +314,14 @@ quit;
    12-month average rate for income-statement/cash-flow items. */
 data work.dly_src;
   set ccy.g_exrt_dly(keep=datadate tocurd exrattpd fromcurd exratd);
-  where datadate between '01JAN1992'd and '31DEC2006'd;
+  where datadate between '01JAN1992'd and '31MAY2007'd;
   tocurd=upcase(strip(tocurd));
   fromcurd=upcase(strip(fromcurd));
   exrattpd=upcase(strip(exrattpd));
 run;
 data work.mth_src;
   set ccy.g_exrt_mth(keep=datadate tocurm fromcurm exrat12m);
-  where datadate between '01JAN1992'd and '31DEC2006'd;
+  where datadate between '01JAN1992'd and '31MAY2007'd;
   tocurm=upcase(strip(tocurm));
   fromcurm=upcase(strip(fromcurm));
 run;
@@ -434,15 +426,6 @@ proc sql;
   from work.price_final group by price_status_group order by price_status_group;
   select price_status, count(*) as price_keys
   from work.price_final group by price_status order by price_status;
-  title 'Historical-price route coverage by fiscal year';
-  select fyear, count(*) as price_keys,
-         sum(month_price_ok=1) as verified_monthly,
-         sum(price_status='HIID_DAILY_EXACT') as verified_daily_exact,
-         sum(price_status='HIID_DAILY_CLOSURE') as verified_daily_closure,
-         sum(price_cur_verified=1) as total_verified,
-         sum(price_cur_verified ne 1) as unresolved
-  from work.price_final where fyear between 1993 and 2004
-  group by fyear order by fyear;
   title 'Currency pair availability';
   select count(*) as needed_currency_codes from work.ccy_need;
   select count(*) as daily_pair_date_candidates,
@@ -458,15 +441,6 @@ proc sql;
          sum(missing(src_type) or missing(tgt_type)) as dec1999_blank_leg_provenance,
          sum(src_type ne tgt_type) as dec1999_mixed_leg_provenance
   from work.dly_fx where datadate='31DEC1999'd;
-  title 'Positive GBP currency-rate source coverage by calendar year';
-  select year(datadate) as calendar_year, count(*) as positive_daily_GBP_quotes,
-         count(distinct datadate) as daily_quote_dates
-  from work.dly_src where fromcurd='GBP' and exratd>0
-  group by calculated calendar_year order by calculated calendar_year;
-  select year(datadate) as calendar_year, count(*) as positive_monthly_GBP_quotes,
-         count(distinct datadate) as monthly_quote_dates
-  from work.mth_src where fromcurm='GBP' and exrat12m>0
-  group by calculated calendar_year order by calculated calendar_year;
   title;
 quit;
 
@@ -736,16 +710,6 @@ proc sql noprint;
         group by gvkey, fyear having count(*) > 1);
 quit;
 %put NOTE: IBES last-summary rows=&ibes_n ticker-PERMNO linked=&ibes_link_n GVKEY linked=&ibes_gvkey_n Compustat unique matches=&ibes_match_n ambiguous GVKEY-year keys excluded=&ibes_dup;
-proc sql;
-  title 'Current IBES forecast support by fiscal-period year';
-  select year(fpedats) as fpedats_year, count(*) as last_summary_rows,
-         min(fpedats) as first_fpedats format=date9.,
-         max(fpedats) as last_fpedats format=date9.
-  from work.ibes_last group by calculated fpedats_year order by calculated fpedats_year;
-  select fyear, count(*) as unique_comp_forecast_matches
-  from work.forecast group by fyear order by fyear;
-  title;
-quit;
 
 proc sql;
   create table work.measures_ibes as
@@ -1131,10 +1095,6 @@ proc sql;
   select count(*) as forward_accrual_groups from work.fl_groups;
   title 'Final sample sizes before Stata handoff';
   select target, count(*) as n from work.mj_final group by target order by target;
-  select target, fyear, count(*) as n
-  from work.mj_final group by target, fyear order by target, fyear;
   select target, count(*) as n from work.fl_final group by target order by target;
-  select target, fyear, count(*) as n
-  from work.fl_final group by target, fyear order by target, fyear;
 quit;
 title;

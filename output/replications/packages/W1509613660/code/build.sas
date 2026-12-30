@@ -496,7 +496,7 @@ proc sql;
            sum(has_prev and permno ne prev_permno and fpi='1' and pdf='P')
                as n_fy1primary_permno_transitions,
            sum(has_prev and permno ne prev_permno and actdats between
-                '01jan1990'd and '31dec1999'd) as n_test_period_permno_transitions,
+               '01jan1990'd and '31dec1999'd) as n_test_period_permno_transitions,
            sum(revision_unknown=1) as n_unknown_after_guards
     from det_seq;
 quit;
@@ -582,7 +582,7 @@ proc sql;
     create table fyr_card as
     select gvkey, min(fyr) as fyr, count(distinct fyr) as n_fyr, count(*) as n_periods
     from funda_unique
-     where year(datadate) between 1988 and 1999 and not missing(fyr)
+    where year(datadate) between 1988 and 1999 and not missing(fyr)
     group by gvkey;
 
     create table stable_fyr as
@@ -622,7 +622,7 @@ data ib_hist;
     set det_seq;
     where fpi='1' and pdf='P' and not missing(report_curr)
           and not missing(analys) and analys>0
-           and year(actdats) between 1988 and 1999 and hist_forecast=1;
+          and year(actdats) between 1988 and 1999 and hist_forecast=1;
 run;
 
 proc sql;
@@ -857,13 +857,13 @@ proc sql;
       on e.permno=f.permno and e.fpedats=f.datadate
     where e.fpi='1' and e.pdf='P' and not missing(e.report_curr)
       and not missing(f.curcd)
-       and year(e.actdats) between 1988 and 1999
-     group by f.gvkey, calculated calyear;
+      and year(e.actdats) between 1988 and 1999
+    group by f.gvkey, calculated calyear;
 
     create table broker_ok as
     select gvkey, count(*) as n_years, min(n_brokers) as min_brokers
-     from broker_year where n_brokers>=5
-     group by gvkey having count(*)=12;
+    from broker_year where n_brokers>=5
+    group by gvkey having count(*)=12;
 
     create table main0 as
     select e.*, f.gvkey, f.epspx as target_epspx, f.curcd as target_curcd,
@@ -933,7 +933,7 @@ run;
 data all_revisions;
     set det_seq;
     where (changed=1 or revision_unknown=1) and measure='EPS'
-       and actdats between '15dec1989'd and '15jan2000'd
+      and actdats between '15dec1989'd and '15jan2000'd
       and not missing(evsess);
 run;
 proc sql;
@@ -968,7 +968,7 @@ quit;
 
 data earn_raw;
     set comp.fundq (keep=gvkey datadate fqtr rdq indfmt consol popsrc datafmt
-                     where=(rdq >= '15dec1989'd and rdq <= '15jan2000'd
+                    where=(rdq >= '15dec1989'd and rdq <= '15jan2000'd
                            and indfmt='INDL' and consol='C'
                            and popsrc='D' and datafmt='STD'));
     gvkey=strip(gvkey);
@@ -982,8 +982,8 @@ proc sql;
     create table div_raw as
     select permno, permco, dclrdt
     from crsp.dseall
-     where not missing(dclrdt) and dclrdt >= '15dec1989'd
-       and dclrdt <= '15jan2000'd;
+    where not missing(dclrdt) and dclrdt >= '15dec1989'd
+      and dclrdt <= '15jan2000'd;
 
     create table div_dates0 as
     select distinct d.permco, d.dclrdt, c.session
@@ -1118,7 +1118,7 @@ proc sql;
     select report_curr, prev_curr, count(*) as n_rows
     from det_seq where has_prev=1 and report_curr ne prev_curr
     group by report_curr, prev_curr;
-     select count(*) as n_detail_1987_2002,
+    select count(*) as n_detail_1987_2002,
            count(distinct ticker) as n_tickers
     from det_raw;
     select count(*) as n_detail_linked,
@@ -1196,54 +1196,3 @@ quit;
 proc freq data=outlib.reg;
     tables superior normal inferior / missing;
 run;
-
-/* Aggregate only: verify the date support of the current local source route. */
-title "Aggregate date coverage for the pooled extension inputs";
-proc sql;
-    select 'IBES.DETU_EPSUS raw EPS' as source length=64,
-           count(*) as n_rows, min(actdats) as first_date format=date9.,
-           max(actdats) as last_date format=date9. from det_raw;
-    select 'IBES Detail joined to WRDSAPPS.IBCRSPHIST' as source length=64,
-           count(*) as n_rows, min(actdats) as first_date format=date9.,
-           max(actdats) as last_date format=date9. from det_linked0;
-    select 'IBES.STATSUMU_EPSUS annual primary' as source length=64,
-           count(*) as n_rows, min(statpers) as first_date format=date9.,
-           max(statpers) as last_date format=date9. from summ_raw;
-    select 'COMP.FUNDA standardized annual' as source length=64,
-           count(*) as n_rows, min(datadate) as first_date format=date9.,
-           max(datadate) as last_date format=date9. from funda0;
-    select 'Dated SEC_IDHIST/SEC_HISTORY/DSENAMES issue candidates' as source length=64,
-           count(*) as n_rows, min(datadate) as first_date format=date9.,
-           max(datadate) as last_date format=date9. from funda_issue0;
-    select 'Annual fundamentals with dated security links' as source length=64,
-           count(*) as n_rows, min(datadate) as first_date format=date9.,
-           max(datadate) as last_date format=date9. from funda_linked;
-    select 'COMP.FUNDQ annual actual availability RDQ' as source length=64,
-           count(*) as n_rows, min(rdq) as first_date format=date9.,
-           max(rdq) as last_date format=date9. from q4_raw;
-    select 'IBES historical forecasts scored' as source length=64,
-           count(*) as n_rows, min(actdats) as first_date format=date9.,
-           max(actdats) as last_date format=date9. from hist_scored0;
-    select 'COMP.FUNDQ earnings-event RDQ' as source length=64,
-           count(*) as n_rows, min(rdq) as first_date format=date9.,
-           max(rdq) as last_date format=date9. from earn_raw;
-    select 'CRSP.DSF relevant PERMNO daily rows' as source length=64,
-           count(*) as n_rows, min(date) as first_date format=date9.,
-           max(date) as last_date format=date9. from crsp_small;
-    select 'CRSP.DSI value-weighted market returns' as source length=64,
-           count(*) as n_rows, min(date) as first_date format=date9.,
-           max(date) as last_date format=date9. from market0;
-    select 'CRSP.DSEALL dividend declaration dates' as source length=64,
-           count(*) as n_rows, min(dclrdt) as first_date format=date9.,
-           max(dclrdt) as last_date format=date9. from div_raw;
-    select 'COMP.G_EXRT_DLY GBP cross-rates' as source length=64,
-           count(*) as n_rows, min(fxdate) as first_date format=date9.,
-           max(fxdate) as last_date format=date9. from fx_dly_cross0;
-    select 'COMP.G_EXRT_MTH GBP annual-flow cross-rates' as source length=64,
-           count(*) as n_rows,
-           min(mdy(mod(monthkey,100),1,floor(monthkey/100)))
-               as first_date format=date9.,
-           max(mdy(mod(monthkey,100),1,floor(monthkey/100)))
-               as last_date format=date9. from fx_mth_cross0;
-quit;
-title;

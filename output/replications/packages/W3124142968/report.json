@@ -1,0 +1,484 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "Accounting Conservatism and Stock Price Crash Risk: Firm‐level Evidence",
+  "doi": "10.1111/1911-3846.12112",
+  "route": "reconstruction",
+  "paper_id": "W3124142968",
+  "years": 5,
+  "sources_checked": [
+    "COMP.FUNDA current local member (modified 2026-07-22 15:44:45 SGT): accepted-format annual coverage FY1959–2015; direct FY2008–2013 aggregate confirms FY2013 actual DATADATE through 31 May 2014. The build excludes repeated GVKEY–FYEAR keys.",
+    "CRSP.DSF current local member (modified 2025-12-06 00:08:51 SGT): daily stock RET, PRC, SHROUT coverage across full calendar dates through 31 December 2015; 2014 has 252 daily dates.",
+    "CRSP.DSI current local member (modified 2025-12-06 00:11:50 SGT): VWRETD observed on every session through 31 December 2015; 2014 has 252 market sessions.",
+    "CRSP.MSF current local member (modified 2025-12-06 00:12:12 SGT): twelve monthly dates per calendar year through 2015, including FY2012 fiscal-close and turnover support.",
+    "CRSP.CCMXPF_LINKTABLE current local member (modified 2026-08-14 18:53:02 SGT): effective-dated accepted LC/LU P/C links; for unique accepted-format FY2012 and FY2013 Compustat keys, 5,303 and 5,374 respectively have one best-ranked date-valid PERMNO at the fiscal close, with no best-rank ambiguity.",
+    "CRSP.DSENAMES current local member (modified 2025-12-06 00:06:42 SGT): SICCD name intervals cover PERMNO-date keys intersecting 2008–2015. For missing-SICH keys with unique date-valid links, 597 FY2013 keys have unique positive SICCD support under the accepted rule.",
+    "Read-only aggregate SAS source listings: coverage.lst, linked_keys.lst, and named_sic_v2.lst in the job scratch folder. Current member modification dates are file metadata, distinct from observation dates; source files have no pinned SHA-256 in preparation.json."
+  ],
+  "changes": [
+    "Extended the annual source and helper bounds through FY2013, the year-ahead source needed by FY2012 crash outcomes and ROA(t+1), while the model observation period stays FY1964–FY2012. Extended the CF industry-year input one year through FY2013 to preserve the accepted one-year input margin; the FY2012 median remains grouped by FYEAR and SIC2.",
+    "Extended the CRSP monthly and daily source date filters through 31 December 2014. The latest observed FY2013 Compustat close is 31 May 2014; its three-month crash window ends 31 August 2014, and the weekly market model uses two additional future index weeks. The December bound covers those leads.",
+    "Added a tail diagnostic to each assigned Stata fit that restores M1 and reports e(sample) firm-year counts through FY2007, after FY2007, and its last contributing fyear.",
+    "Corrected the relocated Stata ADO path in all notebook cells to ../../../../../../../output/reproductions/resources/ado; this resolves to the repository ADO directory and exists from JOB/work."
+  ],
+  "limitations": [
+    "The six native fits are extended_full through FY2012. Tables 3 and 4 first contribute at FY1964. Table 5 first contributes at FY1965 because the accepted five-year CSCORE window has only four years at FY1964. Counts and last years are reported per row.",
+    "Historical accepted post-singleton N was 127,496 for Table 3 and 90,851 for Table 4. Current pooled fits contain 127,749 and 91,036 original-period observations. Those increases are exactly 253 and 185. The accepted handoff and current pooled handoff match all 379,590 (gvkey,fyear) keys through FY2007 with unchanged eligibility flags. The pooled `reghdfe` fits assess each firm’s singleton status across the entire longer panel. Some historical singletons now have later observations and remain in the pooled estimates. Historical accepted Table 5 N=126,914 is unchanged. Small floating-point differences are documented in work/scratch/postrun.md.",
+    "Historical published-count and accepted-reproduction discrepancies in prior_gaps remain unresolved. No screens changed to reduce them. Only the six assigned column-(2) baselines were extended. The accepted market-value, CSCORE-definition, ROA, outcome-window and control-timing sensitivity cells remain intact and historical.",
+    "Current COMP.FUNDA has one repeated accepted-format GVKEY–FYEAR key in each of FY2010–FY2013. DATADATE and PRCC_F differ within each duplicate. AJEX also differs in FY2010. The accepted build excludes every repeated key and selects no row. It found no duplicate CRSP PERMNO-month or PERMNO-day keys. It reports 129 ambiguous best-rank GVKEY-week links across the full build period without a year breakdown. The accepted code excludes ambiguous weeks. The current best-ranked fiscal-close link check has no multiple-PERMNO keys in FY2008–FY2013.",
+    "The SAS build has one diagnostic: the accepted binding guard’s unused uninitialized `f` variable at build.sas line 6. It has no ERROR or NOEXEC. Current Table 3 and Table 4 logs have no non-PSD covariance warning and report finite F statistics. The historical accepted run recorded non-PSD covariance and missing omnibus F for those tables. Their estimation code is unchanged. Table 5A still reports a non-PSD raw vce2way covariance and no omnibus Wald chi-square. Table 5C still reports a non-PSD multiway covariance and no omnibus F. The individual coefficient tests keep their native reference distributions.",
+    "The accepted sample loses its initial incomplete five-year CSCORE window at FY1964. The base score has full-rank five-year first-stage support through FY2012. The date inventory and source checks are in work/scratch/dates.md. Post-run counts, duplicates and inference are in work/scratch/postrun.md. Current local source members have modification-time evidence but no pinned SHA-256 in preparation.json.",
+    "Archived job W3124142968-1 had a truncated SHA-256 citation for work/tables/table4a_crash_baseline.csv, and this copy restores the complete receipt-verified digest with no analytical changes."
+  ],
+  "analyses": [
+    {
+      "scope_id": "basu_crash / table3_panel_a_col2",
+      "key": "s1",
+      "label": "basu_crash / table3_panel_a_col2",
+      "sample_ids": [
+        "crsp_compustat_panel"
+      ],
+      "status": "extended_full",
+      "reason": "Assigned Table 3 Panel A column (2), the baseline Basu crash-risk fit. Preserve the accepted firm fixed effects, two-way clustering, annual return and t+1 post-close CRASH definition while extending the predictor fiscal year to 2012.",
+      "source_evidence": [
+        "Accepted sample and model records map this row to crsp_compustat_panel, Table 3 Panel A column (2). Paper pp. 14–17, 39, and 41; work/design.md, “Crash measures and timing” and “Six estimators.”",
+        "Prelaunch source evidence: coverage.lst and linked_keys.lst; current COMP.FUNDA through FY2013 and CRSP.DSF/DSI windows through 2014.",
+        "Current native marker EXT_SAMPLE s1 127749 17612 2012 and log work/runtime/20261229T233349396794Z/cell_fit-table3a-crash.log (SHA-256 d0921c89fc044a4f26b38f24fcbb404fd09e9b4d23bbf7fb97d05fb4531eb467); fresh aggregate table work/tables/table3a_crash_baseline.csv (SHA-256 0bb4f5313933556966afab114f2cc6b65ea859569a542eadc79935e9094d68dd) reports the pooled N. Historical accepted original-period sample counts are described separately in work/scratch/postrun.md."
+      ],
+      "original_begin": 1964,
+      "original_end": 2007,
+      "requested_end": 2012,
+      "supported_end": 2012,
+      "last_added": 2012,
+      "count_unit": "firm-year observations",
+      "original_n": 127749,
+      "added_n": 17612,
+      "artifacts": [
+        "results/tables/table3a_crash_baseline.csv"
+      ],
+      "comparison": "The model and coefficient units are unchanged. The pooled firm fixed-effects fit assesses singleton status across the entire FY1964–FY2012 panel. The coefficient stays negative, grows in magnitude (historical accepted estimate -0.0185478; pooled estimate -0.0346175), and has p=.0838.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CRASH_{t+1} × D_t × R_t",
+          "published": "−0.028",
+          "original": {
+            "estimate": -0.0185478,
+            "se": 0.022194,
+            "p": 0.407937,
+            "n": 127496.0
+          },
+          "extended": {
+            "estimate": -0.0346175,
+            "se": 0.0196064,
+            "p": 0.0838196,
+            "n": 145361.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:d0921c89fc044a4f26b38f24fcbb404fd09e9b4d23bbf7fb97d05fb4531eb467",
+        "sha256": "d0921c89fc044a4f26b38f24fcbb404fd09e9b4d23bbf7fb97d05fb4531eb467",
+        "marker": "EXT_SAMPLE s1 127749 17612 2012"
+      }
+    },
+    {
+      "scope_id": "basu_ncskew / table3_panel_b_col2",
+      "key": "s2",
+      "label": "basu_ncskew / table3_panel_b_col2",
+      "sample_ids": [
+        "crsp_compustat_panel"
+      ],
+      "status": "extended_full",
+      "reason": "Assigned Table 3 Panel B column (2), the baseline Basu NCSKEW fit. Preserve the accepted firm fixed effects, two-way clustering, annual return and t+1 post-close NCSKEW definition while extending the predictor fiscal year to 2012.",
+      "source_evidence": [
+        "Accepted sample and model records map this row to crsp_compustat_panel, Table 3 Panel B column (2). Paper pp. 14–17, 39, and 41; work/design.md, “Crash measures and timing” and “Six estimators.”",
+        "Prelaunch source evidence: coverage.lst and linked_keys.lst; current COMP.FUNDA through FY2013 and CRSP.DSF/DSI windows through 2014.",
+        "Current native marker EXT_SAMPLE s2 127749 17612 2012 and log work/runtime/20261229T233349396794Z/cell_fit-table3b-ncskew.log (SHA-256 102c7b59c03a34a1b2f7f2a4d8037d463af918f7c5d68ca2e60650edbc43c7bd); fresh aggregate table work/tables/table3b_ncskew_baseline.csv (SHA-256 80ff9e27680985d673e97e0ec5f28eca00898ed0710aa0d243138dc7adccc609) reports the pooled N. Historical accepted original-period sample counts are described separately in work/scratch/postrun.md."
+      ],
+      "original_begin": 1964,
+      "original_end": 2007,
+      "requested_end": 2012,
+      "supported_end": 2012,
+      "last_added": 2012,
+      "count_unit": "firm-year observations",
+      "original_n": 127749,
+      "added_n": 17612,
+      "artifacts": [
+        "results/tables/table3b_ncskew_baseline.csv"
+      ],
+      "comparison": "The model and coefficient units are unchanged. The pooled firm fixed-effects fit assesses singleton status across the entire FY1964–FY2012 panel. The coefficient stays negative, grows in magnitude (historical accepted estimate -0.010307; pooled estimate -0.0149072), and has p=.0263.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "NCSKEW_{t+1} × D_t × R_t",
+          "published": "−0.024",
+          "original": {
+            "estimate": -0.010307,
+            "se": 0.00912544,
+            "p": 0.264957,
+            "n": 127496.0
+          },
+          "extended": {
+            "estimate": -0.0149072,
+            "se": 0.00650256,
+            "p": 0.0263012,
+            "n": 145361.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:102c7b59c03a34a1b2f7f2a4d8037d463af918f7c5d68ca2e60650edbc43c7bd",
+        "sha256": "102c7b59c03a34a1b2f7f2a4d8037d463af918f7c5d68ca2e60650edbc43c7bd",
+        "marker": "EXT_SAMPLE s2 127749 17612 2012"
+      }
+    },
+    {
+      "scope_id": "ballshiv_crash / table4_panel_a_col2",
+      "key": "s3",
+      "label": "ballshiv_crash / table4_panel_a_col2",
+      "sample_ids": [
+        "crsp_compustat_panel"
+      ],
+      "status": "extended_full",
+      "reason": "Assigned Table 4 Panel A column (2), the baseline Ball–Shivakumar CRASH fit. Preserve the accepted industry restriction, accounting definitions, firm fixed effects and two-way clustering through predictor fiscal year 2012.",
+      "source_evidence": [
+        "Accepted sample and model records map this row to crsp_compustat_panel, Table 4 Panel A column (2). Paper pp. 12, 14–17, 39, and 42–43; work/design.md, “Population and dated joins,” “Crash measures and timing,” and “Six estimators.”",
+        "Prelaunch source evidence: coverage.lst, linked_keys.lst, and named_sic_v2.lst; date-valid CCM and unique SICCD fallback checks.",
+        "Current native marker EXT_SAMPLE s3 91036 11981 2012 and log work/runtime/20261229T233349396794Z/cell_fit-table4a-crash.log (SHA-256 c9fea2cfd8c597f9e305420b3c19f0809113ea857b8c6a56d929ba7fe90a26f3); fresh aggregate table work/tables/table4a_crash_baseline.csv (SHA-256 74db0c5381bd04385bb25e4a056c902d7de655c7100a343db750e44840a4310e) reports the pooled N. Historical accepted original-period sample counts are described separately in work/scratch/postrun.md."
+      ],
+      "original_begin": 1964,
+      "original_end": 2007,
+      "requested_end": 2012,
+      "supported_end": 2012,
+      "last_added": 2012,
+      "count_unit": "firm-year observations",
+      "original_n": 91036,
+      "added_n": 11981,
+      "artifacts": [
+        "results/tables/table4a_crash_baseline.csv"
+      ],
+      "comparison": "The model and coefficient units are unchanged. The pooled firm fixed-effects fit assesses singleton status across the entire FY1964–FY2012 panel. The coefficient stays negative but shrinks in magnitude (historical accepted estimate -0.058599; pooled estimate -0.0228384) and has p=.4223.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CRASH_{t+1} × DCF_t × CF_t",
+          "published": "−0.061",
+          "original": {
+            "estimate": -0.058599,
+            "se": 0.0321785,
+            "p": 0.0755599,
+            "n": 90851.0
+          },
+          "extended": {
+            "estimate": -0.0228384,
+            "se": 0.0282176,
+            "p": 0.422298,
+            "n": 103017.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:c9fea2cfd8c597f9e305420b3c19f0809113ea857b8c6a56d929ba7fe90a26f3",
+        "sha256": "c9fea2cfd8c597f9e305420b3c19f0809113ea857b8c6a56d929ba7fe90a26f3",
+        "marker": "EXT_SAMPLE s3 91036 11981 2012"
+      }
+    },
+    {
+      "scope_id": "ballshiv_ncskew / table4_panel_b_col2",
+      "key": "s4",
+      "label": "ballshiv_ncskew / table4_panel_b_col2",
+      "sample_ids": [
+        "crsp_compustat_panel"
+      ],
+      "status": "extended_full",
+      "reason": "Assigned Table 4 Panel B column (2), the baseline Ball–Shivakumar NCSKEW fit. Preserve the accepted industry restriction, accounting definitions, firm fixed effects and two-way clustering through predictor fiscal year 2012.",
+      "source_evidence": [
+        "Accepted sample and model records map this row to crsp_compustat_panel, Table 4 Panel B column (2). Paper pp. 12, 14–17, 39, and 42–43; work/design.md, “Population and dated joins,” “Crash measures and timing,” and “Six estimators.”",
+        "Prelaunch source evidence: coverage.lst, linked_keys.lst, and named_sic_v2.lst; date-valid CCM and unique SICCD fallback checks.",
+        "Current native marker EXT_SAMPLE s4 91036 11981 2012 and log work/runtime/20261229T233349396794Z/cell_fit-table4b-ncskew.log (SHA-256 3696846b01aceb102848a78c3321491eccef868119ea7026354fc303f43c8f53); fresh aggregate table work/tables/table4b_ncskew_baseline.csv (SHA-256 4ec15573b31169f9354782a76ed8296ea2e7b7bd6b44eed84c8bcc1669c8d2e2) reports the pooled N. Historical accepted original-period sample counts are described separately in work/scratch/postrun.md."
+      ],
+      "original_begin": 1964,
+      "original_end": 2007,
+      "requested_end": 2012,
+      "supported_end": 2012,
+      "last_added": 2012,
+      "count_unit": "firm-year observations",
+      "original_n": 91036,
+      "added_n": 11981,
+      "artifacts": [
+        "results/tables/table4b_ncskew_baseline.csv"
+      ],
+      "comparison": "The model and coefficient units are unchanged. The pooled firm fixed-effects fit assesses singleton status across the entire FY1964–FY2012 panel. The coefficient changes from negative to positive (historical accepted estimate -0.00814661; pooled estimate +0.0145982) and has p=.3585.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "NCSKEW_{t+1} × DCF_t × CF_t",
+          "published": "−0.041",
+          "original": {
+            "estimate": -0.00814661,
+            "se": 0.0158942,
+            "p": 0.610888,
+            "n": 90851.0
+          },
+          "extended": {
+            "estimate": 0.0145982,
+            "se": 0.0157463,
+            "p": 0.358518,
+            "n": 103017.0
+          },
+          "same_direction": false
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:3696846b01aceb102848a78c3321491eccef868119ea7026354fc303f43c8f53",
+        "sha256": "3696846b01aceb102848a78c3321491eccef868119ea7026354fc303f43c8f53",
+        "marker": "EXT_SAMPLE s4 91036 11981 2012"
+      }
+    },
+    {
+      "scope_id": "kw_crash / table5_panel_a_col2",
+      "key": "s5",
+      "label": "kw_crash / table5_panel_a_col2",
+      "sample_ids": [
+        "crsp_compustat_panel"
+      ],
+      "status": "extended_full",
+      "reason": "Assigned Table 5 Panel A column (2), the baseline CSCORE logit. Preserve the five-year rolling first stage ending at t, year-ahead ROA, fiscal-year indicators and accepted two-way logit covariance through fiscal year 2012.",
+      "source_evidence": [
+        "Accepted sample and model records map this row to crsp_compustat_panel, Table 5 Panel A column (2). Paper pp. 13, 17, 39, and 44; work/design.md, “Six estimators” and “Definition checks and variants.”",
+        "Prelaunch source evidence: coverage.lst and linked_keys.lst; FY2013 contains future ROA inputs for FY2012, and the FY2012 CSCORE window uses FY2008–FY2012.",
+        "Current native marker EXT_SAMPLE s5 126914 17745 2012 and log work/runtime/20261229T233349396794Z/cell_fit-table5a-logit.log (SHA-256 fced5820e83290e1408a1d7ace3128e6a570499cf7a06eab30d26a86d9e86611); fresh aggregate table work/tables/table5a_crash_baseline.csv (SHA-256 0ceeb1ae0b3ba608c64f956a228b7ad2c21b6c4575e456b6d554e38909de7458) reports the pooled N. Historical accepted original-period sample counts are described separately in work/scratch/postrun.md."
+      ],
+      "original_begin": 1964,
+      "original_end": 2007,
+      "requested_end": 2012,
+      "supported_end": 2012,
+      "last_added": 2012,
+      "count_unit": "firm-year observations",
+      "original_n": 126914,
+      "added_n": 17745,
+      "artifacts": [
+        "results/tables/table5a_crash_baseline.csv"
+      ],
+      "comparison": "The model and coefficient unit are unchanged. Pooling adds fiscal years and firms, so the result compares samples with different composition. The CSCORE logit coefficient stays negative and imprecise (historical accepted estimate -0.226041; pooled estimate -0.0961437, p=.5603).",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CSCORE_t",
+          "published": "−1.448",
+          "original": {
+            "estimate": -0.226041,
+            "se": 0.190666,
+            "p": 0.235805,
+            "n": 126914.0
+          },
+          "extended": {
+            "estimate": -0.0961437,
+            "se": 0.165081,
+            "p": 0.560295,
+            "n": 144659.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:fced5820e83290e1408a1d7ace3128e6a570499cf7a06eab30d26a86d9e86611",
+        "sha256": "fced5820e83290e1408a1d7ace3128e6a570499cf7a06eab30d26a86d9e86611",
+        "marker": "EXT_SAMPLE s5 126914 17745 2012"
+      }
+    },
+    {
+      "scope_id": "kw_ncskew / table5_panel_c_col2",
+      "key": "s6",
+      "label": "kw_ncskew / table5_panel_c_col2",
+      "sample_ids": [
+        "crsp_compustat_panel"
+      ],
+      "status": "extended_full",
+      "reason": "Assigned Table 5 Panel C column (2), the baseline CSCORE OLS fit. Preserve the five-year rolling first stage ending at t, year-ahead ROA, fiscal-year indicators and accepted two-way clustered OLS through fiscal year 2012.",
+      "source_evidence": [
+        "Accepted sample and model records map this row to crsp_compustat_panel, Table 5 Panel C column (2). Paper pp. 13, 17, 39, and 44; work/design.md, “Six estimators” and “Definition checks and variants.”",
+        "Prelaunch source evidence: coverage.lst and linked_keys.lst; FY2013 contains future ROA inputs for FY2012, and the FY2012 CSCORE window uses FY2008–FY2012.",
+        "Current native marker EXT_SAMPLE s6 126914 17745 2012 and log work/runtime/20261229T233349396794Z/cell_fit-table5c-ols.log (SHA-256 00fa535b77cc431287747dd32c9c644dd1cd73f8142230fcd8cf0aeb48ff9672); fresh aggregate table work/tables/table5c_ncskew_baseline.csv (SHA-256 7808c19bf5e50a8fdceb3c5904a2621d8eef76fbc61050e708999b0cf83d1cee) reports the pooled N. Historical accepted original-period sample counts are described separately in work/scratch/postrun.md."
+      ],
+      "original_begin": 1964,
+      "original_end": 2007,
+      "requested_end": 2012,
+      "supported_end": 2012,
+      "last_added": 2012,
+      "count_unit": "firm-year observations",
+      "original_n": 126914,
+      "added_n": 17745,
+      "artifacts": [
+        "results/tables/table5c_ncskew_baseline.csv"
+      ],
+      "comparison": "The model and coefficient unit are unchanged. Pooling adds fiscal years and firms, so the result compares samples with different composition. The CSCORE OLS coefficient stays negative and imprecise (historical accepted estimate -0.0566491; pooled estimate -0.0496107, p=.1559).",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "CSCORE_t",
+          "published": "−0.813",
+          "original": {
+            "estimate": -0.0566491,
+            "se": 0.0455086,
+            "p": 0.220107,
+            "n": 126914.0
+          },
+          "extended": {
+            "estimate": -0.0496107,
+            "se": 0.0343998,
+            "p": 0.155883,
+            "n": 144659.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:00fa535b77cc431287747dd32c9c644dd1cd73f8142230fcd8cf0aeb48ff9672",
+        "sha256": "00fa535b77cc431287747dd32c9c644dd1cd73f8142230fcd8cf0aeb48ff9672",
+        "marker": "EXT_SAMPLE s6 126914 17745 2012"
+      }
+    }
+  ],
+  "outcome": "extended_full",
+  "counts": {
+    "extended_full": 6
+  },
+  "prior_gaps": [
+    "The reconstructed complete-case samples exceed the paper's printed sample sizes: Table 3 has 127,496 versus 95,938, Table 4 has 90,851 versus 88,734, and Table 5 has 126,914 versus 114,548. The original period and documented screens are retained; the available evidence does not explain the count differences.",
+    "The Table 3 and Table 4 fixed-effects covariance adjustments and the Table 5C two-way covariance are non-positive-semidefinite; overall F statistics are unavailable. Table 5A's raw two-way covariance is also non-positive-semidefinite and its omnibus Wald statistic is unavailable after the documented eigenvalue adjustment. Individual coefficient tests remain reported with each estimator's native reference distribution.",
+    "Equation (9)'s prose on p. 19 says the crash controls are measured at the beginning of year t, while Table 1 defines them at year t. The baseline follows Table 1 and the common-support lagged-control sensitivity is reported separately.",
+    "The article does not fully specify the CSCORE debt numerator or the ROA denominator. The baseline choices and common-support alternatives are documented in the design and review."
+  ],
+  "worker": {
+    "agent": "luna_041",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "max",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/W3124142968.json",
+    "models": "output/models/records/W3124142968.json",
+    "predecessor": "output/reproductions/packages/W3124142968/attempt_02/outcome.json",
+    "feasibility": "output/feasibility_reproduction/records/W3124142968.json"
+  },
+  "input_hashes": {
+    "sample": "49149f875d52553689f93bc32772c1efe3a1001334004114abe68e1bc197dfe0",
+    "models": "0ca5fb63f3cd6ab2e025f094a7e1f735d28f90749d800bc4092a21595e8851a3",
+    "predecessor": "fc00d64cc11d99559acd16a604c34f5a0dc44f6b18fa76d35c84f76114a9a446",
+    "feasibility": "2513e64d32390a209080273ebddf3461a04d0cc98f9b90a685f2df276340c4b9"
+  },
+  "skill_files": {
+    "SKILL.md": "800aee0f9b7cd634790be8d9f2d8cf1c9ab4b37a8b115e7e258c0a16aa088445",
+    "references/report.md": "bf6e212325a151527e5ed21485f89ce98b589c2e7c7331ca5fee5d61c825af62"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:77d790ce69ed9a834862cdf04000f47a09e62aff63222a9e813b6b59e3122514",
+    "sha256": "77d790ce69ed9a834862cdf04000f47a09e62aff63222a9e813b6b59e3122514",
+    "ok": true,
+    "state_sha256": "c3d7f394838d0ce2716a06ecc16f2eaa998473d3a3c7cb58e72ddbfe71d927f5",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "input_comp_funda",
+        "path": null,
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "input_crsp_dsenames",
+        "path": null,
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      },
+      {
+        "dataset": "input_crsp_dsf",
+        "path": null,
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339
+      },
+      {
+        "dataset": "input_crsp_dsi",
+        "path": null,
+        "bytes": 2490368,
+        "mtime_ns": 1764951110019635009
+      },
+      {
+        "dataset": "input_crsp_linktable",
+        "path": null,
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "input_crsp_msf",
+        "path": null,
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "COMP.FUNDA",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/funda.sas7bdat",
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "CRSP.DSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsf.sas7bdat",
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339
+      },
+      {
+        "dataset": "CRSP.DSI",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsi.sas7bdat",
+        "bytes": 2490368,
+        "mtime_ns": 1764951110019635009
+      },
+      {
+        "dataset": "CRSP.MSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/msf.sas7bdat",
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "CRSP.CCMXPF_LINKTABLE",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "CRSP.DSENAMES",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsenames.sas7bdat",
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "8ad850a6caa618e2641a840b17eada802c94a1aaa75457c7b02049b2b62baf04",
+      "work/stata.ipynb": "b6dab615cd3682fee60ca459f4268cd7c81d9ac9008a59c72d9a66e9916c86af",
+      "work/submission.json": "2aa366c83b8693dd6f1289eb90f0ade5a26bf8d160075c31c17437bb7a2d9923"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "8ad850a6caa618e2641a840b17eada802c94a1aaa75457c7b02049b2b62baf04",
+      "predecessor": "output/reproductions/packages/W3124142968/attempt_02/build.sas",
+      "predecessor_sha256": "1171acb8fca007cb69127c2b49f27459ed5c83741b3ad4ec98f0438b66507792"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "b6dab615cd3682fee60ca459f4268cd7c81d9ac9008a59c72d9a66e9916c86af",
+      "predecessor": "output/reproductions/packages/W3124142968/attempt_02/stata.ipynb",
+      "predecessor_sha256": "a8f0d49cbbd0c72ccc1592061c2da0d3b47851edb4af26271bba4e2b2ae836d1"
+    }
+  ]
+}

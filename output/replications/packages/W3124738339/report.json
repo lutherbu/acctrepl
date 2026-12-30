@@ -1,0 +1,316 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "CEO tenure and earnings management",
+  "doi": "10.1016/j.jacceco.2014.11.004",
+  "route": "reconstruction",
+  "paper_id": "W3124738339",
+  "years": 5,
+  "sources_checked": [
+    "COMP.FUNDA (funda.sas7bdat; launch member mtime 2026-07-22, Asia/Singapore): the current INDL/C/D/STD aggregate covers FY2016 leads, with actual closes through May 2017. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "EXECCOMP.ANNCOMP (anncomp.sas7bdat; launch member mtime 2026-09-28, Asia/Singapore): YEAR records cover 2011–2015; current-CEO start dates were checked against actual prior/current Compustat close intervals. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "CRSP.MSF (msf.sas7bdat; launch member mtime 2025-12-06, Asia/Singapore): monthly observations cover every month in 2011–2016. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "CRSP.DSENAMES (dsenames.sas7bdat; launch member mtime 2025-12-06, Asia/Singapore): dated security names have 2016 starts and intervals active through 2016. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "CRSP.CCMXPF_LINKTABLE (ccmxpf_linktable.sas7bdat; launch member mtime 2026-08-14, Asia/Singapore): dated links have 2016 starts and intervals active through 2016. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "IBES.STATSUM_EPSUS (statsum_epsus.sas7bdat; launch member mtime 2026-07-25, Asia/Singapore): annual EPS/FPI=1/ESTFLAG=P/USFIRM=1 data have all 12 STATPERS months in 2011–2016; next-12-month FPEDATS records are present. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "WRDSAPPS.IBCRSPHIST (ibcrsphist.sas7bdat; launch member mtime 2026-08-15, Asia/Singapore): score-1 dated ticker links overlap every STATPERS year 2011–2016. work/scratch/iblink_support.lst SHA-256 4a20d5810bf4038a031da6a451d6fc8c20ef79d0a7a5afb90d73194cc8a63081.",
+    "TFN.S34 (s34.sas7bdat; launch member mtime 2026-08-15, Asia/Singapore): quarter-end RDATEs and first manager FDATE vintages cover required report windows, including 31DEC2015. FDATE is vendor-file metadata, not verified public-release timing. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "SDC.WRDS_MA_DETAILS (wrds_ma_details.sas7bdat; launch member mtime 2025-12-04, Asia/Singapore): completed merger/acquisition FORM records have DATEEFF and DATEANN observations through 2016. work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f.",
+    "Prelaunch clock and endpoint inventory: work/scratch/dates.md SHA-256 d6e4c4713c32c6d6f1a539ce22eb7267fcba60e9043777622d83102623db5311. Postrun aggregate and timing-join audit: work/scratch/postrun.md SHA-256 4bb6d1c307854330b3a73f52275153a0e187d21ebf26c985eedf34dd285f1356."
+  ],
+  "changes": [
+    "Extended the pooled sample endpoint from FY2010 to FY2015 and preserved the FY1987 historical start, two Compustat lags, and FY2016 lead. Source bounds now cover ExecuComp through 2015, CRSP first-appearance dates through 2016, S34 quarter reports through 2016, CRSP quarter-end denominators through 2015, SDC DATEEFF and DATEANN through 2016, and IBES STATPERS through 2016.",
+    "Added Stata e(sample) counts for the original FY1992–2010 and added FY2011–2015 periods, plus the last contributing fyear, in each assigned Table 2 column (1) baseline cell."
+  ],
+  "limitations": [
+    "The extension widens the CEO-start join windows. Across all 218,420 common FY1992–2010 GVKEY×FY keys, early changes from missing to 0 on 81 rows, with no reverse or other early-value transitions; all 81 have a uniquely matched future BECAMECEO date (nstart=1) and start_fyear in FY2012–2016. These transitions account for every additional historical fit observation: 31 for DA and 14 for abnormal expenses, with no fit observations lost. Outcome residuals are identical on all common historical keys. Separately, 1,099 common keys gain a first CRSP date, and every new date is after datadate; none enters either fit. The count changes trace to the wider CEO-start joins and provide no evidence of revisions to historical outcome data. See work/scratch/postrun.md (SHA-256 4bb6d1c307854330b3a73f52275153a0e187d21ebf26c985eedf34dd285f1356) and the bounded comparison in work/scratch/coordinator_timing.txt (SHA-256 75666d0b764657b1a2e29bd8a24276d95c37fc0832da5e2af4349068834e8374).",
+    "The accepted design narrative says after-FYE CEO starts remain unclassified (work/design.md:21), but the fixed accepted code sets early=0 when one future start period is uniquely matched (work/build.sas:537–541). In the actual fit, BECAMECEO>datadate occurs for 297 DA rows (267 historical, 30 added) and 99 abnormal-expense rows (89 historical, 10 added); all have nstart=1 and early=0. One additional DA row has start_fyear>fyear with nstart=2 and BECAMECEO≤first_dt; it is also early=0 via the fallback, not a uniquely matched future start. The accepted method was preserved. No first CRSP date falls after datadate in either fit, and neither fit has negative CEO age or CRSP firm age.",
+    "The outcomes are dimensionless residual ratios. Added-period DA residual tails are wider (min −77.242, p1 −26.406, p99 2.467, max 94.875, SD 5.097) than the historical period; added abnormal-expense residuals have min −314.737 and max 144.566 with SD 9.029. The assigned baselines remain raw. These extremes may affect coefficients and clustered uncertainty; no new winsorized fit was run.",
+    "Only the two assigned baseline cells were extended. The accepted fiscal-start holdings, SDC announcement-date, IBES FPEDATS and other timing/definition variants, along with separate winsorization cells, were not run on the longer sample."
+  ],
+  "analyses": [
+    {
+      "scope_id": "da_main / table2_panel_a_col_1",
+      "key": "s1",
+      "label": "da_main / table2_panel_a_col_1",
+      "sample_ids": [
+        "ceo_tenure_accruals"
+      ],
+      "status": "extended_full",
+      "reason": "The current local sources support the full FY2011–2015 addition and the required FY2016 Compustat lead; the native fitted sample contains observations in both periods through FY2015.",
+      "source_evidence": [
+        "The parsed paper, pages 9–13 and Table 2 Panel A column (1), page 33, define the FY1992–2010 firm-year sample, discretionary-accrual outcome, and Early Years coefficient.",
+        "work/build.sas lines 17 and 48 extend the Compustat construction and panel windows; lines 537–541 preserve the accepted CEO-start rule; lines 606 and 736–737 retain fyear in the SAS handoff.",
+        "work/runtime/20261229T230715006175Z/build.log SHA-256 b49de5c5e3d4a7b65bb1805494d5d4df076b710aa4461bb1f2c38c948170aa85 and build.lst SHA-256 070298910e53080b24a4271506156fb250f0df9c40e45ef11b65df68da9ee0a3 document completed construction, industry-year counts and 276,008 unique GVKEY×FY output keys.",
+        "work/runtime/20261229T230715006175Z/cell_baseline_da.log SHA-256 8677f5c46857a44533ca1e9fab36b759268123db9ca1e8f9699250b64b213858 contains EXT_SAMPLE s1 9734 6169 2015. The fitted aggregate table work/tables/da_main.md has SHA-256 418c565774c10d0af293e47b36c35e6e1f1eda31ac4eb87fa96a656f741d3449.",
+        "Historical accepted DA table da_main.csv SHA-256 aee57ccb85b18ed017a9dccaa4cf6cdcf61ae7ca3d7429b956ad92186f7ade2e reports the original-period N; the accepted-versus-extended historical timing-join comparison is summarized in work/scratch/postrun.md SHA-256 4bb6d1c307854330b3a73f52275153a0e187d21ebf26c985eedf34dd285f1356.",
+        "Current source-date coverage for Compustat, ExecuComp, CRSP, S34 and SDC is in work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f and work/scratch/dates.md SHA-256 d6e4c4713c32c6d6f1a539ce22eb7267fcba60e9043777622d83102623db5311."
+      ],
+      "original_begin": "1992",
+      "original_end": "2010",
+      "requested_end": "2015",
+      "supported_end": "2015",
+      "last_added": "2015",
+      "count_unit": "GVKEY × fiscal-year observations in Stata e(sample)",
+      "original_n": 9734,
+      "added_n": 6169,
+      "artifacts": [
+        "results/tables/da_main.md"
+      ],
+      "comparison": "In the full pooled OLS model with firm-clustered Huber–White standard errors, Early Years changes from the accepted historical estimate +0.0958273 (SE 0.054141, p=0.0768719; historical N=9,703) to −0.1864658 (SE 0.0870086, p=0.0322036; pooled N=15,903). The coefficient reverses sign, grows in absolute magnitude and crosses the 5% significance threshold; the pooled R² is 0.013 (adjusted 0.012), versus 0.018 (adjusted 0.016) in the accepted historical table. This pooled comparison combines FY2011–2015 observations with the 31 historical fit rows admitted by the wider CEO-start joins, so it does not isolate the effect of adding the later years.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "Early Years_it",
+          "published": "0.0037",
+          "original": {
+            "estimate": 0.0958273,
+            "se": 0.054141,
+            "p": 0.0768719,
+            "n": 9703.0
+          },
+          "extended": {
+            "estimate": -0.186466,
+            "se": 0.0870086,
+            "p": 0.0322036,
+            "n": 15903.0
+          },
+          "same_direction": false
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:8677f5c46857a44533ca1e9fab36b759268123db9ca1e8f9699250b64b213858",
+        "sha256": "8677f5c46857a44533ca1e9fab36b759268123db9ca1e8f9699250b64b213858",
+        "marker": "EXT_SAMPLE s1 9734 6169 2015"
+      }
+    },
+    {
+      "scope_id": "adexp_main / table2_panel_b_col_1",
+      "key": "s2",
+      "label": "adexp_main / table2_panel_b_col_1",
+      "sample_ids": [
+        "ceo_tenure_accruals"
+      ],
+      "status": "extended_full",
+      "reason": "The current local sources support the full FY2011–2015 addition and calendar-year IBES coverage for actual fiscal closes; the native fitted sample contains observations in both periods through FY2015.",
+      "source_evidence": [
+        "The parsed paper, pages 9–13 and Table 2 Panel B column (1), page 34, define the FY1992–2010 firm-year abnormal-expense sample and Early Years coefficient.",
+        "work/build.sas lines 17 and 48 extend the Compustat construction and panel windows; lines 172 and 475 extend ExecuComp YEAR and IBES STATPERS; lines 606 and 736–737 retain fyear in the SAS handoff.",
+        "work/runtime/20261229T230715006175Z/build.log SHA-256 b49de5c5e3d4a7b65bb1805494d5d4df076b710aa4461bb1f2c38c948170aa85 and build.lst SHA-256 070298910e53080b24a4271506156fb250f0df9c40e45ef11b65df68da9ee0a3 document complete construction and a one-row-per-GVKEY×FY output.",
+        "work/runtime/20261229T230715006175Z/cell_baseline_adexp.log SHA-256 9a96fda82abc2ed8268cb28ff5d54ebc1c4858c8c7dd75c567c0b2b72d319d11 contains EXT_SAMPLE s2 4966 3532 2015. The fitted aggregate table work/tables/adexp_main.md has SHA-256 9780805c9e38b305de94b6d628f351c1015f4f859b74f0ce994b4e0b199bdefb.",
+        "Historical accepted abnormal-expense table adexp_main.csv SHA-256 6af399d2dc7dd8ff7ba8ab2d1963eb5655ed72c2fd93e3606fb7e49a3b978879 reports the original-period N; the historical timing-join comparison and raw outcome tails are summarized in work/scratch/postrun.md SHA-256 4bb6d1c307854330b3a73f52275153a0e187d21ebf26c985eedf34dd285f1356.",
+        "IBES STATPERS and FPEDATS support is in work/scratch/date_support.lst SHA-256 b5ae9eb7f30a3546bfb95a7fcf5a950553baffca0501a96e70449c117af5588f; score-1 IBCRSPHIST interval coverage is in work/scratch/iblink_support.lst SHA-256 4a20d5810bf4038a031da6a451d6fc8c20ef79d0a7a5afb90d73194cc8a63081."
+      ],
+      "original_begin": "1992",
+      "original_end": "2010",
+      "requested_end": "2015",
+      "supported_end": "2015",
+      "last_added": "2015",
+      "count_unit": "GVKEY × fiscal-year observations in Stata e(sample)",
+      "original_n": 4966,
+      "added_n": 3532,
+      "artifacts": [
+        "results/tables/adexp_main.md"
+      ],
+      "comparison": "In the full pooled OLS model with firm-clustered Huber–White standard errors, Early Years changes from the accepted historical estimate +0.140627 (SE 0.132784, p=0.289763; historical N=4,952) to −0.3307519 (SE 0.2346942, p=0.158952; pooled N=8,498). The coefficient reverses sign and grows in absolute magnitude but remains statistically insignificant; the pooled R² is 0.001 (adjusted −0.000), versus 0.003 (adjusted 0.001) in the accepted historical table. This pooled comparison combines FY2011–2015 observations with the 14 historical fit rows admitted by the wider CEO-start joins, so it does not isolate the effect of adding the later years.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "Early Years_it",
+          "published": "-0.0095",
+          "original": {
+            "estimate": 0.140627,
+            "se": 0.132784,
+            "p": 0.289763,
+            "n": 4952.0
+          },
+          "extended": {
+            "estimate": -0.330752,
+            "se": 0.234694,
+            "p": 0.158952,
+            "n": 8498.0
+          },
+          "same_direction": false
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:9a96fda82abc2ed8268cb28ff5d54ebc1c4858c8c7dd75c567c0b2b72d319d11",
+        "sha256": "9a96fda82abc2ed8268cb28ff5d54ebc1c4858c8c7dd75c567c0b2b72d319d11",
+        "marker": "EXT_SAMPLE s2 4966 3532 2015"
+      }
+    }
+  ],
+  "outcome": "extended_full",
+  "counts": {
+    "extended_full": 2
+  },
+  "prior_gaps": [
+    "Exact proprietary historical identifiers and vendor vintage cannot be certified from the available local files.",
+    "The paper does not specify an SDC transaction FORM rule; the merger/acquisition description filter and event-date variants are explicit reconstruction choices.",
+    "Missing CEO lags, ambiguous historical links, and non-USD market equity remain missing and affect final sample coverage.",
+    "Published sample sizes and estimates are comparison targets, not calibration constraints."
+  ],
+  "worker": {
+    "agent": "luna_039",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "max",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/W3124738339.json",
+    "models": "output/models/records/W3124738339.json",
+    "predecessor": "output/reproductions/packages/W3124738339/attempt_02/outcome.json",
+    "feasibility": "output/feasibility_reproduction/records/W3124738339.json"
+  },
+  "input_hashes": {
+    "sample": "27163dde05987c7f5317e737f174dc7cade91e6e9e3ba7dec5314a606c1ed159",
+    "models": "e03bf9aadbcb9af3920a0ec3d6e358f82b114597d84eb68d204e4d28171a2224",
+    "predecessor": "c7f8ff313931812403d174991a384e85fc8603f3f89ce5d622da48324d641b8f",
+    "feasibility": "04dad650659b9eb3a09d35319787c166236a1a5f3b5a6b77df59efa8861dcf9b"
+  },
+  "skill_files": {
+    "SKILL.md": "800aee0f9b7cd634790be8d9f2d8cf1c9ab4b37a8b115e7e258c0a16aa088445",
+    "references/report.md": "bf6e212325a151527e5ed21485f89ce98b589c2e7c7331ca5fee5d61c825af62"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:19492df3fbd465b453a53aa7e3bceaae045c4eb1142364d874835823b453cbc9",
+    "sha256": "19492df3fbd465b453a53aa7e3bceaae045c4eb1142364d874835823b453cbc9",
+    "ok": true,
+    "state_sha256": "23d1e8a0388fd2d07fffd8ee21b17edffcb68ee4a1e4b719484b5d4d71e3091b",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "comp_funda_local",
+        "path": null,
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "crsp_ccmxpf_linktable_local",
+        "path": null,
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "crsp_dsenames_local",
+        "path": null,
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      },
+      {
+        "dataset": "crsp_msf_local",
+        "path": null,
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "execcomp_anncomp_local",
+        "path": null,
+        "bytes": 727056384,
+        "mtime_ns": 1790529305178525145
+      },
+      {
+        "dataset": "ibes_crsphist_local",
+        "path": null,
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      },
+      {
+        "dataset": "ibes_statsum_local",
+        "path": null,
+        "bytes": 2774728704,
+        "mtime_ns": 1784976218535591980
+      },
+      {
+        "dataset": "sdc_ma_details_local",
+        "path": null,
+        "bytes": 11461197824,
+        "mtime_ns": 1764861673124876940
+      },
+      {
+        "dataset": "tfn_s34_local",
+        "path": null,
+        "bytes": 21583233024,
+        "mtime_ns": 1786793343423906928
+      },
+      {
+        "dataset": "COMP.FUNDA",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/funda.sas7bdat",
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "EXECCOMP.ANNCOMP",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/execcomp/anncomp.sas7bdat",
+        "bytes": 727056384,
+        "mtime_ns": 1790529305178525145
+      },
+      {
+        "dataset": "CRSP.MSF",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/msf.sas7bdat",
+        "bytes": 868417536,
+        "mtime_ns": 1764951132644186578
+      },
+      {
+        "dataset": "IBES.STATSUM_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/statsum_epsus.sas7bdat",
+        "bytes": 2774728704,
+        "mtime_ns": 1784976218535591980
+      },
+      {
+        "dataset": "TFN.S34",
+        "path": "${ACCTREPL_SAS_ROOT}/tfn/s34/s34.sas7bdat",
+        "bytes": 21583233024,
+        "mtime_ns": 1786793343423906928
+      },
+      {
+        "dataset": "SDC.WRDS_MA_DETAILS",
+        "path": "${ACCTREPL_SAS_ROOT}/tfn/sdc_ma/wrds_ma_details.sas7bdat",
+        "bytes": 11461197824,
+        "mtime_ns": 1764861673124876940
+      },
+      {
+        "dataset": "CRSP.CCMXPF_LINKTABLE",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "WRDSAPPS.IBCRSPHIST",
+        "path": "${ACCTREPL_SAS_ROOT}/wrdsapps/linking/iclink/ibcrsphist.sas7bdat",
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      },
+      {
+        "dataset": "CRSP.DSENAMES",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsenames.sas7bdat",
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "d3271efb3b2bcd01833a70ae131acbda9c2ce5839c377587c7f928da761cf597",
+      "work/stata.ipynb": "9b54b61ad8d42670fd1713fe112d819b0063ff1ed3741262733e4deb2d4af5b5",
+      "work/submission.json": "d9c55399739a4c090a0e54032b217bd2562a5c56a2edbad25a639289d0e7d9bd"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "d3271efb3b2bcd01833a70ae131acbda9c2ce5839c377587c7f928da761cf597",
+      "predecessor": "output/reproductions/packages/W3124738339/attempt_02/build.sas",
+      "predecessor_sha256": "0a0c8d7a47f1e85ee46d69a0a0988d5b64b494d8687af3e23e4bb01b2f8eef3c"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "9b54b61ad8d42670fd1713fe112d819b0063ff1ed3741262733e4deb2d4af5b5",
+      "predecessor": "output/reproductions/packages/W3124738339/attempt_02/stata.ipynb",
+      "predecessor_sha256": "c1fb7562e8add091639f130f8d8ef8928ead4a70bdf3c67402b0c5a6bebe2b56"
+    }
+  ]
+}

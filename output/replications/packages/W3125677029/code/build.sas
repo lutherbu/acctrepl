@@ -3,9 +3,7 @@ options errorabend nodate nonumber;
 libname comp "%sysget(ACCTREPL_SAS_ROOT)/comp/d_na" access=readonly;
 libname out "data";
 
-/* Profile the exact annual source and its categorical selection fields.
-   Current COMP.FUNDA has one duplicate filtered GVKEY-FYEAR key in 2010;
-   retain the accepted unique-key rule and use the complete supported window through 2009. */
+/* Profile the exact annual source and its categorical selection fields. */
 data work.period_source;
   set comp.funda(
     keep=gvkey datadate fyear fyr indfmt consol popsrc datafmt sich curcd fic
@@ -100,7 +98,7 @@ data work.target;
 
   time=fyear-1987;
   sca=(fyear ge 2000 and fyear le 2001);
-  sox=(fyear ge 2002 and fyear le 2009);
+  sox=(fyear ge 2002 and fyear le 2005);
 
   currency_t_lag1_match=0;
   if not missing(curcd) and not missing(curcd_lag1) and curcd=curcd_lag1 then
@@ -575,7 +573,7 @@ data out.compustat_earnings_mgmt_panel;
         fyear='Fiscal Year'
         time='Time (Fiscal Year minus 1987)'
         sca='Scandal Period (2000-2001)'
-        sox='Post-SOX Period (2002-2009)'
+        sox='Post-SOX Period (2002-2005)'
         da='Discretionary Accruals'
         abs_da='Absolute Discretionary Accruals'
         positive_da='Positive Discretionary Accruals'

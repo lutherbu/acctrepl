@@ -1,0 +1,484 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "Do Earnings Targets and Managerial Incentives Affect Sticky Costs?",
+  "doi": "10.1111/j.1475-679x.2012.00471.x",
+  "route": "reconstruction",
+  "paper_id": "W2123746971",
+  "years": 5,
+  "sources_checked": [
+    "COMP.FUNDA current local member (INDL/STD/D/C) covers fiscal years 1977–2011; modification time 2026-07-22 15:44:45 Asia/Singapore. Fields, latest-DATADATE resolution, lag coverage and actual FY2011 close through 2012-05 were checked in `work/scratch/source_date_check_03.sas/.log/.lst` and the native build log.",
+    "COMP.SECM current local member modified 2026-08-14 18:50:13 Asia/Singapore; COMP.G_EXRT_MTH and COMP.G_EXRT_DLY modified 2026-08-14 18:15:13. Both FX legs and dated issue-price joins extend to 2012-05. CRSP.DSENAMES (2025-12-06 00:06:42), CRSP.CCMXPF_LINKTABLE (2026-08-14 18:53:02), and WRDSAPPS.IBCRSPHIST (2026-08-15 19:43:48) were used under the accepted date-valid link rules.",
+    "IBES.STATSUM_EPSUS modified 2026-07-25 18:43:38, IBES.STATSUMU_EPSUS modified 2026-07-25 19:40:40, and IBES.ACTU_EPSUS modified 2026-07-25 18:47:51 Asia/Singapore. FPEDATS/PENDS coverage is through 2012-05; the accepted ANNDATS_ACT window is left uncapped. Read-only aggregate link checks are in `work/scratch/source_ibes_check_01.log/.lst` and `work/scratch/source_key_check_03.log/.lst`.",
+    "The three assigned BLS CPI-U NSA `CUUR0000SA0` prepared inputs remain unchanged: `cpi_1977_1986.json` SHA-256 `e5caada1239369243d78d4fd1715236da3097c4e2165e786c755e300ee9e5b87`; `cpi_1987_1996.json` SHA-256 `7102cb8dcc53284f8d0d4ba4ef9b76d7f3ce3eb2115f07b6f6efb50a2edc08fc`; `cpi_1997_2006.json` SHA-256 `55d0ee019d44693d2e44e38b005a1b324a9c2abfacfaa0e1763b0a05dcab3a8c`. Each has 120 months; combined assigned coverage is 1977-01–2006-12.",
+    "Approved same-series local continuation: BLS CPI-U NSA `CUUR0000SA0`, input ID `W3122309589/cpiu_2007_2013`, file `output/reproductions/resources/prepared_inputs/W3122309589/dyer_cpiu/cpi_2007_2013.json`, SHA-256 `a81456f070860f3dca4c004e9fc499bf3cc093292a09d3025b38b956b8c73cdd`, prepared periods 2007-01–2013-12, used only 2007-01–2012-05. Combined parser/build coverage is 425 unique months through May 2012 with no duplicate keys. Donor use and its exact opened path are recorded in the run log.",
+    "Continuation manifest `work/scratch/continuation_manifest.json` SHA-256 `c4280cfcfe8f4f1ead568cc71b9422a45c9310c4e7a27ffba610ca22f4083036`; immediate precheck SHA-256 `a5d3e8dab27d43118e14a872f5ebd1cf3b8f64b39c86ec1d6ab81e007be8df43`; postcheck SHA-256 `022b3e1353f4c9c0109a7ce57709259e9752e0dd6e8aec992e15d36411f43454`; final verify returned sequence 1 and verified 4 cells.",
+    "Native launch receipt `receipt.json` SHA-256 `43e92159134747cbfdc8818b49f6b8dcc05c3457d7021f8da12d4295712d066a` verifies 26 output files, 4 successful assigned cells, no failed cells, and unchanged source code/input records. Run-level aggregate checks are in `work/scratch/post_run.md`.",
+    "Stata ado setup: the handoff resolved `../../../../../../../output/reproductions/resources/ado` to the project directory, and the runtime found esttab, estpost and estadd; no ado relocation was needed. See `work/runtime/20261230T045452420163Z/handoff.log` and per-cell logs."
+  ],
+  "changes": [
+    "Extended the pooled Compustat period from FY1979–2006 through FY2011 while retaining FY1977–1978 lag inputs, the accepted filters, two-lag model construction, NI-based target definitions, and annual 0.5/99.5 percentile screens.",
+    "Extended date-keyed FX, COMP.SECM and I/B/E/S period-end lookups through 2012-05 for the latest FY2011 close; actual announcement dates remain uncapped under the accepted forecast timing rule.",
+    "Added one approved local same-series CPI continuation, using 2007-01–2012-05 only. The 2006 annual-average CPI base and identical SQL macro calculation were retained.",
+    "Kept the accepted `main_1987` lower-bound-only sample rule (`fyear>=1987`) and updated its code label and aggregate alias to 1987–2011. This nonfocal sensitivity cell was not selected or run.",
+    "The accepted preparation and submission records, input IDs, and source filters were not changed."
+  ],
+  "limitations": [
+    "Current-vintage rebuilds change historical eligibility. Against the accepted handoff, all FY2006: main_pre +519, main_sample +515/-7; analyst_pre +348, analyst_sample +344/-6. These marker changes are separate from filling close CPI. Of the final-sample entries, 514 main and 342 analyst rows previously lacked `infl_close`, and all now have it. Focal eligibility is based on annual-average CPI and distinct annual trimming; the CPI overlap is not a causal attribution.",
+    "Current main and analyst original-period e(sample) counts are 91,724 and 45,185, compared with accepted historical counts 91,216 and 44,847. In the current pooled handoff, analyst_pre is contained in main_pre, but 11 final analyst rows are outside final main_sample because the two markers apply percentile cutoffs estimated on separate pretrim populations.",
+    "The accepted baseline permits same-day I/B/E/S snapshots: 630 rows in current analyst_sample have STATPERS equal to ANNDATS_ACT. The unadjusted split-basis comparison applies strict STATPERS<ANNDATS_ACT. Its common comparison markers were checked, but the alternative regression cell was not selected or run.",
+    "The current analyst sample contains 30 observations with absolute median and mean MBE errors above $100,000; 21 are original-period and 9 are added-period. All 30 have distinct ACTUAL and MEDEST values and none meets either target flag. This updates the predecessor historical count of 21 without applying a new trim.",
+    "Only the four assigned focal Stata cells were executed. Existing descriptives and alternate CPI, industry/SICH, target, forecast-consensus and penny-basis regression cells remain unrun; no extended estimates are claimed for them. The inherited predecessor gaps in `task.json` remain applicable and are carried forward by the report controller."
+  ],
+  "analyses": [
+    {
+      "scope_id": "target_loss / table4_4",
+      "key": "s1",
+      "label": "target_loss / table4_4",
+      "sample_ids": [
+        "compustat_sticky_costs_97547"
+      ],
+      "status": "extended_full",
+      "reason": "The NI-based LOSS baseline in fit_loss uses the accepted specification and sample marker on a pooled fiscal-year history. The regression e(sample) covers the original 1979–2006 interval and adds FY2007–2011, the last fully supported year.",
+      "source_evidence": [
+        "Native cell log `work/runtime/20261230T045452420163Z/cell_fit_loss.log` SHA-256 `953b93b9cd5aa5f53477961e8516cdcbec6693745daccdf136535c93bf5ec2a4`: EXT_SAMPLE s1 91724 14993 2011.",
+        "Fresh result table `tables/table4_col4.md` SHA-256 `95020874c7faed95515bcdd1619ecd28ed9e6b3109d77c7c337a3c95e89748b7`; full-precision estimate capture `work/estimates/fit_loss.tsv` SHA-256 `2fdc4dd176afec0b327c3d032feca19adccca120cb13478235e861bb5a2ea127`.",
+        "Aggregate fit comparison `work/scratch/focal_results.json` SHA-256 `1d57c900cba9bb3896aca2bd08d9f5a0a2b8f4c28f3b853611b529b029afacf9`.",
+        "Original-period key/sample changes `work/scratch/historical_sample_comparison.json` SHA-256 `1bdf6e93ef71f652362c156d122fb669f60fec840c53953afc69e7535f6d9077`; aggregate CPI, source and screen audit `work/scratch/post_run.md` SHA-256 `8c29c5b68fe7ddfd4f345c65b988490a3532a172472e98f98622e74e994b6d99`.",
+        "CPI continuation and manifest proof are listed in top-level `sources_checked` and detailed in `work/scratch/post_run.md`."
+      ],
+      "original_begin": 1979,
+      "original_end": 2006,
+      "requested_end": 2011,
+      "supported_end": 2011,
+      "last_added": 2011,
+      "count_unit": "firm-year observations in Stata e(sample)",
+      "original_n": 91724,
+      "added_n": 14993,
+      "artifacts": [
+        "results/tables/table4_col4.md"
+      ],
+      "comparison": "γ1 (Avoid loss): published -0.0103; accepted original-period 0.0673646 (SE 0.0266935, p 0.0116278, historical N 91216); current pooled 0.06309527 (SE 0.02629986, p 0.0164511, N 106717). γ2 (Avoid loss): published 0.1176**; accepted original-period -0.0113506 (SE 0.0506747, p 0.822769, historical N 91216); current pooled 0.000385258 (SE 0.04696384, p 0.993455, N 106717). The longer pooled run keeps gamma1 positive and significant; gamma2 is near zero and insignificant, with its sign changing relative to the accepted original-period estimate. The pooled estimates use a current-vintage rebuild with separate annual trimming, so they do not isolate the effect of added years from historical sample revisions.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "γ1 (Avoid loss)",
+          "published": "-0.0103",
+          "original": {
+            "estimate": 0.0673646,
+            "se": 0.0266935,
+            "p": 0.0116278,
+            "n": 91216.0
+          },
+          "extended": {
+            "estimate": 0.0630953,
+            "se": 0.0262999,
+            "p": 0.0164511,
+            "n": 106717.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "γ2 (Avoid loss)",
+          "published": "0.1176**",
+          "original": {
+            "estimate": -0.0113506,
+            "se": 0.0506747,
+            "p": 0.822769,
+            "n": 91216.0
+          },
+          "extended": {
+            "estimate": 0.000385258,
+            "se": 0.0469638,
+            "p": 0.993455,
+            "n": 106717.0
+          },
+          "same_direction": false
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:953b93b9cd5aa5f53477961e8516cdcbec6693745daccdf136535c93bf5ec2a4",
+        "sha256": "953b93b9cd5aa5f53477961e8516cdcbec6693745daccdf136535c93bf5ec2a4",
+        "marker": "EXT_SAMPLE s1 91724 14993 2011"
+      }
+    },
+    {
+      "scope_id": "target_edec / table4_5",
+      "key": "s2",
+      "label": "target_edec / table4_5",
+      "sample_ids": [
+        "compustat_sticky_costs_97547"
+      ],
+      "status": "extended_full",
+      "reason": "The NI-based EDEC baseline in fit_edec uses the accepted specification and sample marker on a pooled fiscal-year history. The regression e(sample) covers the original 1979–2006 interval and adds FY2007–2011, the last fully supported year.",
+      "source_evidence": [
+        "Native cell log `work/runtime/20261230T045452420163Z/cell_fit_edec.log` SHA-256 `6c70c2edd0ed104300a67ec8de1cb9ee3123b88e1ba673a67bc79356ac63ae51`: EXT_SAMPLE s2 91724 14993 2011.",
+        "Fresh result table `tables/table4_col5.md` SHA-256 `ca6d10fa808d5bcb8831695b036aa374ecc5baa3e0122fce485b569ea17409a2`; full-precision estimate capture `work/estimates/fit_edec.tsv` SHA-256 `ac64dbc1248616c960593cd106dfc1e5a2ca1afe5b78ec44d1df7408833268b3`.",
+        "Aggregate fit comparison `work/scratch/focal_results.json` SHA-256 `1d57c900cba9bb3896aca2bd08d9f5a0a2b8f4c28f3b853611b529b029afacf9`.",
+        "Original-period key/sample changes `work/scratch/historical_sample_comparison.json` SHA-256 `1bdf6e93ef71f652362c156d122fb669f60fec840c53953afc69e7535f6d9077`; aggregate CPI, source and screen audit `work/scratch/post_run.md` SHA-256 `8c29c5b68fe7ddfd4f345c65b988490a3532a172472e98f98622e74e994b6d99`.",
+        "CPI continuation and manifest proof are listed in top-level `sources_checked` and detailed in `work/scratch/post_run.md`."
+      ],
+      "original_begin": 1979,
+      "original_end": 2006,
+      "requested_end": 2011,
+      "supported_end": 2011,
+      "last_added": 2011,
+      "count_unit": "firm-year observations in Stata e(sample)",
+      "original_n": 91724,
+      "added_n": 14993,
+      "artifacts": [
+        "results/tables/table4_col5.md"
+      ],
+      "comparison": "γ1 (Avoid earnings decrease): published 0.0759***; accepted original-period 0.0864578 (SE 0.0222685, p 0.000103942, historical N 91216); current pooled 0.09095173 (SE 0.02136801, p 2.09203e-05, N 106717). γ2 (Avoid earnings decrease): published 0.1633***; accepted original-period 0.135973 (SE 0.0413549, p 0.00101215, historical N 91216); current pooled 0.140801 (SE 0.03894015, p 0.00030055, N 106717). Both interaction coefficients remain positive and significant in the longer pooled sample. The pooled estimates use a current-vintage rebuild with separate annual trimming, so they do not isolate the effect of added years from historical sample revisions.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "γ1 (Avoid earnings decrease)",
+          "published": "0.0759***",
+          "original": {
+            "estimate": 0.0864578,
+            "se": 0.0222685,
+            "p": 0.000103942,
+            "n": 91216.0
+          },
+          "extended": {
+            "estimate": 0.0909517,
+            "se": 0.021368,
+            "p": 2.09203e-05,
+            "n": 106717.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "γ2 (Avoid earnings decrease)",
+          "published": "0.1633***",
+          "original": {
+            "estimate": 0.135973,
+            "se": 0.0413549,
+            "p": 0.00101215,
+            "n": 91216.0
+          },
+          "extended": {
+            "estimate": 0.140801,
+            "se": 0.0389401,
+            "p": 0.00030055,
+            "n": 106717.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:6c70c2edd0ed104300a67ec8de1cb9ee3123b88e1ba673a67bc79356ac63ae51",
+        "sha256": "6c70c2edd0ed104300a67ec8de1cb9ee3123b88e1ba673a67bc79356ac63ae51",
+        "marker": "EXT_SAMPLE s2 91724 14993 2011"
+      }
+    },
+    {
+      "scope_id": "target_alternate / table4_6",
+      "key": "s3",
+      "label": "target_alternate / table4_6",
+      "sample_ids": [
+        "compustat_sticky_costs_97547"
+      ],
+      "status": "extended_full",
+      "reason": "The union of NI-based LOSS and EDEC baseline in fit_alt uses the accepted specification and sample marker on a pooled fiscal-year history. The regression e(sample) covers the original 1979–2006 interval and adds FY2007–2011, the last fully supported year.",
+      "source_evidence": [
+        "Native cell log `work/runtime/20261230T045452420163Z/cell_fit_alt.log` SHA-256 `af1da38ce7ba2592229acbd8c09180ff3d3f3843904646102aff3ea9abe2fb05`: EXT_SAMPLE s3 91724 14993 2011.",
+        "Fresh result table `tables/table4_col6.md` SHA-256 `a131a7b7203cd862cce3553f547649129f7158c8f81636434ca7eb6f737a3969`; full-precision estimate capture `work/estimates/fit_alt.tsv` SHA-256 `2a60fd79da85e4739a94d1d2f35f266f297dd0f4ba5027fe026df4c2aedcac6a`.",
+        "Aggregate fit comparison `work/scratch/focal_results.json` SHA-256 `1d57c900cba9bb3896aca2bd08d9f5a0a2b8f4c28f3b853611b529b029afacf9`.",
+        "Original-period key/sample changes `work/scratch/historical_sample_comparison.json` SHA-256 `1bdf6e93ef71f652362c156d122fb669f60fec840c53953afc69e7535f6d9077`; aggregate CPI, source and screen audit `work/scratch/post_run.md` SHA-256 `8c29c5b68fe7ddfd4f345c65b988490a3532a172472e98f98622e74e994b6d99`.",
+        "CPI continuation and manifest proof are listed in top-level `sources_checked` and detailed in `work/scratch/post_run.md`."
+      ],
+      "original_begin": 1979,
+      "original_end": 2006,
+      "requested_end": 2011,
+      "supported_end": 2011,
+      "last_added": 2011,
+      "count_unit": "firm-year observations in Stata e(sample)",
+      "original_n": 91724,
+      "added_n": 14993,
+      "artifacts": [
+        "results/tables/table4_col6.md"
+      ],
+      "comparison": "γ1 (Avoid loss or earnings decrease): published 0.0557***; accepted original-period 0.0831204 (SE 0.0184917, p 7.02297e-06, historical N 91216); current pooled 0.08451566 (SE 0.01780329, p 2.0852e-06, N 106717). γ2 (Avoid loss or earnings decrease): published 0.1157***; accepted original-period 0.0451521 (SE 0.0332523, p 0.174532, historical N 91216); current pooled 0.04714346 (SE 0.03107251, p 0.129239, N 106717). Gamma1 remains positive and significant; gamma2 stays positive but insignificant despite the published starred estimate. The pooled estimates use a current-vintage rebuild with separate annual trimming, so they do not isolate the effect of added years from historical sample revisions.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "γ1 (Avoid loss or earnings decrease)",
+          "published": "0.0557***",
+          "original": {
+            "estimate": 0.0831204,
+            "se": 0.0184917,
+            "p": 7.02297e-06,
+            "n": 91216.0
+          },
+          "extended": {
+            "estimate": 0.0845157,
+            "se": 0.0178033,
+            "p": 2.0852e-06,
+            "n": 106717.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "γ2 (Avoid loss or earnings decrease)",
+          "published": "0.1157***",
+          "original": {
+            "estimate": 0.0451521,
+            "se": 0.0332523,
+            "p": 0.174532,
+            "n": 91216.0
+          },
+          "extended": {
+            "estimate": 0.0471435,
+            "se": 0.0310725,
+            "p": 0.129239,
+            "n": 106717.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:af1da38ce7ba2592229acbd8c09180ff3d3f3843904646102aff3ea9abe2fb05",
+        "sha256": "af1da38ce7ba2592229acbd8c09180ff3d3f3843904646102aff3ea9abe2fb05",
+        "marker": "EXT_SAMPLE s3 91724 14993 2011"
+      }
+    },
+    {
+      "scope_id": "target_analyst / table5_panel_b",
+      "key": "s4",
+      "label": "target_analyst / table5_panel_b",
+      "sample_ids": [
+        "compustat_sticky_costs_97547"
+      ],
+      "status": "extended_full",
+      "reason": "The median-forecast MBE target baseline in fit_mbe uses the accepted specification and sample marker on a pooled fiscal-year history. The regression e(sample) covers the original 1982–2006 interval and adds FY2007–2011, the last fully supported year.",
+      "source_evidence": [
+        "Native cell log `work/runtime/20261230T045452420163Z/cell_fit_mbe.log` SHA-256 `af8747da962865b5702b1f057dd7eeddfb4b541151f1c1012510cfb104b31b09`: EXT_SAMPLE s4 45185 10826 2011.",
+        "Fresh result table `tables/table5_panel_b.md` SHA-256 `ec68f940abac42dddce94bb8def34023b9f2f35dd6946d112fefe7f5eb100b26`; full-precision estimate capture `work/estimates/fit_mbe.tsv` SHA-256 `c6a7ee899b198e92db1c42e83cbabb5f8582dde344117bd78f2d8911856428da`.",
+        "Aggregate fit comparison `work/scratch/focal_results.json` SHA-256 `1d57c900cba9bb3896aca2bd08d9f5a0a2b8f4c28f3b853611b529b029afacf9`.",
+        "Original-period key/sample changes `work/scratch/historical_sample_comparison.json` SHA-256 `1bdf6e93ef71f652362c156d122fb669f60fec840c53953afc69e7535f6d9077`; aggregate CPI, source and screen audit `work/scratch/post_run.md` SHA-256 `8c29c5b68fe7ddfd4f345c65b988490a3532a172472e98f98622e74e994b6d99`.",
+        "CPI continuation and manifest proof are listed in top-level `sources_checked` and detailed in `work/scratch/post_run.md`."
+      ],
+      "original_begin": 1982,
+      "original_end": 2006,
+      "requested_end": 2011,
+      "supported_end": 2011,
+      "last_added": 2011,
+      "count_unit": "firm-year observations in Stata e(sample)",
+      "original_n": 45185,
+      "added_n": 10826,
+      "artifacts": [
+        "results/tables/table5_panel_b.md"
+      ],
+      "comparison": "γ1 (MBE): published 0.0348*; accepted original-period 0.0657906 (SE 0.0184946, p 0.000377341, historical N 44847); current pooled 0.06994264 (SE 0.01724041, p 5.0242e-05, N 56011). γ2 (MBE): published 0.0894*; accepted original-period -0.0545215 (SE 0.0371549, p 0.142312, historical N 44847); current pooled -0.06830031 (SE 0.0330891, p 0.03904, N 56011). Median-MBE gamma1 remains positive and significant; gamma2 stays negative and becomes significant, opposite to the positive published estimate. The pooled estimates use a current-vintage rebuild with separate annual trimming, so they do not isolate the effect of added years from historical sample revisions.",
+      "focal_results": [
+        {
+          "reading": "baseline",
+          "label": "γ1 (MBE)",
+          "published": "0.0348*",
+          "original": {
+            "estimate": 0.0657906,
+            "se": 0.0184946,
+            "p": 0.000377341,
+            "n": 44847.0
+          },
+          "extended": {
+            "estimate": 0.0699426,
+            "se": 0.0172404,
+            "p": 5.0242e-05,
+            "n": 56011.0
+          },
+          "same_direction": true
+        },
+        {
+          "reading": "baseline",
+          "label": "γ2 (MBE)",
+          "published": "0.0894*",
+          "original": {
+            "estimate": -0.0545215,
+            "se": 0.0371549,
+            "p": 0.142312,
+            "n": 44847.0
+          },
+          "extended": {
+            "estimate": -0.0683003,
+            "se": 0.0330891,
+            "p": 0.03904,
+            "n": 56011.0
+          },
+          "same_direction": true
+        }
+      ],
+      "native_evidence": {
+        "path": "urn:sha256:af8747da962865b5702b1f057dd7eeddfb4b541151f1c1012510cfb104b31b09",
+        "sha256": "af8747da962865b5702b1f057dd7eeddfb4b541151f1c1012510cfb104b31b09",
+        "marker": "EXT_SAMPLE s4 45185 10826 2011"
+      }
+    }
+  ],
+  "outcome": "extended_full",
+  "counts": {
+    "extended_full": 4
+  },
+  "prior_gaps": [
+    "The primary sample has 91,216 firm-years over 1979–2006, versus 82,697 in each published Table 4 model and 97,547 in the paper’s Table 1. Dated price-currency and positive FX-route screens are necessary for the common-dollar measures, but available evidence does not allocate the full difference to one screen.",
+    "Compustat SICH is zero in 1979–1981 and sparse in 1982–1986. The primary rule uses unique date-valid CRSP SIC only when SICH is missing; the final main sample uses that fallback for 21,693 rows. Exact SICH/CRSP code conflicts and industry-screen conflicts are counted, and observed SICH is retained when present.",
+    "The analyst sample has 44,847 firm-years, versus 30,442 forecast-available rows in the paper text and 25,994 in Table 5 Panel B. Twenty-one analyst rows have absolute median/mean forecast errors above $100,000, each with large and distinct ACTUAL/MEDEST values; none is an MBE target. No unverified trimming was applied. Split and missing-code interpretations remain unresolved pending independent comparison to unadjusted I/B/E/S measures.",
+    "Currency conversion requires positive verified rate legs and a dated issue price currency. Unsupported price routes/rates remain unavailable. The paper does not fully specify CPI alignment, forecast consensus product, link precedence, or the LOSS/EDEC interval boundary; the constructed alternatives are documented and estimated separately."
+  ],
+  "worker": {
+    "agent": "luna_049",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "max",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/W2123746971.json",
+    "models": "output/models/records/W2123746971.json",
+    "predecessor": "output/reproductions/packages/W2123746971/attempt_03/outcome.json",
+    "feasibility": "output/feasibility_reproduction/records/W2123746971.json"
+  },
+  "input_hashes": {
+    "sample": "c8768ffcb2a038e58fa47de6c0a76177ae5954166d73b9ba27f3441b9104e9b8",
+    "models": "0bf14f244a155a8e8ce1b3233dca83d9d59ecff98b194aeab8b0b96a7c09cf14",
+    "predecessor": "37198373230aa2ecb0a18abb8bb07e33bd9b57456557c2433347388be0e85838",
+    "feasibility": "8401fe150ad50adb99d1bd988d5ce3c94c08da0fa13cd1dafb699bc936845b25"
+  },
+  "skill_files": {
+    "SKILL.md": "7a772e8ba5a80cdabffc45eb7c2efd37b9227660a577c724f51df09f02c56fbf",
+    "references/report.md": "bf6e212325a151527e5ed21485f89ce98b589c2e7c7331ca5fee5d61c825af62"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:43e92159134747cbfdc8818b49f6b8dcc05c3457d7021f8da12d4295712d066a",
+    "sha256": "43e92159134747cbfdc8818b49f6b8dcc05c3457d7021f8da12d4295712d066a",
+    "ok": true,
+    "state_sha256": "5c27d049961f3e66e15a276e253b91f52b7e7020d59d9c18e62f8838405c3eb4",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "local_ccm_linktable",
+        "path": null,
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "local_comp_co_industry",
+        "path": null,
+        "bytes": 21102592,
+        "mtime_ns": 1786702511923065405
+      },
+      {
+        "dataset": "local_comp_funda",
+        "path": null,
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "local_crsp_dsenames",
+        "path": null,
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      },
+      {
+        "dataset": "local_ibcrsphist",
+        "path": null,
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      },
+      {
+        "dataset": "local_ibes_statsum",
+        "path": null,
+        "bytes": 2774728704,
+        "mtime_ns": 1784976218535591980
+      },
+      {
+        "dataset": "COMP.FUNDA",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/funda.sas7bdat",
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991
+      },
+      {
+        "dataset": "COMP.SECM",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_na/secm.sas7bdat",
+        "bytes": 3693215744,
+        "mtime_ns": 1786704613856534217
+      },
+      {
+        "dataset": "COMP.G_EXRT_MTH",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_global/currency/g_exrt_mth.sas7bdat",
+        "bytes": 12976128,
+        "mtime_ns": 1786702513863095070
+      },
+      {
+        "dataset": "COMP.G_EXRT_DLY",
+        "path": "${ACCTREPL_SAS_ROOT}/comp/d_global/currency/g_exrt_dly.sas7bdat",
+        "bytes": 71630848,
+        "mtime_ns": 1786702513599091034
+      },
+      {
+        "dataset": "CRSP.DSENAMES",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_stock/dsenames.sas7bdat",
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761
+      },
+      {
+        "dataset": "CRSP.CCMXPF_LINKTABLE",
+        "path": "${ACCTREPL_SAS_ROOT}/crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038
+      },
+      {
+        "dataset": "IBES.STATSUM_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/statsum_epsus.sas7bdat",
+        "bytes": 2774728704,
+        "mtime_ns": 1784976218535591980
+      },
+      {
+        "dataset": "IBES.STATSUMU_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/statsumu_epsus.sas7bdat",
+        "bytes": 2407137280,
+        "mtime_ns": 1784979640655830437
+      },
+      {
+        "dataset": "IBES.ACTU_EPSUS",
+        "path": "${ACCTREPL_SAS_ROOT}/ibes/actu_epsus.sas7bdat",
+        "bytes": 138018816,
+        "mtime_ns": 1784976471729604650
+      },
+      {
+        "dataset": "WRDSAPPS.IBCRSPHIST",
+        "path": "${ACCTREPL_SAS_ROOT}/wrdsapps/linking/iclink/ibcrsphist.sas7bdat",
+        "bytes": 1966080,
+        "mtime_ns": 1786794228524345880
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "a45315315c1e39174d84a9542981ee58f3fbcd85dad887b1dd99235d57dbd349",
+      "work/stata.ipynb": "662c670795ea896c8776e6f2ac9ae6020d2d09acc0553c55475fc5f208bfcfc0",
+      "work/submission.json": "db8a4e6ac3283a239f72377a9f69fb807bd9a2bca4cc5ac53fb3e33760fcccbb"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "a45315315c1e39174d84a9542981ee58f3fbcd85dad887b1dd99235d57dbd349",
+      "predecessor": "output/reproductions/packages/W2123746971/attempt_03/build.sas",
+      "predecessor_sha256": "79d23ff222f541a33f6ed224aa328ff9d09bcb39a9dbecd43889983cb1f47e0d"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "662c670795ea896c8776e6f2ac9ae6020d2d09acc0553c55475fc5f208bfcfc0",
+      "predecessor": "output/reproductions/packages/W2123746971/attempt_03/stata.ipynb",
+      "predecessor_sha256": "b7e2681a198b0fd285630f3743879a582a2c12c9e1b2fed3b41a2e6e8c2823d8"
+    }
+  ]
+}
