@@ -1,17 +1,17 @@
 # Review of the extended-sample replications
 
-Written 2026-12-31 16:53 UTC by `scripts/review.py extended`. No model calls.
+Written 2026-12-31 21:21 UTC by `scripts/review.py extended`. No model calls.
 
 Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
 | Papers | Count |
 |---|---|
-| rerun | 123 |
+| rerun | 124 |
 | nothing to rerun | 31 |
 
 | Regressions | Count |
 |---|---|
-| extended_full | 516 |
+| extended_full | 518 |
 | no_added_observations | 151 |
 | extended_partial | 62 |
 | blocked | 50 |
@@ -20,14 +20,14 @@ Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
 ## Reruns
 
-326 cells, 325 clean, 320 with the same tables and estimates as the extension.
+328 cells, 327 clean, 322 with the same tables and estimates as the extension.
 
 ## Longer sample against the paper
 
 | Original period | Longer sample | Change | Regressions |
 |---|---|---|---|
-| pass | pass | held | 308 |
-| fail | fail | still fails | 187 |
+| pass | pass | held | 309 |
+| fail | fail | still fails | 188 |
 | fail | pass | gained | 29 |
 | pass | fail | lost | 27 |
 | no research-interest coefficient | no research-interest coefficient | not judged | 14 |
@@ -41,7 +41,7 @@ Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
 | Verdict | Regressions |
 |---|---|
-| same conclusion | 459 |
+| same conclusion | 461 |
 | different conclusion | 103 |
 | none | 16 |
 
@@ -51,8 +51,8 @@ Information only. Each part is judged against our original-period estimate.
 
 | Original years alone | Added years alone | Regressions |
 |---|---|---|
-| same conclusion | same conclusion | 217 |
-| same conclusion | different conclusion | 154 |
+| same conclusion | same conclusion | 218 |
+| same conclusion | different conclusion | 155 |
 | same conclusion | cannot be estimated | 24 |
 | same conclusion | open | 10 |
 | different conclusion | different conclusion | 8 |
@@ -75,24 +75,24 @@ Information only. Each part is judged against our original-period estimate.
 
 | Check | Good | Flagged | Unclear |
 |---|---|---|---|
-| extends the accepted reproduction | 154 | 0 | 0 |
-| every executed regression has a row | 147 | 0 | 0 |
-| requested end | 680 | 0 | 0 |
-| original end | 542 | 36 | 0 |
-| full or partial | 578 | 0 | 0 |
-| last added period | 578 | 0 | 0 |
-| printed counts | 577 | 1 | 0 |
-| counting cutoff | 561 | 0 | 17 |
-| added up to N | 542 | 0 | 34 |
-| original years keep their sample | 478 | 65 | 33 |
-| same model | 544 | 0 | 0 |
+| extends the accepted reproduction | 155 | 0 | 0 |
+| every executed regression has a row | 148 | 0 | 0 |
+| requested end | 682 | 0 | 0 |
+| original end | 544 | 36 | 0 |
+| full or partial | 580 | 0 | 0 |
+| last added period | 580 | 0 | 0 |
+| printed counts | 579 | 1 | 0 |
+| counting cutoff | 563 | 0 | 17 |
+| added up to N | 544 | 0 | 34 |
+| original years keep their sample | 480 | 65 | 33 |
+| same model | 546 | 0 | 0 |
 | coefficients quoted in the report | 107 | 0 | 46 |
-| published tables | 123 | 0 | 0 |
-| code: other change | 61 | 62 | 0 |
-| code: other number changed | 102 | 21 | 0 |
-| code: date moved by fewer years | 101 | 22 | 0 |
-| code: date not moved | 104 | 19 | 0 |
-| reported coefficients | 408 | 0 | 0 |
+| published tables | 124 | 0 | 0 |
+| code: other change | 61 | 63 | 0 |
+| code: other number changed | 103 | 21 | 0 |
+| code: date moved by fewer years | 101 | 23 | 0 |
+| code: date not moved | 105 | 19 | 0 |
+| reported coefficients | 410 | 0 | 0 |
 | estimates of both periods | 0 | 2 | 0 |
 
 ## To read
@@ -100,11 +100,11 @@ Information only. Each part is judged against our original-period estimate.
 | Cause | Cases |
 |---|---|
 | original years keep their sample | 65 |
-| code: other change | 62 |
+| code: other change | 63 |
 | original end | 36 |
 | added up to N (unclear) | 34 |
 | original years keep their sample (unclear) | 33 |
-| code: date moved by fewer years | 22 |
+| code: date moved by fewer years | 23 |
 | code: other number changed | 21 |
 | code: date not moved | 19 |
 | counting cutoff (unclear) | 17 |
