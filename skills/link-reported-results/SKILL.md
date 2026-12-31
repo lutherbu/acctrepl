@@ -9,7 +9,7 @@ Published rows and Stata terms rarely share a name. This skill writes one link p
 
 ## Blinding
 
-Links must not depend on whether the numbers agree. While drafting, do not open `tables/`, logs, `runtime/`, `review.md`, `outcome.json`, `.local/reviews/`, or the `reported` values of the model record. Work from the worksheet, the notebook code, `design.md` and the paper's variable definitions. If you have already seen the results of a paper, say so in `review_notes`.
+Links must not depend on whether the numbers agree. While drafting, do not open `tables/`, logs, `runtime/`, `review.md`, `outcome.json`, `.local/reviews/`, the result tables in `output/reviews/`, or the `reported` values of the model record. Work from the worksheet, the notebook code, `design.md` and the paper's variable definitions. If you have already seen the results of a paper, say so in `review_notes`.
 
 ## Steps
 

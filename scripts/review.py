@@ -9,7 +9,8 @@
   review.py all          everything above, in that order
   review.py extended     review the extended-sample replications; not part of `all`
 
-Results go to .local/reviews/, and those of `extended` to .local/reviews/extended/. Add --papers ID [ID ...] to review only some papers.
+Results go to output/reviews/, and those of `extended` to output/reviews/extended/. Reruns and caches stay in .local/reviews/.
+Add --papers ID [ID ...] to review only some papers.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -27,7 +28,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts import review_compare, review_execution, review_extended, review_extraction as extraction
 
-OUT, RULES = Path('.local/reviews'), Path('scripts/review_rules.json')
+OUT, RULES = Path('output/reviews'), Path('scripts/review_rules.json')
 PDF_CHECKS = Path('output/reviews/pdf_checks.json')
 SETTLED = {extraction.VERIFIED, extraction.INCLUDED, extraction.OMITTED, extraction.CONFIRMED}
 SOURCE = {extraction.UNREADABLE}
@@ -260,7 +261,8 @@ def summary(root, queue, size):
         drafted = methods.pop('drafted', 0)
         lines += [f'Links: {sum(methods.values())} rows settled by script, {drafted} drafted by a model and checked by script.', '']
     lines += ['## Still open', ''] + table(['Step', 'Cause', 'Cases'], [[s, c, n] for (s, c), n in size.most_common()])
-    history = folder / 'rounds.json'
+    history = root / review_execution.WORK / 'rounds.json'
+    history.parent.mkdir(parents=True, exist_ok=True)
     past = json.loads(history.read_text()) if history.is_file() else []
     past.append({'time': f'{datetime.now(timezone.utc):%Y-%m-%d %H:%M}', 'settled': settled, 'open_extraction': opened, 'queue': len(queue)})
     history.write_text(json.dumps(past))
@@ -287,7 +289,7 @@ def step_extended(root, papers, workers, timeout, rules, force):
             state[paper_id] = 'rerun' if found[paper_id] else review_extended.NO_JOB if 'earlier_launches' in report else review_extended.WAITING
             if found[paper_id]:
                 found[paper_id] = found[paper_id], review_extended.extension_of(paper_id, root, report, found[paper_id])
-    folder, hashes, runs = root / OUT / 'extended', review_execution.Hashes(root / OUT / 'extended/hashes.json'), []
+    folder, hashes, runs = root / review_extended.OUT, review_execution.Hashes(root / review_execution.WORK / 'extended/hashes.json'), []
     cells = [(e, c, t) for pair in found.values() if pair for e in [pair[1]] for c, t in review_extended.cells_to_run(e)[2].items()]
     with ThreadPoolExecutor(workers) as pool:
         for r in pool.map(lambda x: review_extended.rerun(*x, hashes, timeout, force), cells):

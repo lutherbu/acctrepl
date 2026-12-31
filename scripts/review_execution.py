@@ -1,7 +1,7 @@
 """Rerun reproduction cells from their supplied data and capture full-precision estimates. Makes no model calls.
 
 Packages are only read. Every run lives in .local/reviews/runs/<paper>/<cell>/ and is reused until the
-cell code, its data or this harness changes.
+cell code, its data or this harness changes. Set REVIEW_WORK to another private folder to rerun everything beside it.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
@@ -21,7 +21,8 @@ from scripts.estimate_capture import plain_equations, with_capture
 from scripts.reproduction_runs import STATA, source, stata_failed
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES, RUNS = Path('output/reproductions/packages'), Path('.local/reviews/runs')
+PACKAGES, WORK = Path('output/reproductions/packages'), Path(os.environ.get('REVIEW_WORK') or '.local/reviews')
+RUNS = WORK / 'runs'
 ADO = Path('scripts/stata')
 THREADS = 4
 
@@ -401,7 +402,7 @@ def jobs_for(papers, root=ROOT, also=()):
 
 def run(papers, workers=6, timeout=1800, root=ROOT, force=False, progress=print, also=()):
     """Rerun every cell of these papers, longest first. `also` names cells of one paper that its saved links do not list yet."""
-    jobs, hashes = jobs_for(papers, root, also), Hashes(Path(root) / '.local/reviews/hashes.json')
+    jobs, hashes = jobs_for(papers, root, also), Hashes(Path(root) / WORK / 'hashes.json')
     results = []
     with ThreadPoolExecutor(workers) as pool:
         waiting = [pool.submit(run_cell, p, c, code, folder, tables, hashes, timeout, root, force)

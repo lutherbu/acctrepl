@@ -9,7 +9,7 @@ libname out "data";
 data raw;
   set comp.funda(keep=gvkey datadate fyear indfmt datafmt consol popsrc curcd
       prcc_f csho ceq dlc dltt pstk che ivao mib lifr lifrp invt xrd xad oiadp sich
-      where=(1966<=fyear and fyear<=1998 and indfmt='INDL' and datafmt='STD'
+      where=(1966<=fyear and fyear<=2002 and indfmt='INDL' and datafmt='STD'
              and consol='C' and popsrc='D' and curcd='USD'));
   length noa noa_strict 8;
   has_req=(nmiss(ceq,dlc,dltt,che)=0);
@@ -23,7 +23,8 @@ data raw;
   else if 1979<=yrend and yrend<=1986 then fed=.46;
   else if yrend=1987 then fed=.40;
   else if 1988<=yrend and yrend<=1992 then fed=.34;
-  else if 1993<=yrend and yrend<=1999 then fed=.35;
+  /* 35 percent through 1999: Penman, printed p. 151. 1993-2005: Dickinson (2011), printed p. 1994, same definition. */
+  else if 1993<=yrend and yrend<=2003 then fed=.35;
   if not missing(fed) then taxrate=fed+.02;
 run;
 
@@ -49,16 +50,16 @@ run;
 /* Resolve links and names only when exactly one dated chain exists. */
 proc sql;
   /* The article's p.245 eligibility language is firm-level: these fields were
-     available at some time in 1975-1998. Keep an annual screen separately as
+     available at some time in 1975-2002. Keep an annual screen separately as
      the preparation's stricter operational interpretation. */
   create table field_scope as
   select gvkey,
          max(nmiss(prcc_f,csho,ceq)=0) as firm_scope
-  from raw where 1975<=fyear and fyear<=1998
+  from raw where 1975<=fyear and fyear<=2002
   group by gvkey;
   create table ky as
   select gvkey, datadate, min(fyear) as fyear, count(*) as nsource
-  from raw where 1975<=fyear and fyear<=1998
+  from raw where 1975<=fyear and fyear<=2002
   group by gvkey, datadate;
   create table lk as
   select k.gvkey, k.datadate,
@@ -79,7 +80,7 @@ proc sql;
   from raw r left join ky k on r.gvkey=k.gvkey and r.datadate=k.datadate
   left join lk l on r.gvkey=l.gvkey and r.datadate=l.datadate
   left join field_scope fs on r.gvkey=fs.gvkey
-  where 1975<=r.fyear and r.fyear<=1998;
+  where 1975<=r.fyear and r.fyear<=2002;
 quit;
 data dates1;
   set dates0;
@@ -332,7 +333,7 @@ proc sql;
   from hist a
   left join hist b on a.gvkey=b.gvkey and b.fyear=a.fyear-1
   left join hist c on a.gvkey=c.gvkey and c.fyear=a.fyear+1
-  where a.nhist=1 and 1975<=a.fyear and a.fyear<=1997;
+  where a.nhist=1 and 1975<=a.fyear and a.fyear<=2001;
 quit;
 data rpanel;
   set rpanel0;
@@ -359,7 +360,7 @@ proc sql;
          r.int_lag as r_int_lag, r.int_next as r_int_next
   from qpanel q inner join rpanel r
     on q.gvkey=r.gvkey and q.fyear=r.fyear
-  where 1976<=q.fyear and q.fyear<=1997;
+  where 1976<=q.fyear and q.fyear<=2001;
 quit;
 data out.reg;
   set reg0;
@@ -402,7 +403,7 @@ proc sql;
   select fyear, count(*) as n_q, sum(not missing(qscore)) as n_q_exact_12m,
          sum(not missing(cscore)) as n_c, sum(not missing(qfree)) as n_qfree,
          sum(not missing(qsyd)) as n_qsyd
-  from qpanel where 1975<=fyear and fyear<=1998 group by fyear order by fyear;
+  from qpanel where 1975<=fyear and fyear<=2002 group by fyear order by fyear;
   select count(*) as n_final, count(distinct gvkey) as firms,
          sum(not missing(qfree)) as n_qfree, sum(not missing(qsyd)) as n_qsyd,
          sum(not missing(qad_del)) as n_qad_del,
@@ -434,12 +435,12 @@ title;
 
 /* Aggregate distribution checks for C, Q, and the actual Table 3 model inputs.
    No issuer-level rows are printed. */
-title 'C-score distribution in supported years 1975-1998';
+title 'C-score distribution in supported years 1975-2002';
 proc means data=qpanel n mean std min p1 p5 p25 median p75 p95 p99 max;
   where not missing(cscore);
   var cscore;
 run;
-title 'Q-score distribution in constructed years 1976-1998';
+title 'Q-score distribution in constructed years 1976-2002';
 proc means data=qpanel n mean std min p1 p5 p25 median p75 p95 p99 max;
   where not missing(qscore);
   var qscore cscore noa;
