@@ -7,11 +7,13 @@
   review.py compare      compare published and reproduced numbers under a match rule
   review.py queue        list what the scripts could not settle, by cause, and write summary.md
   review.py all          everything above, in that order
+  review.py extended     review the extended-sample replications; not part of `all`
 
-Results go to .local/reviews/. Add --papers ID [ID ...] to review only some papers.
+Results go to .local/reviews/, and those of `extended` to .local/reviews/extended/. Add --papers ID [ID ...] to review only some papers.
 """
 import argparse
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from datetime import datetime, timezone
 import importlib.util
@@ -23,7 +25,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from scripts import review_compare, review_execution, review_extraction as extraction
+from scripts import review_compare, review_execution, review_extended, review_extraction as extraction
 
 OUT, RULES = Path('.local/reviews'), Path('scripts/review_rules.json')
 PDF_CHECKS = Path('output/reviews/pdf_checks.json')
@@ -266,9 +268,91 @@ def summary(root, queue, size):
     return '\n'.join(lines)
 
 
+def _extended(job):
+    root, paper_id, rules, place = job
+    report = review_extended.read(root / review_extended.PACKAGES / paper_id / 'report.json')
+    return review_extended.review(paper_id, root, rules, report, place) if place else review_extended.without_run(paper_id, report, root)
+
+
+def step_extended(root, papers, workers, timeout, rules, force):
+    """Check, rerun and compare every extension that has a private job."""
+    found, state = {}, {}
+    for paper_id in review_extended.papers(root, papers):
+        report = review_extended.read(root / review_extended.PACKAGES / paper_id / 'report.json')
+        found[paper_id] = None
+        if not any(a['status'] in review_extended.EXTENDED for a in report['analyses']):
+            state[paper_id] = 'nothing to rerun'
+        else:
+            found[paper_id] = review_extended.job_of(paper_id, report, root)
+            state[paper_id] = 'rerun' if found[paper_id] else review_extended.NO_JOB if 'earlier_launches' in report else review_extended.WAITING
+            if found[paper_id]:
+                found[paper_id] = found[paper_id], review_extended.extension_of(paper_id, root, report, found[paper_id])
+    folder, hashes, runs = root / OUT / 'extended', review_execution.Hashes(root / OUT / 'extended/hashes.json'), []
+    cells = [(e, c, t) for pair in found.values() if pair for e in [pair[1]] for c, t in review_extended.cells_to_run(e)[2].items()]
+    with ThreadPoolExecutor(workers) as pool:
+        for r in pool.map(lambda x: review_extended.rerun(*x, hashes, timeout, force), cells):
+            runs.append({'paper_id': r['paper_id'], 'cell_id': r['cell_id'], 'clean': r['clean'], 'error': r['error'], 'seconds': r['seconds'], 'reused': r['cached'],
+                         'table_difference': '; '.join(f'{t}: {d}' for t, d in r['table_differences'].items()), 'estimate_difference': r['estimate_difference'], 'shift_in_standard_errors': r['shift'] or None})
+            print(f"{len(runs)}/{len(cells)} {r['paper_id']} {r['cell_id']} {'ok' if r['clean'] else r['error'] or 'failed'} {r['seconds']}s", flush=True)
+    hashes.save()
+    todo = [(root, p, rules, found[p] and found[p][0]) for p in found if state[p] in ('rerun', 'nothing to rerun')]
+    with Pool(min(workers, 8)) as pool:
+        results = pool.map(_extended, todo, chunksize=1)
+    for i, name in enumerate(('checks', 'numbers', 'fits', 'code_changes')):
+        merge(folder / f'{name}.csv', [r for result in results for r in result[i]], papers)
+    merge(folder / 'runs.csv', runs, papers)
+    merge(folder / 'papers.csv', [{'paper_id': p, 'state': s} for p, s in state.items()], papers)
+    (folder / 'summary.md').write_text(extended_summary(folder, rules))
+    print(f"{len(found)} papers, summary in {folder / 'summary.md'}")
+
+
+def extended_queue(folder):
+    """What a reader still has to look at, most frequent cause first."""
+    queue = [{'cause': c['check'] + (' (unclear)' if c['status'] == 'unclear' else ''), 'paper_id': c['paper_id'], 'where': c['scope_id'], 'found': c['found'], 'expected': c['expected']}
+             for c in read(folder / 'checks.csv') if c['status'] != 'ok' and c['check'] != 'coefficients quoted in the report']      # free text
+    for r in read(folder / 'runs.csv'):
+        small = r['shift_in_standard_errors'] and float(r['shift_in_standard_errors']) < review_extended.SMALL_SHIFT
+        cause = ('the rerun stopped' if r['error'] or r['clean'] != 'True' else f'the rerun moves a coefficient by less than {review_extended.SMALL_SHIFT} standard errors' if small else
+                 'the rerun gives other estimates' if r['estimate_difference'] or r['table_difference'] else None)
+        if cause:
+            queue.append({'cause': cause, 'paper_id': r['paper_id'], 'where': r['cell_id'], 'found': ' | '.join(filter(None, (r['error'], r['estimate_difference'], r['table_difference'])))})
+    for f in read(folder / 'fits.csv'):
+        where = {'paper_id': f['paper_id'], 'where': review_extended.scope_of(f)}
+        if f['status'] in review_extended.EXTENDED and f.get('in_longer_period') in ('open', 'no estimate captured', 'no link file', 'not rerun', 'did not run cleanly', '', None):
+            queue.append(where | {'cause': 'no verdict for the longer sample', 'found': f.get('in_longer_period') or f.get('note')})
+        if f.get('original_years') == 'different conclusion':
+            queue.append(where | {'cause': 'the original years alone give another result than the accepted reproduction', 'found': f['what_changed']})
+    size = Counter(q['cause'] for q in queue)
+    return sorted(queue, key=lambda q: (-size[q['cause']], q['cause'], q['paper_id'])), size
+
+
+def extended_summary(folder, rules):
+    queue, size = extended_queue(folder)
+    save(folder / 'queue.csv', queue, ('cause', 'paper_id', 'where', 'found', 'expected'))
+    fits, runs, states = (read(folder / f'{n}.csv') for n in ('fits', 'runs', 'papers'))
+    mine = [f for f in fits if f['status'] in review_extended.EXTENDED]
+    count = lambda name, rows=mine: Counter(f.get(name) or 'none' for f in rows).most_common()
+    lines = ['# Review of the extended-sample replications', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `scripts/review.py extended`. No model calls.", '',
+             f'Match rule: `{json.dumps(rules)}`', '']
+    lines += table(['Papers', 'Count'], Counter(s['state'] for s in states).most_common()) + table(['Regressions', 'Count'], count('status', fits))
+    lines += ['## Reruns', '', f"{len(runs)} cells, {sum(r['clean'] == 'True' for r in runs)} clean, {sum(not r['table_difference'] and not r['estimate_difference'] for r in runs)} "
+              'with the same tables and estimates as the extension.', '', '## Longer sample against the paper', '']
+    lines += table(['Original period', 'Longer sample', 'Change', 'Regressions'],
+                   [[*k, n] for k, n in Counter((f['in_original_period'], f['in_longer_period'], f['change']) for f in mine).most_common()])
+    lines += ['## Longer sample against our original-period estimate', ''] + table(['Verdict', 'Regressions'], count('against_reproduction'))
+    split = [f for f in mine if f.get('split') == 'yes']
+    lines += ['## Original years and added years alone', '', 'Information only. Each part is judged against our original-period estimate.', '']
+    lines += table(['Original years alone', 'Added years alone', 'Regressions'], [[*k, n] for k, n in Counter((f['original_years'], f['added_years']) for f in split).most_common()])
+    lines += table(['Not split', 'Regressions'], count('why_not_split', [f for f in mine if f.get('split') != 'yes']))
+    checks = read(folder / 'checks.csv')
+    lines += ['## Checks', ''] + table(['Check', 'Good', 'Flagged', 'Unclear'], [[name, *(sum(c['check'] == name and c['status'] == s for c in checks) for s in ('ok', 'flag', 'unclear'))]
+                                                                                for name in dict.fromkeys(c['check'] for c in checks)])
+    return '\n'.join(lines + ['## To read', ''] + table(['Cause', 'Cases'], size.most_common()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('step', choices=('extraction', 'run', 'links', 'compare', 'queue', 'all'))
+    parser.add_argument('step', choices=('extraction', 'run', 'links', 'compare', 'queue', 'all', 'extended'))
     parser.add_argument('--papers', nargs='+', default=[])
     parser.add_argument('--rules', type=Path, help='match rule file; default scripts/review_rules.json')
     parser.add_argument('--workers', type=int, default=6)
@@ -283,6 +367,8 @@ def main():
         return one_record(args.root, args.record)
     rules = review_compare.check_rules(json.loads((args.rules or args.root / RULES).read_text()))
     papers, everything = set(args.papers), args.step == 'all'
+    if args.step == 'extended':
+        return step_extended(args.root, papers, args.workers, args.timeout, rules, args.force)
     if everything or args.step == 'extraction':
         step_extraction(args.root, papers, args.workers)
     if everything or args.step == 'run':

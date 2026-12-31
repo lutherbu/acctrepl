@@ -362,12 +362,16 @@ def unit_factor(rows):
     return 10 ** power if power and sum(abs(x - power) < .25 for x in logs) >= .8 * len(logs) else None
 
 
-def compare(paper_id, root, rules, grades=None):
-    """Lines for numbers.csv and fits.csv for one paper. `grades` holds Step 1 outcomes by row and field."""
+def compare(paper_id, root, rules, grades=None, store=None):
+    """Lines for numbers.csv and fits.csv for one paper. `grades` holds Step 1 outcomes by row and field.
+
+    `store` names where the runs are kept; default the accepted original-period package.
+    """
     root, rules, grades = Path(root), check_rules(rules), grades or {}
+    store = store or execution.Reproduction(paper_id, root)
     record = json.loads((root / 'output/models/records' / f'{paper_id}.json').read_bytes())
     drop_unused_legends(record)
-    folder, fits, cells_ = execution.fits_of(paper_id, root)
+    folder, fits, cells_ = store.fits()
     link_file = root / LINKS / f'{paper_id}.json'
     links = {(f['model_id'], f['result_set_id'], f['table']): f for f in json.loads(link_file.read_text())['fits']} if link_file.is_file() else {}
     sets = {(m['model_id'], s['result_set_id']): (m, s) for m in record['models'] for s in m['result_sets']}
@@ -379,8 +383,8 @@ def compare(paper_id, root, rules, grades=None):
             meanings[name].setdefault(k, []).append(v)
     def partner(model_id, result_set_id):
         fit = next((f for f in fits if (f['model_id'], f['result_set_id']) == (model_id, result_set_id) and not f.get('blocked_reason')), None)
-        link = fit and links.get((model_id, result_set_id, fit['table_basename']))
-        return next((f for f in execution.captured(paper_id, fit, root) if f['name'] == link['estimate']), None) if link else None
+        link = fit and links.get((model_id, result_set_id, fit.get('linked_table', fit['table_basename'])))
+        return next((f for f in store.captured(fit) if f['name'] == link['estimate']), None) if link else None
 
     for fit in fits:
         base = {'paper_id': paper_id, 'model_id': fit['model_id'], 'result_set_id': fit['result_set_id'], 'cell_id': fit.get('cell_id')}
@@ -392,15 +396,14 @@ def compare(paper_id, root, rules, grades=None):
         if fit.get('stored'):
             state = {'clean': None, 'error': 'not rerun: no data', 'table_differences': {}}
         else:
-            place = root / execution.RUNS / paper_id / re.sub(r'[^\w.-]', '_', fit['cell_id']) / 'state.json'
-            state = json.loads(place.read_text()) if place.is_file() else None
+            state = store.state(fit['cell_id'])
         if state is None:
             summary['result'] = 'not rerun'
             continue
         differences = state['table_differences'].get(fit['table_basename'])
         summary |= {'ran_clean': state['clean'], 'run_error': state['error'], 'table_difference': differences}
-        link, (model, result_set) = links.get((fit['model_id'], fit['result_set_id'], fit['table_basename'])), sets.get((fit['model_id'], fit['result_set_id']), (None, None))
-        captured = {f['name']: f for f in execution.captured(paper_id, fit, root)}
+        link, (model, result_set) = links.get((fit['model_id'], fit['result_set_id'], fit.get('linked_table', fit['table_basename']))), sets.get((fit['model_id'], fit['result_set_id']), (None, None))
+        captured = {f['name']: f for f in store.captured(fit)}
         if model is None or link is None or link['estimate'] not in captured:
             summary['result'] = 'not in the current model record' if model is None else 'no link file' if link is None else 'no estimate captured'
             continue
@@ -503,9 +506,9 @@ def compare(paper_id, root, rules, grades=None):
         summary['result'] = 'did not run cleanly' if summary['ran_clean'] is False else verdict
         readings = []
         for other in link.get('alternatives', []):                 # the paper describes this regression in more than one way
-            place = root / execution.RUNS / paper_id / re.sub(r'[^\w.-]', '_', other['cell_id']) / 'state.json'
-            source = next((f for f in execution.captured(paper_id, other | {'table_basename': other['table']}, root) if f['name'] == other['estimate']), None)
-            if source is None or not place.is_file() or not json.loads(place.read_text())['clean']:
+            state = store.state(other['cell_id'])
+            source = next((f for f in store.captured(other | {'table_basename': other['table']}) if f['name'] == other['estimate']), None)
+            if source is None or not state or not state['clean']:
                 readings.append((other['reading'], 'not rerun', ''))
                 continue
             found, shown, alike = Counter(), [], 0

@@ -194,6 +194,26 @@ def captured(paper_id, fit, root=ROOT):
     return [f for f in tables.get(fit['table_basename'], []) if f['found']]
 
 
+class Reproduction:
+    """Where the comparison finds the fits, runs and estimates of one accepted package."""
+
+    def __init__(self, paper_id, root=ROOT, runs=RUNS):
+        self.paper_id, self.root, self.runs = paper_id, Path(root), Path(root) / runs / paper_id
+
+    def fits(self):
+        return fits_of(self.paper_id, self.root)
+
+    def captured(self, fit):
+        return captured(self.paper_id, fit, self.root)
+
+    def place(self, cell_id):
+        return self.runs / re.sub(r'[^\w.-]', '_', cell_id)
+
+    def state(self, cell_id):
+        path = self.place(cell_id) / 'state.json'
+        return json.loads(path.read_text()) if path.is_file() else None
+
+
 def number(text):
     return float(text) if text not in ('', '.') else None
 
@@ -313,8 +333,8 @@ def limit(seconds):
     return ([wrapper] if wrapper else []) + ['timeout', '-k', '10', str(seconds)]
 
 
-def run_cell(paper_id, cell_id, code, folder, tables, hashes, timeout, root=ROOT, force=False):
-    workdir = Path(root) / RUNS / paper_id / re.sub(r'[^\w.-]', '_', cell_id)
+def run_cell(paper_id, cell_id, code, folder, tables, hashes, timeout, root=ROOT, force=False, runs=RUNS):
+    workdir = Path(root) / runs / paper_id / re.sub(r'[^\w.-]', '_', cell_id)
     script = instrument(code, folder, workdir, root)
     data = data_files(code, folder)
     signature = hashlib.sha256(json.dumps([script, [[str(p.relative_to(root)), hashes.get(p)] for p in data],
