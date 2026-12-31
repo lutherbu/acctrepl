@@ -169,18 +169,15 @@ proc sql;
          sum(n_source_rows>1 and n_observed_at=1 and n_positive_usd_at=1)
            as dup_keys_unique_lag_at
   from out.asset_key_counts;
-  select c.fyear,
-         count(*) as duplicate_firm_year_keys,
-         sum(c.n_source_rows) as ambiguous_source_rows,
-         sum(c.n_observed_at) as observed_at_values,
-         sum(c.n_positive_usd_at) as positive_usd_at_values,
-         sum(case when p.gvkey is not null then 1 else 0 end) as keys_with_supported_lag_assets
-  from out.asset_key_counts as c
-  left join out.lag_asset_support as p
-    on c.gvkey=p.gvkey and c.fyear=p.fyear
+  select p.gvkey, p.fyear, p.datadate format=date9. as asset_date,
+         p.curcd as asset_currency, p.at as source_at,
+         p.stock_to_usd, p.at_usd as converted_assets_usd,
+         c.n_source_rows
+  from out.lag_asset_support as p
+  inner join out.asset_key_counts as c
+    on p.gvkey=c.gvkey and p.fyear=c.fyear
   where c.n_source_rows>1
-  group by c.fyear
-  order by c.fyear;
+  order by p.gvkey, p.fyear;
 quit;
 
 title "Date-valid historical CCM and CRSP name records for current-year screens";
@@ -365,20 +362,20 @@ proc sql;
   from out.main
   group by fyear
   order by fyear;
-  select 'Panel A h=1 1974-1988' as fit length=32, count(*) as N
-    from out.main where use_h1=1 and fyear>=1974 and fyear<=1988
+  select 'Panel A h=1 1974-1983' as fit length=32, count(*) as N
+    from out.main where use_h1=1 and fyear>=1974 and fyear<=1983
   union all
-  select 'Panel A h=1 1984-1998', count(*)
-    from out.main where use_h1=1 and fyear>=1984 and fyear<=1998
+  select 'Panel A h=1 1984-1993', count(*)
+    from out.main where use_h1=1 and fyear>=1984 and fyear<=1993
   union all
   select 'Panel A h=1 1994-2010', count(*)
     from out.main where use_h1=1 and fyear>=1994 and fyear<=2010
   union all
-  select 'Panel B h=2 1974-1988', count(*)
-    from out.main where use_h2=1 and fyear>=1974 and fyear<=1988
+  select 'Panel B h=2 1974-1983', count(*)
+    from out.main where use_h2=1 and fyear>=1974 and fyear<=1983
   union all
-  select 'Panel B h=2 1984-1998', count(*)
-    from out.main where use_h2=1 and fyear>=1984 and fyear<=1998
+  select 'Panel B h=2 1984-1993', count(*)
+    from out.main where use_h2=1 and fyear>=1984 and fyear<=1993
   union all
   select 'Panel B h=2 1994-2010', count(*)
     from out.main where use_h2=1 and fyear>=1994 and fyear<=2010;

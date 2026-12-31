@@ -351,6 +351,7 @@ data work.candidate;
     yyear=fyear;
     tau=.35;
     if fyear >= 1988 and fyear <= 1992 then tau=.34;
+    if fyear >= 2018 then tau=.21;
 
     if not missing(txfed) and not missing(txfo) then cte=txfed+txfo;
     else if missing(txt) then cte=.;

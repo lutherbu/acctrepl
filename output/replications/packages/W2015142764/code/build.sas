@@ -44,7 +44,7 @@ run;
    cross-rates. EXRATTPD is retained as provenance, not a validity screen. */
 data fx_mth_pos;
   set comp.g_exrt_mth(keep=datadate tocurm fromcurm exrat12m);
-  where datadate between '01JAN1956'd and '31DEC2008'd and fromcurm='GBP';
+  where datadate between '01JAN1956'd and '31MAY2008'd and fromcurm='GBP';
   if not missing(tocurm) and exrat12m > 0;
 run;
 proc sort data=fx_mth_pos; by datadate tocurm; run;
@@ -65,7 +65,7 @@ run;
 
 data fx_dly_pos;
   set comp.g_exrt_dly(keep=datadate tocurd fromcurd exratd exrattpd);
-  where datadate between '01JAN1956'd and '31DEC2008'd and fromcurd='GBP';
+  where datadate between '01JAN1956'd and '31MAY2008'd and fromcurd='GBP';
   if not missing(tocurd) and exratd > 0;
 run;
 proc sort data=fx_dly_pos; by datadate tocurd; run;
@@ -195,7 +195,7 @@ quit;
    For repeated security records at one GVKEY/date, lowest PERMNO wins. */
 data ff49raw;
   set ratio.firm_ratio(keep=gvkey permno adate ffi49);
-  if 1956 <= year(adate) <= 2006 and not missing(ffi49);
+  if 1956 <= year(adate) <= 2008 and not missing(ffi49);
 run;
 proc sort data=ff49raw;
   by gvkey adate permno;
@@ -518,7 +518,7 @@ data crsp_names;
 run;
 data crsp_dsf;
   set crsp.dsf(keep=permno permco date ret prc shrout);
-  if '01JAN1961'd <= date <= '31DEC2008'd;
+  if '01JAN1961'd <= date <= '31DEC2007'd;
 run;
 proc sql;
   create table crsp_all as
@@ -740,7 +740,7 @@ data ibes_raw;
   set ibes.statsum_epsus(keep=ticker statpers measure fiscalp fpi numest
                               medest usfirm fpedats curcode);
   where measure='EPS' and fiscalp='ANN' and fpi in ('1','2')
-    and usfirm=1 and '01JAN1960'd <= statpers <= '31DEC2002'd;
+    and usfirm=1 and '01JAN1960'd <= statpers <= '31AUG2007'd;
 run;
 data ibes_links;
   set iclink.ibcrsphist(keep=ticker permno sdate edate score);
@@ -803,7 +803,7 @@ quit;
    matched to RDATE before aggregating managers by security. */
 data s34_raw;
   set tfn.s34(keep=rdate fdate mgrno cusip shares
-              where=(rdate >= '31DEC1960'd and rdate <= '31DEC2006'd));
+              where=(rdate >= '31DEC1960'd and rdate <= '31MAY2006'd));
   if not missing(shares);
   cusip8=substr(compress(cusip),1,8);
   if not missing(cusip8);

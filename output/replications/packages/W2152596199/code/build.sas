@@ -92,7 +92,7 @@ run;
 /* Provider currency groups are used only after validating the exact source
    keys, date match, common GBP primary currency, positive rates, and unique
    currency-date keys. The paper's model population needs fiscal years
-   1988-2005 plus the 1987 lag, whose annual dates run through 2006. */
+   1988-2005 plus the 1987 lag. FY2005 reporting dates extend into 2006. */
 data work.daily_rate_candidates;
     set fx.g_exrt_dly(keep=tocurd exratd exrattpd fromcurd datadate
                         where=(tocurd in ('USD','CAD')
@@ -665,7 +665,7 @@ proc sql;
     create table work.au_year_counts as
     select fyear, au, count(*) as observations
     from work.annual
-    where fyear in (1988,1989,1997,1998,1999,2000)
+    where fyear between 1988 and 2005
     group by fyear, au;
 
     create table work.au_merger_transitions as

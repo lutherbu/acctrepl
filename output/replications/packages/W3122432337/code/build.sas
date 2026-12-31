@@ -27,9 +27,6 @@ proc sql;
   select count(*) as rows_after_descriptor_screens,
     sum(n_source_rows ne 1) as duplicate_firm_quarter_keys
     from work.q_counts;
-  select year(datadate) as calendar_year, count(*) as firm_quarter_keys,
-    sum(n_source_rows ne 1) as duplicate_firm_quarter_keys
-    from work.q_counts group by calculated calendar_year;
 quit;
 
 /* GBP-primary exchange factors. No provider rate-type filter is applied. Each horizon
