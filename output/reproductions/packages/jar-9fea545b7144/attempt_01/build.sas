@@ -4,7 +4,7 @@ libname aa "%sysget(ACCTREPL_SAS_ROOT)/audit/audit_comp" access=readonly;
 libname comp "%sysget(ACCTREPL_SAS_ROOT)/comp/d_na" access=readonly;
 libname seg "%sysget(ACCTREPL_SAS_ROOT)/comp/d_seghist" access=readonly;
 
-/* Read the first twelve approved columns from the frozen author ICFR.csv member. */
+/* Read the first twelve approved columns from the frozen author ICFR.csv member. Its dates are day/month/year. */
 data icfr_raw;
  length firm $120 keytxt $24 rpttxt $24 ntxt $24 btxt $40 etxt $40 ytxt $12 dtx $40
         sampletxt $24 totaltxt $24 gctxt $24 ictxt $24;
@@ -14,16 +14,32 @@ data icfr_raw;
  auditor_id=input(strip(keytxt),?? best32.);
  report_no=input(strip(rpttxt),?? best32.);
  no_reports=input(strip(ntxt),?? best32.);
- inspect_begin=input(strip(btxt),?? anydtdte.);
- inspect_end=input(strip(etxt),?? anydtdte.);
+ inspect_begin=input(strip(btxt),?? ddmmyy10.);
+ inspect_end=input(strip(etxt),?? ddmmyy10.);
  inspect_year=input(strip(ytxt),?? best32.);
- report_date=input(strip(dtx),?? anydtdte.);
+ report_date=input(strip(dtx),?? ddmmyy10.);
  sample_n=input(strip(sampletxt),?? best32.);
  total_def=input(strip(totaltxt),?? best32.);
  icfr_def=input(strip(ictxt),?? best32.);
  format inspect_begin inspect_end report_date date9.;
  keep firm auditor_id report_no no_reports inspect_begin inspect_end inspect_year report_date sample_n total_def icfr_def;
 run;
+
+/* Every printed inspection date must be read, and in order: begin, end, report. */
+proc sql noprint;
+select sum(missing(inspect_begin) or missing(inspect_end) or missing(report_date)),
+       sum(inspect_begin>inspect_end), sum(inspect_end>report_date)
+ into :date_missing trimmed,:date_begin_after_end trimmed,:date_end_after_report trimmed
+from icfr_raw;
+quit;
+%macro check_dates;
+ %if &date_missing ne 0 %then %do;
+  %put ERROR: Some inspection dates could not be read as day/month/year.;
+  %abort cancel;
+ %end;
+ %put NOTE: Inspection dates: missing=&date_missing begin_after_end=&date_begin_after_end end_after_report=&date_end_after_report.;
+%mend;
+%check_dates;
 
 /* Screened-source auditor aliases normalize only the ICFR inspection key. */
 data aud_alias;

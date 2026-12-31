@@ -1,6 +1,6 @@
 # Review summary
 
-Written 2026-12-31 13:26 UTC by `scripts/review.py`. No model calls.
+Written 2026-12-31 16:53 UTC by `scripts/review.py`. No model calls.
 
 ## 1. Extraction against the parsed paper
 
@@ -105,3 +105,5 @@ Links: 4881 rows settled by script, 880 drafted by a model and checked by script
 | Time (UTC) | Extraction items settled | Extraction items open | Queue |
 |---|---|---|---|
 | 2026-12-31 13:26 | 19224 | 906 | 1008 |
+| 2026-12-31 14:56 | 19224 | 906 | 1008 |
+| 2026-12-31 16:53 | 19224 | 906 | 1008 |

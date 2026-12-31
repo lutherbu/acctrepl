@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import stat
 import sys
 import time
 
@@ -326,6 +327,28 @@ def test_native_tempdir_is_short_private_sandbox_tmpfs(tmp_path):
     environment={argv[i+1]:argv[i+2] for i,item in enumerate(argv) if item=='--setenv'}
     assert environment['TMPDIR']=='/tmp'
     assert ('/tmp','/tmp') not in [tuple(argv[i+1:i+3]) for i,item in enumerate(argv) if item=='--bind']
+
+
+def test_sas_stage_gets_a_private_disk_folder_that_is_removed(tmp_path,monkeypatch):
+    disk=tmp_path/'disk';disk.mkdir();monkeypatch.setattr(r,'SAS_SCRATCH',disk)
+    attempt=tmp_path/'attempt';attempt.mkdir()
+    plan={'sandbox':{'profile':'bwrap','executable':r.BWRAP},'limits':{'threads':2}}
+    with r._scratch({'language':'sas'},'bwrap') as folder:
+        (folder/'table.sas7bdat').write_text('x')
+        assert folder.parent==disk and stat.S_IMODE(folder.stat().st_mode)==0o700
+        argv=r.sandbox_command(attempt,plan,[r.SANDBOX_PROBE],[],scratch=folder)
+        assert argv[argv.index('/tmp')-2:argv.index('/tmp')]==['--bind',str(folder)] and '--tmpfs' not in argv
+    assert not any(disk.iterdir())
+    with pytest.raises(ValueError):
+        with r._scratch({'language':'sas'},'bwrap'):raise ValueError
+    assert not any(disk.iterdir())
+
+
+@pytest.mark.parametrize('language,profile,folder',[('stata','bwrap',True),('sas','host',True),('sas','bwrap',False)])
+def test_other_stages_and_hosts_keep_their_own_tempdir(tmp_path,monkeypatch,language,profile,folder):
+    disk=tmp_path/'disk';monkeypatch.setattr(r,'SAS_SCRATCH',disk)
+    if folder:disk.mkdir()
+    with r._scratch({'language':language},profile) as scratch:assert scratch is None
 
 
 def test_bad_environment_injection_refused(case):

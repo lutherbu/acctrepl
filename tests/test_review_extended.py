@@ -114,9 +114,12 @@ class Place:
     def place(self, cell_id):
         return self.folder
 
+    def split_term(self, scope, estimate):
+        return estimate
+
 
 def test_a_split_counts_only_when_the_command_repeats_the_pooled_estimate(tmp_path):
-    link = {'estimate': 'm1', 'links': [{'parameter_id': 'x', 'link': 'linked', 'research_interest': True, 'expression': '_b[x]', 'statistic_expression': None, 'scale': 1, 'estimate': None}]}
+    link = {'model_id': 'm', 'result_set_id': 'r', 'estimate': 'm1', 'links': [{'parameter_id': 'x', 'link': 'linked', 'research_interest': True, 'expression': '_b[x]', 'statistic_expression': None, 'scale': 1, 'estimate': None}]}
     for part, b in (('all', 1.), ('original', 1.2), ('added', .7)):
         capture(tmp_path / 'splits.tsv', f's1:{part}', b=b, se=.1)
     parts, why = X.split_estimates(Place(tmp_path), {'cell_id': 'c'}, link, 's1', {'m1': estimate()})
@@ -323,3 +326,31 @@ def test_a_cell_gets_the_output_folders_it_writes_to(tmp_path):
     (tmp_path / X.execution.ADO).mkdir(parents=True), (tmp_path / X.execution.ADO / 'review_split.ado').write_text('')
     text = X.prepared('esttab m1 using "artifacts/a.csv"\nesttab m1 using "tables/a.csv"', tmp_path, tmp_path / 'runs/W1/c')
     assert text.count('mkdir') == 1 and 'capture mkdir "artifacts"\n' in text
+
+
+def test_a_deposit_study_reads_its_table_and_takes_full_precision_from_the_rerun(project):
+    root, report = project
+    job = root / X.JOBS / 'years_5/paper/W1'
+    (job / 'work/data').mkdir(parents=True), (root / X.execution.ADO).mkdir(parents=True, exist_ok=True)
+    (root / X.execution.ADO / 'review_split.ado').write_text('')
+    (job / 'receipt.json').write_text('{"state_sha256": "abc"}')
+    (job / 'work/deposit_analysis.do').write_text('import sas using "data/reg.sas7bdat", clear\nsave "data/reg.dta", replace\nuse "data/reg.dta", clear\n' + CELL
+                                                  + '\nesttab using "tables/t.csv", replace\nlog using "logs/a.log"')
+    links = root / X.review_compare.LINKS / 'W1.json'
+    links.parent.mkdir(parents=True, exist_ok=True)
+    links.write_text(json.dumps({'fits': [{'model_id': 'm', 'result_set_id': 'r', 'table': 'tables/t', 'estimate': '1'}]}))
+    extension = X.extension_of('W1', root, report | {'route': 'author_deposit'}, job)
+    program = extension.PROGRAM
+    text = X.execution.instrument(extension.prepared(program), job / 'work', extension.place(program), root)
+    home = X.execution.os.path.relpath(job / 'work', extension.place(program))
+    assert f'import sas using "{home}/data/reg.sas7bdat"' in text and 'save "reg_review", replace' in text and 'use "reg_review", clear' in text
+    assert 'capture mkdir "logs"' in text and 'quietly review_capture ., table("s1")' in text and '* run abc' in text
+    place = extension.place(program)
+    (place / 'tables').mkdir(parents=True)
+    rows = [['', '(1)'], ['', 'b/p'], ['My label', '2.123***'], ['', ''], ['Printed only', '9.000'], ['', '(0.500)']]
+    (place / 'tables/t.csv').write_text('\n'.join(','.join(f'="{c}"' for c in row) for row in rows))
+    capture(place / 'estimates.tsv', 's1', b=2.1234, se=.1)
+    fit = extension.fits()[1][0]
+    found = extension.captured(fit)[0]
+    assert found['name'] == '1' and found['terms']['My label']['b'] == 2.1234 and found['terms']['Printed only']['b'] == 9.
+    assert extension.split_term('m / r', {'terms': {'x': {'b': 5.}}})['terms']['My label'] == {'b': 5.}

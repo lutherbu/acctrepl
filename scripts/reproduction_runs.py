@@ -37,9 +37,17 @@ SKILL = PROJECT / "skills/reproduce-accounting-models"
 PAPERS = Path(layout.active_path('reproductions', PROJECT))
 SAS = os.environ.get("ACCTREPL_SAS", "sas_u8")
 STATA = os.environ.get("ACCTREPL_STATA", "stata")
+SAS_SCRATCH = Path("/sastmp")
 FORMATS = ("md", "rtf", "csv", "tex")
 PILOTS = ["W2067475882", "W3124365414", "W2152596199", "W3124907716",
           "W1990806291", "W2015142764"]
+
+
+def sas_work(runtime):
+    """A private folder for SAS temporary tables, removed after the run: on /sastmp, or in the run folder without it."""
+    usable = SAS_SCRATCH.is_dir() and os.access(SAS_SCRATCH, os.W_OK | os.X_OK)
+    return tempfile.TemporaryDirectory(prefix="acctrepl_", dir=SAS_SCRATCH if usable else runtime,
+                                       ignore_cleanup_errors=True)
 
 
 def now():
@@ -946,14 +954,13 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                         target = inside(attempt, s[key])
                         target.parent.mkdir(parents=True, exist_ok=True)
                         target.unlink(missing_ok=True)
-                for d in ["work", "sasuser"]:
-                    (rt / d).mkdir()
+                (rt / "sasuser").mkdir()
                 logfile = rt / "build.log"
                 shutil.copy2(attempt / "build.sas", rt / "build.sas")
                 copy_construction_files(attempt, rt, sub)
                 shutil.copy2(attempt / "design.md", rt / "design.md")
                 write(rt / "submission_snapshot.json", sub)
-                cmd = [SAS, "-nodms", "-noterminal", "-work", str(rt / "work"),
+                cmd = [SAS, "-nodms", "-noterminal", "-work", "",
                        "-sasuser", str(rt / "sasuser"), "-rsasuser", "-memsize", "16G",
                        "-sortsize", "2G", "-sysin", str(rt / "build.sas"),
                        "-log", str(logfile), "-print", str(rt / "build.lst")]
@@ -968,8 +975,10 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                     for name, path in variables.items():
                         cmd.extend(['-set', name, path])
                 t = time.monotonic()
-                result = subprocess.run(cmd, cwd=attempt, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, text=True, timeout=timeout)
+                with sas_work(rt) as folder:
+                    cmd[cmd.index("-work") + 1] = folder
+                    result = subprocess.run(cmd, cwd=attempt, stdout=subprocess.PIPE,
+                                            stderr=subprocess.STDOUT, text=True, timeout=timeout)
                 (rt / "launcher.txt").write_text(result.stdout)
                 log = logfile.read_text(errors="replace") if logfile.exists() else result.stdout
                 ok = (result.returncode == 0 and logfile.exists() and

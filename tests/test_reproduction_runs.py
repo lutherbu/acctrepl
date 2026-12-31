@@ -432,6 +432,40 @@ class ReproductionTests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 r.construction_files(self.p, sub)
 
+    def test_sas_temporary_tables_go_to_a_private_scratch_folder_that_is_removed(self):
+        scratch = self.p / "scratch"
+        for usable, parent in ((False, self.p), (True, scratch)):
+            if usable:
+                scratch.mkdir()
+            with patch.object(r, "SAS_SCRATCH", scratch), r.sas_work(self.p) as folder:
+                folder = Path(folder)
+                (folder / "table.sas7bdat").write_text("x")
+                self.assertEqual((folder.parent, folder.stat().st_mode & 0o777), (parent, 0o700))
+            self.assertFalse(folder.exists())
+
+    def test_run_hands_sas_the_scratch_folder(self):
+        attempt, scratch, sas = self.p / "attempt", self.p / "scratch", self.p / "sas"
+        attempt.mkdir()
+        scratch.mkdir()
+        (attempt / "work_item.json").write_text("{}")
+        sample = {"sample_id": "main", "sas_file": "data/main.sas7bdat", "dta_file": "data/main.dta"}
+        (attempt / "submission.json").write_text(json.dumps({"samples": [sample], "cells": []}))
+        for name in ("build.sas", "design.md"):
+            (attempt / name).write_text("fixture")
+        sas.write_text("""#!/bin/bash
+work=$4; while [ "$1" != -log ]; do shift; done
+[ -d "$work" ] && echo "$work" > "$2" && touch data/main.sas7bdat
+""")
+        sas.chmod(0o700)
+        with patch.multiple(r, SAS=str(sas), SAS_SCRATCH=scratch, RUNS=self.p), \
+                patch.object(r.layout, "writable_path"), patch.object(r, "validate", return_value={"valid": True}), \
+                patch.object(r, "handoff_samples") as handoff:
+            r.run(attempt, stage="sas")
+        handoff.assert_called_once()
+        used = Path(next(attempt.glob("runtime/*/build.log")).read_text().strip())
+        self.assertEqual(used.parent, scratch)
+        self.assertFalse(used.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,7 @@ This deposit reconstructs only the uncovered all-auditors baseline in Table 4, c
 
 Place the approved `ICFR.csv` at `private/ICFR.csv`. Create `private/ICFR_auditor_alias.csv` from the two-key alias crosswalk in the screened Table 4 source slice, lines 102–170: retain the 69 numeric old-key/new-key pairs and use the header `old_key,new_key`. Keep the mapping private. The SAS build reads it by relative path and aborts unless it has 69 rows, 69 distinct old keys and no missing keys. The local checksum is recorded in `private/ICFR_auditor_alias.sha256`.
 
-The `ICFR.csv` member is 83,226 bytes; its SHA-256 is `81e429d9a4ec6d08e85da3a595e8adb1136b156d046921976a1446c3be6c9995`. Do not place raw records or the alias values in public tables or notebooks.
+The `ICFR.csv` member is 83,226 bytes; its SHA-256 is `81e429d9a4ec6d08e85da3a595e8adb1136b156d046921976a1446c3be6c9995`. Its dates are day/month/year, and the SAS build stops if one of them cannot be read. Do not place raw records or the alias values in public tables or notebooks.
 
 ## Run SAS
 

@@ -4,46 +4,46 @@
 |                      |          b/p    |          b/p    |          b/p    |          b/p    |          b/p    |
 | -------------------- | :-------------: | :-------------: | :-------------: | :-------------: | :-------------: |
 | Adverse internal-control opinion |                 |                 |                 |                 |                 |
-| DEF\_IC: ICFR deficiencies / audits examined |        4.653*** |        4.596*** |        4.611*** |        2.771*** |        2.743*** |
+| DEF\_IC: ICFR deficiencies / audits examined |        3.445*** |        3.384*** |        3.391*** |        3.113*** |        3.076*** |
 |                      |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |
-| DEF\_NOT\_IC: other deficiencies / audits examined |       -0.083    |       -0.105    |       -0.090    |        1.128*   |        1.121*   |
-|                      |      (0.940)    |      (0.924)    |      (0.935)    |      (0.093)    |      (0.094)    |
-| Lagged adverse internal-control opinion |        2.447*** |        2.462*** |        2.463*** |        2.521*** |        2.535*** |
+| DEF\_NOT\_IC: other deficiencies / audits examined |        0.780    |        0.797    |        0.797    |        1.219*   |        1.216*   |
+|                      |      (0.462)    |      (0.451)    |      (0.452)    |      (0.052)    |      (0.052)    |
+| Lagged adverse internal-control opinion |        2.451*** |        2.469*** |        2.473*** |        2.530*** |        2.550*** |
 |                      |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |
-| Subsequent financial-statement restatement |        0.839*** |        0.832*** |        0.832*** |        0.849*** |        0.842*** |
+| Subsequent financial-statement restatement |        0.841*** |        0.838*** |        0.840*** |        0.866*** |        0.866*** |
 |                      |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |
-| Auditor resignation announced in fiscal year ending at FYE |        1.805*** |                 |                 |        1.778*** |                 |
+| Auditor resignation announced in fiscal year ending at FYE |        1.773*** |                 |                 |        1.820*** |                 |
 |                      |      (0.000)    |                 |                 |      (0.000)    |                 |
-| Log market capitalization |       -0.469*** |       -0.467*** |       -0.466*** |       -0.462*** |       -0.460*** |
+| Log market capitalization |       -0.465*** |       -0.463*** |       -0.462*** |       -0.461*** |       -0.457*** |
 |                      |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |
-| Log audit fees       |        0.584*** |        0.579*** |        0.579*** |        0.569*** |        0.564*** |
+| Log audit fees       |        0.575*** |        0.568*** |        0.568*** |        0.561*** |        0.553*** |
 |                      |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |      (0.000)    |
-| Log one plus non-audit fees |       -0.023*   |       -0.023*   |       -0.023*   |       -0.025*   |       -0.025*   |
-|                      |      (0.096)    |      (0.095)    |      (0.099)    |      (0.066)    |      (0.067)    |
-| Net loss indicator   |        0.385*** |        0.378*** |        0.379*** |        0.388*** |        0.382*** |
-|                      |      (0.005)    |      (0.006)    |      (0.006)    |      (0.004)    |      (0.005)    |
-| Winsorized business segment count |       -0.017    |       -0.016    |       -0.016    |       -0.014    |       -0.014    |
-|                      |      (0.163)    |      (0.173)    |      (0.177)    |      (0.233)    |      (0.248)    |
-| Winsorized symmetric sales growth |        0.190    |        0.199    |        0.197    |        0.180    |        0.187    |
-|                      |      (0.406)    |      (0.386)    |      (0.390)    |      (0.425)    |      (0.408)    |
-| Winsorized external financing / assets |       -0.186    |       -0.198    |       -0.191    |       -0.181    |       -0.188    |
-|                      |      (0.529)    |      (0.505)    |      (0.521)    |      (0.540)    |      (0.528)    |
-| Acquisition indicator |        0.195    |        0.197    |        0.197    |        0.221    |        0.223    |
-|                      |      (0.222)    |      (0.221)    |      (0.223)    |      (0.161)    |      (0.161)    |
-| Restructuring indicator |       -0.194    |       -0.191    |       -0.191    |       -0.192    |       -0.189    |
-|                      |      (0.183)    |      (0.191)    |      (0.190)    |      (0.181)    |      (0.188)    |
-| Inventory / assets   |        0.381    |        0.398    |        0.399    |        0.464    |        0.481    |
-|                      |      (0.449)    |      (0.427)    |      (0.427)    |      (0.336)    |      (0.317)    |
-| Foreign currency translation indicator |        0.184    |        0.197    |        0.193    |        0.167    |        0.178    |
-|                      |      (0.158)    |      (0.129)    |      (0.138)    |      (0.189)    |      (0.161)    |
-| Auditor resignation announced in 365 days before signature |                 |        1.361*** |                 |                 |                 |
-|                      |                 |      (0.008)    |                 |                 |                 |
-| Resignation within 365 days before signature |                 |                 |        1.813*** |                 |        1.607*** |
-|                      |                 |                 |      (0.000)    |                 |      (0.004)    |
-| Observations         |        12068    |        12068    |        12068    |        12465    |        12465    |
+| Log one plus non-audit fees |       -0.024*   |       -0.023*   |       -0.023    |       -0.024*   |       -0.024*   |
+|                      |      (0.092)    |      (0.095)    |      (0.100)    |      (0.073)    |      (0.078)    |
+| Net loss indicator   |        0.414*** |        0.405*** |        0.406*** |        0.432*** |        0.424*** |
+|                      |      (0.003)    |      (0.003)    |      (0.003)    |      (0.001)    |      (0.002)    |
+| Winsorized business segment count |       -0.018    |       -0.018    |       -0.018    |       -0.015    |       -0.014    |
+|                      |      (0.128)    |      (0.138)    |      (0.140)    |      (0.200)    |      (0.214)    |
+| Winsorized symmetric sales growth |        0.146    |        0.156    |        0.154    |        0.143    |        0.152    |
+|                      |      (0.519)    |      (0.493)    |      (0.498)    |      (0.519)    |      (0.496)    |
+| Winsorized external financing / assets |       -0.218    |       -0.232    |       -0.225    |       -0.221    |       -0.231    |
+|                      |      (0.466)    |      (0.441)    |      (0.455)    |      (0.458)    |      (0.441)    |
+| Acquisition indicator |        0.216    |        0.218    |        0.218    |        0.229    |        0.231    |
+|                      |      (0.178)    |      (0.179)    |      (0.181)    |      (0.149)    |      (0.150)    |
+| Restructuring indicator |       -0.166    |       -0.164    |       -0.163    |       -0.170    |       -0.168    |
+|                      |      (0.251)    |      (0.260)    |      (0.260)    |      (0.234)    |      (0.241)    |
+| Inventory / assets   |        0.532    |        0.541    |        0.542    |        0.540    |        0.551    |
+|                      |      (0.283)    |      (0.272)    |      (0.273)    |      (0.259)    |      (0.248)    |
+| Foreign currency translation indicator |        0.184    |        0.196    |        0.190    |        0.152    |        0.161    |
+|                      |      (0.156)    |      (0.131)    |      (0.142)    |      (0.232)    |      (0.204)    |
+| Auditor resignation announced in 365 days before signature |                 |        1.435*** |                 |                 |                 |
+|                      |                 |      (0.003)    |                 |                 |                 |
+| Resignation within 365 days before signature |                 |                 |        1.886*** |                 |        1.734*** |
+|                      |                 |                 |      (0.000)    |                 |      (0.000)    |
+| Observations         |        11986    |        11986    |        11986    |        12422    |        12422    |
 | *R*<sup>2</sup>      |                 |                 |                 |                 |                 |
 | Adjusted *R*<sup>2</sup> |                 |                 |                 |                 |                 |
-| r2\_p                 |        0.194    |        0.193    |        0.195    |        0.186    |        0.186    |
+| r2\_p                 |        0.191    |        0.190    |        0.192    |        0.192    |        0.192    |
 
 CIK-clustered robust inference; two-sided p-values in parentheses; * p<0.10, ** p<0.05, *** p<0.01. Primary RESIGN uses announcement/file date within the fiscal year ending at FYE; Appendix diagnostic uses announcement/file date in 365 days before signature; source-code variant uses dismissal date in that signature window. Primary specification uses all auditor and signature-year fixed effects; source-grouped columns use the screened aud\_1-aud\_7 and aud\_9 grouping as a diagnostic.
 

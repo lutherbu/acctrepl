@@ -26,6 +26,8 @@ DUMMIES = 10                                                       # numbered na
 SMALL_SHIFT = .01                                                  # rerun noise of an iterative estimator, in standard errors
 SAMPLE_DRIFT = .05                                                 # original-years N against the accepted reproduction
 OTHER_UNIT = 5                                                     # counts this many times apart are counts of different things
+PRINTED = .5001e-3                                                 # rounding of a figure printed with three decimals
+DEPOSIT_ADO = ('output/reproductions/resources/ado', 'output/executions/resources/stata/plus')
 YEAR = r'(?:19|20)\d\d'
 
 
@@ -78,11 +80,13 @@ def job_of(paper_id, report, root):
 
 
 def extension_of(paper_id, root, report, job):
-    return (ByAuthor if report.get('route') == 'author' else Extension)(paper_id, root, report, job)
+    return {'author': ByAuthor, 'author_deposit': Deposit}.get(report.get('route'), Extension)(paper_id, root, report, job)
 
 
 class Extension(execution.Reproduction):
     """The extended run of one paper, in the form the comparison reads."""
+
+    keeps_estimates = True                                         # the job saved full-precision estimates beside its tables
 
     def __init__(self, paper_id, root, report, job):
         super().__init__(paper_id, root, RUNS)
@@ -121,9 +125,15 @@ class Extension(execution.Reproduction):
     def exports(self, cell_id, tables):
         return tables
 
+    def split_term(self, scope, estimate):
+        """An estimate for part of the years, with the term names that the links use."""
+        return estimate
+
 
 class ByAuthor(Extension):
     """The extended run of an author package: one script per stage instead of notebook cells."""
+
+    keeps_estimates = False
 
     def __init__(self, paper_id, root, report, job):
         super().__init__(paper_id, root, report, job)
@@ -177,6 +187,70 @@ class ByAuthor(Extension):
         ado = self.root / execution.ADO
         return (f'* review_split {execution.sha(ado / "review_split.ado")[:16]}\nquietly adopath ++ "{execution.os.path.relpath(ado, place)}"\n'
                 f'{make}\n{code}')
+
+
+class Deposit(Extension):
+    """The extended run of a package built from a data deposit: one Stata program, and links that name the labels of its tables."""
+
+    keeps_estimates = False
+    PROGRAM = 'deposit_analysis'
+
+    def fits(self):
+        links, fits = links_of(self.paper_id, self.root), []
+        for scope, row in self.rows.items():
+            model_id, result_set_id = scope.split(' / ')
+            fits.append({'model_id': model_id, 'result_set_id': result_set_id, 'cell_id': self.PROGRAM, 'table_basename': links.get(scope, {}).get('table')} |
+                        ({} if row['status'] in EXTENDED else {'blocked_reason': row['status']}))
+        return self.job / 'work', fits, self.cells()
+
+    def cells(self):
+        return {self.PROGRAM: (self.job / 'work' / f'{self.PROGRAM}.do').read_text(errors='replace')}
+
+    def saved(self, fit):
+        return []
+
+    def captured(self, fit):
+        return [self.labelled(scope_of(fit), e) for e in execution.stored_table(self.place(self.PROGRAM) / f"{fit['table_basename']}.csv")]
+
+    def labels(self, key, printed):
+        """{label in the table: term in Stata}, matched in the order of the table by the printed figures; and the pooled estimate."""
+        pooled = next((f for f in execution.parse(self.place(self.PROGRAM) / 'estimates.tsv').get(key, []) if f['found']), None)
+        found, left = {}, list(pooled['order']) if pooled else []
+        for label in printed['order']:
+            shown = {k: v for k, v in printed['terms'][label].items() if v is not None}
+            term = next((t for t in left if all(pooled['terms'][t][k] is not None and isclose(pooled['terms'][t][k], v, abs_tol=PRINTED) for k, v in shown.items())), None)
+            if term is not None:
+                found[label] = term
+                left = left[left.index(term) + 1:]
+        return found, pooled
+
+    def labelled(self, scope, printed):
+        """One column of the table, at full precision where the rerun captured the same estimate."""
+        link = links_of(self.paper_id, self.root)[scope]
+        if printed['name'] != link['estimate']:
+            return printed
+        found, pooled = self.labels(self.rows[scope]['key'], printed)
+        if not found:
+            return printed
+        return pooled | {'name': printed['name'], 'title': printed['title'], 'terms': printed['terms'] | {label: pooled['terms'][term] for label, term in found.items()}}
+
+    def split_term(self, scope, estimate):
+        link = links_of(self.paper_id, self.root)[scope]
+        printed = next(e for e in execution.stored_table(self.place(self.PROGRAM) / f"{link['table']}.csv") if e['name'] == link['estimate'])
+        found, _ = self.labels(self.rows[scope]['key'], printed)
+        return estimate | {'terms': estimate['terms'] | {label: estimate['terms'][term] for label, term in found.items() if term in estimate['terms']}}
+
+    def prepared(self, cell_id):
+        """The program reading the job's data and writing only in the review's own folder."""
+        code, _ = with_splits(self.cells()[cell_id], capture=True)
+        place = self.place(cell_id)
+        for name in set(re.findall(r'(?m)^\s*save\s+"([^"]+)"', code)):       # a copy that the program makes for itself
+            code = code.replace(f'"{name}"', f'"{Path(name).stem}_review"')
+        near = lambda folder: execution.os.path.relpath(self.root / folder, place)
+        folders = sorted(set(re.findall(r'\busing\s+"([A-Za-z]\w*)/[^/"]+"', code)) - {'tables', 'figures', 'data'})
+        return (f'* review_split {execution.sha(self.root / execution.ADO / "review_split.ado")[:16]}\n* run {read(self.job / "receipt.json")["state_sha256"]}\n'
+                + ''.join(f'capture mkdir "{f}"\n' for f in folders)
+                + ''.join(f'quietly adopath ++ "{near(f)}"\n' for f in (execution.ADO, *DEPOSIT_ADO)) + code)
 
 
 # ---------------------------------------------------------------- reruns
@@ -284,7 +358,7 @@ def rerun(extension, cell_id, tables, hashes, timeout, force):
     folder, cells, _ = cells_to_run(extension)
     code = extension.prepared(cell_id)
     result = execution.run_cell(extension.paper_id, cell_id, code, folder, sorted(extension.exports(cell_id, tables)), hashes, timeout, extension.root, force, RUNS)
-    if isinstance(extension, ByAuthor):                            # the job kept its estimates in the exported table
+    if not extension.keeps_estimates:                              # the job kept its estimates in the exported table
         again = {t: d for t in result['table_differences'] if (d := table_difference(folder / f'{t}.csv', extension.place(cell_id) / f'{t}.csv'))}
         return dict(result, table_differences=again, shift=0, estimate_difference=None)
     shift, where = estimate_difference(extension.estimates(cell_id), extension.place(cell_id) / 'estimates.tsv')
@@ -396,7 +470,7 @@ def code_changes(old, new, language, allowed):
 
 
 def compare_code(paper_id, report, root, cells):
-    """One line per changed statement of the published code against the accepted code. Of the notebook, only these cells."""
+    """One line per changed statement of the published code against the accepted code. Of a notebook only these cells, or all as one program."""
     allowed, out = {report['years']}, []
     for row in report['analyses']:
         if row['status'] in EXTENDED:
@@ -407,7 +481,8 @@ def compare_code(paper_id, report, root, cells):
             continue
         if new.suffix == '.ipynb':
             books = [{c.get('id'): ''.join(c['source']) for c in read(p)['cells'] if c['cell_type'] == 'code'} for p in (old, new)]
-            pairs = [(f'{new.name} {name}', books[0].get(name, ''), books[1].get(name, ''), 'stata') for name in sorted(cells)]
+            pairs = ([(f'{new.name} {name}', books[0].get(name, ''), books[1].get(name, ''), 'stata') for name in sorted(cells)] if cells is not None else
+                     [(new.name, *('\n'.join(b.values()) for b in books), 'sas' if new.stem == 'sas' else 'stata')])
         else:                                                      # build.sas and helper programs
             pairs = [(new.name, old.read_text(errors='replace'), new.read_text(errors='replace'), {'.sas': 'sas', '.do': 'stata'}.get(new.suffix, 'other'))]
         for name, before, after, language in pairs:
@@ -655,8 +730,7 @@ def split_estimates(extension, fit, link, key, pooled):
         return {}, whole['name']
     for x in link['links']:
         if x['link'] == 'linked' and x['research_interest']:
-            again = extension.split_term(scope_of(link), whole) if isinstance(extension, ByAuthor) else whole
-            mine, saved = review_compare.reproduced(x, again), review_compare.reproduced(x, pooled[x['estimate'] or link['estimate']])
+            mine, saved = review_compare.reproduced(x, extension.split_term(scope_of(link), whole)), review_compare.reproduced(x, pooled[x['estimate'] or link['estimate']])
             if mine is None:
                 return {}, 'the table reports a figure computed after the regression'
             if saved is None or not same_number(mine['b'], saved['b'], 1e-6) or (saved['se'] and not same_number(mine['se'], saved['se'], 1e-6)):
@@ -698,8 +772,7 @@ def review(paper_id, root, rules, report, job):
         if link['estimate'] not in now:
             continue
         parts, why = split_estimates(extension, fit, link, row['key'], now)
-        if isinstance(extension, ByAuthor):
-            parts = {part: estimate and estimate['found'] and extension.split_term(scope, estimate) or estimate for part, estimate in parts.items()}
+        parts = {part: extension.split_term(scope, estimate) if estimate and estimate['found'] else estimate for part, estimate in parts.items()}
         how, outcomes, by_part = {x['parameter_id']: x for x in link['links']}, [], {p: [] for p in parts}
         for r in after:
             if scope_of(r) != scope or r['quantity'] not in ('coefficient', 'test') or r.get('reproduced') is None:
@@ -734,7 +807,7 @@ def review(paper_id, root, rules, report, job):
             line |= {f'{part}_years_n': estimate and estimate['scalars'].get('N'), f'{part}_years': verdict(by_part[part]) if estimate and estimate['found'] else
                      estimate and estimate['name']}
         line |= {k: summary[k] for k in ('other_readings', 'depends_on_reading') if summary.get(k)}
-    changes = compare_code(paper_id, report, root, cells_to_run(extension)[2])
+    changes = compare_code(paper_id, report, root, None if isinstance(extension, Deposit) else cells_to_run(extension)[2])
     checks = report_checks(paper_id, report, root, extension, estimates) + focal_checks(paper_id, report, links, extension) + table_checks(paper_id, extension)
     for name in ('other change', 'other number changed', 'date moved by fewer years', 'date not moved'):
         found = [c for c in changes if c['kind'] == name]

@@ -1,0 +1,588 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "The Governance Effect of the Media's News Dissemination Role: Evidence from Insider Trading",
+  "doi": "10.1111/1475-679x.12073",
+  "route": "author_deposit",
+  "paper_id": "W3121551309",
+  "years": 5,
+  "sources_checked": [
+    "Thomson Financial insiders tfn/insiders/table1.sas7bdat (Form 4 transactions, trade dates 2001-01-01 to 2017-06-30; 8,366,509 rows read)",
+    "CRSP a_stock dsf, dsi, dsenames and a_ccm ccmxpf_linktable (dsf and dsi dated through 2024-12-31 in the source; the program reads 2000-01-01 to 2017-12-31)",
+    "Compustat North America funda (accounting controls; DATADATE from 1990-12-31 to 2017-12-31)",
+    "Fama-French daily factors ff/factors_daily (coverage check: 1,382 complete days from 2012-07-02 to 2017-12-27)",
+    "RavenPack full-edition equity partitions rp_equities_2000 to rp_equities_2017 and common rp_entity_mapping (2013-2017 partitions added)",
+    "Source files are pinned by size, modification time and SHA-256 in deposit_proposal.json; the run receipt records inputs_unchanged = true"
+  ],
+  "changes": [
+    "work/build.sas: transaction end moved from 2012-06-30 to 2017-06-30 and daily-source end from 2012-12-31 to 2017-12-31. The 2000-01-01 source start, 2001-01-01 trade start, 1990-12-31 Compustat lower bound and all lag and lead windows are unchanged.",
+    "work/build.sas: RavenPack annual partitions 2013-2017 appended to the accepted 2000-2012 list, with the same fields and filters.",
+    "work/build.sas: added an evidence-only RavenPack coverage diagnostic (story cutoffs 2012-12-31 and 2017-12-31) printed to the SAS log. It does not change the sample or any estimate.",
+    "Stata (work/stata_run.do and work/stata.ipynb): added quiet counts on e(sample) before and after 2012-06-30, the last fitted trade date and the EXT_SAMPLE line. Estimator, variables, fixed effects and clustering are unchanged."
+  ],
+  "limitations": [
+    "A different agent, with the model ID claude-sonnet-5-6, wrote this report. The plan was prepared by luna_104 (gpt-6-luna, registered in worker.json and tied to the launch) and accepted by review_104b_plan.",
+    "The predecessor gaps carried with this report quote the accepted original reproduction (for example 1,376,494 trades, 68,266 incomplete prior-return windows, one retained alpha after a PROC REG warning). Those figures are historical. In this run, of 1,761,824 covered trades, 81,814 have incomplete prior-return windows and 737 have no prior CRSP return rows (accepted: 68,266 and 560); none of these enter the regression. The other figures for this run are given below.",
+    "RavenPack coverage is decided over the whole sample period: a company counts as covered if it has a relevant story at any time. With five more years of news more companies count as covered, so the historical 2001-June 2012 part of the sample changes too.",
+    "SAS log diagnostic EXT_RP_ELIGIBILITY_W3121551309, historical trades by trade year 2001-2012 (H1 2012 only), before factor-fit and complete-case filtering: 1,475,135 screened, 1,467,037 mapped, 1,449,627 covered by stories through 2012, 2,653 gaining coverage only from 2013-2017 stories, 1,452,280 covered through 2017. The yearly gain ranges from 33 trades (2001) to 958 (2008); in order 2001-2012: 33, 47, 85, 163, 678, 172, 182, 958, 35, 50, 205, 45.",
+    "The diagnostic describes the pooled news file and pooled company links: both cutoffs use the same 2000-2017 records and entity/CRSP linkage, so it is not a 2012-only rebuild and it is measured before the regression sample is formed. It cannot by itself show which trades are in the accepted sample. The screened (1,475,135) and covered-through-2012 (1,449,627) totals equal the accepted reproduction's counts; the mapped total is 1,561 higher than the accepted 1,465,476, which is consistent with company links that take effect only after 2012 (not separately tested).",
+    "Original-period N is 1,379,046 against 1,376,494 in the accepted reproduction, a difference of 2,552 (the paper reports 1,376,567). An aggregate check of the job data reconciles it with the 2,653 newly covered trades: against the accepted counts, historical alpha fits are 2,653 higher, trades with a complete prior-return window 2,552 higher and trades with a gapped window 101 higher (those 101 drop from the regression). This is a match of totals, not a trade-by-trade comparison, because the accepted trade-level data were not available to this check.",
+    "A newly covered company has no matched story through 2012, so the newly admitted historical trades have zero News Coverage IT and Non-IT by construction. In the original-period part of the fitted sample the means are 0.656 (IT) and 1.991 (Non-IT), against 0.657 and 1.995 in the accepted sample. No regression was run on either period alone, so the change in the estimates is not attributed to the added years or to the changed historical sample.",
+    "The added trades differ in composition. Means in the fitted sample, original-period part against added part: News Coverage IT 0.656 and 1.004; News Coverage Non-IT 1.991 and 7.483; Alpha 0.0145 and -0.0032; Trade Frequency 4.851 and 4.000.",
+    "Post-trade factor windows (tables/alpha_fit_coverage.csv, all 1,761,824 covered trades before the complete-case filter): 1,761,245 have some factor days, 1,760,446 have at least six and an alpha, 1,738,461 have complete windows, days range 1 to 126. So 21,985 alphas rest on incomplete windows and 1,378 trades have no alpha. In the regression sample 20,663 of 1,672,471 trades have an alpha from an incomplete window (16,706 original period, 3,957 added).",
+    "No window of a late-sample trade ends after the last available trading day: the last trade is 2017-06-30, its 180-day window ends 2017-12-27, and CRSP and factor data cover that date. Incomplete windows therefore come from missing stock-level days within the window, not from the end of the data.",
+    "Early period: news and prior-return lookbacks for trades in early 2001 reach into 2000, which the source reads from 2000-01-01. The trade-frequency count starts from the 2001-01-01 insider-trade screen, so lookbacks in 2001 miss trades made before 2001 (inherited).",
+    "Accounting data: the program takes the latest FDATE within each statement date and requires DATADATE no later than the prior trading date, but does not require the Compustat final date (FDATE) to precede the trade, and checks no filing date. CEQ and R&D may therefore not have been public at the trade date (inherited, unchanged).",
+    "Trades are the observations. The 1,672,471 fitted trades share 451,857 security-dates, and trades on the same security and date share one factor-fit alpha (sales with the sign reversed). Stata clusters standard errors by PERMCO (5,152 clusters), which keeps those shared outcomes inside a cluster; it does not address correlation across companies from overlapping 180-day windows.",
+    "The SAS log has three WARNING lines and no ERROR lines: a site restriction on the VALIDVARNAME option, and two PROC REG precision warnings for factor-fit groups of one trade each (a 2006 and a 2014 trade). Each had two factor days, below the six-day minimum, so neither has an alpha or enters the regression.",
+    "The companion market-adjustment diagnostic (tables/diagnostic_market_adjustment_common.csv, same 1,672,471 trades) gives News Coverage IT -0.011741 (p 0.356), in line with the primary specification. No Table 1 descriptive comparison with the paper was produced in this extension."
+  ],
+  "analyses": [
+    {
+      "scope_id": "h1_alpha / table4_model3",
+      "key": "s1",
+      "label": "h1_alpha / table4_model3",
+      "sample_ids": [
+        "insider_trades"
+      ],
+      "status": "extended_full",
+      "reason": "The accepted SAS and Stata programs ran once on pooled trades from 2001-01-01 to 2017-06-30. Both stages succeeded and the fitted sample holds 1,379,046 original-period and 293,425 added trades, with the last fitted trade on 2017-06-30, the requested end.",
+      "source_evidence": [
+        "runtime/run.json: status completed; SAS and Stata stages succeeded with return code 0",
+        "runtime/stages/stata/native_000.log: regress output (1,672,471 observations, 5,152 PERMCO clusters) and the line EXT_SAMPLE s1 1379046 293425 2017-06-30",
+        "work/tables/table4_model3.csv: News Coverage IT -0.012 (p 0.355), 1,672,471 observations",
+        "work/sas__author_sas.log: EXT_RP_ELIGIBILITY_W3121551309 lines for trade years 2001-2012",
+        "work/tables/alpha_fit_coverage.csv, return_window_coverage.csv, event_day_coverage.csv and sample_by_year.csv",
+        "work/scratch/report_checks.txt (from work/scratch/report_checks.py): aggregate counts and means by period from work/data/reg.dta, without estimation",
+        "output/reproductions/packages/W3121551309/attempt_01/review.md, design.md and tables/: accepted original estimates and counts",
+        "papers/pdf/W3121551309.pdf: page 9 footnote 5 (June 2012 end) and page 37 Table 4 Model 3"
+      ],
+      "original_begin": "2001-01-01",
+      "original_end": "2012-06-30",
+      "requested_end": "2017-06-30",
+      "supported_end": "2017-06-30",
+      "last_added": "2017-06-30",
+      "count_unit": "transaction",
+      "original_n": 1379046,
+      "added_n": 293425,
+      "artifacts": [
+        "results/tables/table4_model3.csv"
+      ],
+      "comparison": "News Coverage IT (change in annualized Carhart alpha, with sales sign-reversed, per 100 insider-trading news items in the prior 360 days). Accepted original reproduction: -0.0164, t -1.28, p 0.200, N 1,376,494 (review.md; tables/table4_model3.csv). Pooled 2001-June 2017: -0.011766, standard error 0.012732, t -0.92, p 0.355, 95% interval -0.036726 to 0.013194, N 1,672,471 (native Stata log; work/tables/table4_model3.csv). Paper, Table 4 Model 3: -0.017, t -4.10. All three are negative; neither reconstruction estimate is significant at the 10% level. The extended estimate is smaller in magnitude than the accepted one, and the standard error is about the same as the roughly 0.0128 implied by the accepted rounded coefficient and t. News Coverage Non-IT moves from -0.0019 (t -2.05, p 0.040) to -0.0005 (standard error 0.00053, t -0.95, p 0.343), so it is no longer significant at the 5% level; the paper reports 0.007 (t 1.24). These are pooled estimates on a sample whose historical part also changed and whose added part has much higher news counts; they are not an estimate for the added years alone, and the change cannot be assigned to either source. In the longer sample the negative association between insider-trading news coverage and trade profitability is weaker and remains statistically indistinguishable from zero.",
+      "native_evidence": {
+        "path": "urn:sha256:7d9d1bb9f9eecf1effa63a71d9b4fbdf2d248506464d32cb34087d0e8efbbaf2",
+        "sha256": "7d9d1bb9f9eecf1effa63a71d9b4fbdf2d248506464d32cb34087d0e8efbbaf2",
+        "marker": "EXT_SAMPLE s1 1379046 293425 2017-06-30"
+      }
+    }
+  ],
+  "outcome": "extended_full",
+  "counts": {
+    "extended_full": 1
+  },
+  "prior_gaps": [
+    "The deposit contains the online appendix but no author program or analysis dataset. Table 4 Model 3 does not identify its estimator; OLS is the documented best-effort choice, and two-digit SIC is used for the unstated industry granularity.",
+    "The paper defines MB as market-to-book. SAS retains CEQ divided by CRSP market equity as bm, and the Stata import cell forms mb as the nonmissing, nonzero reciprocal before sample filtering. The paper gives no winsorization rule, so no winsorization is applied.",
+    "The RavenPack event date is a UTC daily date with no intraday timestamp. The CUSIP-to-PERMCO crosswalk keeps only unique effective links; unmatched and ambiguous mapping cases are counted separately.",
+    "The complete-case sample is 73 trades smaller than the published Table 1 and Table 4 count. News Coverage IT and Non-IT means, the Return mean, several control moments and the upper-tail MB dispersion differ from the published Table 1; no cause is attributed without supporting evidence.",
+    "For the frozen Table 4 Model 3 comparison, the published News Coverage IT estimate is -0.017 (t=-4.10), not -0.015 (t=-3.84), which belongs to Model 4 (Ex EA). The reconstructed estimate is -0.0164 (t=-1.28, p=0.200). The published News Coverage Non-IT estimate is 0.007 (t=1.24), compared with -0.0019 (t=-2.05, p=0.040) in the reconstruction.",
+    "Prior-return windows are incomplete for 68,266 covered trades and have no prior CRSP return rows for 560; factor fits use available nonmissing post-trade days when at least six observations permit a full-rank four-factor fit. The paper does not specify this minimum-day rule.",
+    "The final SAS log records one PROC REG warning that exret has a small range relative to its mean for one factor-fit group; its alpha was retained, leaving a possible precision issue for that single outcome."
+  ],
+  "worker": {
+    "agent": "luna_104",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "max",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/W3121551309.json",
+    "models": "output/models/records/W3121551309.json",
+    "predecessor": "output/reproductions/packages/W3121551309/attempt_01/outcome.json",
+    "feasibility": "output/feasibility_execution/packages/jar-564b08309c16/assessment.json",
+    "deposit_inventory": "output/reproductions/packages/W3121551309/attempt_01/work_item.json"
+  },
+  "input_hashes": {
+    "sample": "10168fbca2520b41e44c63ac5c8b2b66c03cc0de5017c5003b1977bca0890c94",
+    "models": "70ef4108417a41b7c275845f80d240aaa34c759d79899c7d092f00322b9f72a3",
+    "predecessor": "46123d83423eeeadd365fed24b11c7021096adb3c8af976a261996fd22e3d377",
+    "feasibility": "a01d1371039c3b5e541d03121d74369a9a36e74f7a81fb8475abf464cfc7a9da",
+    "deposit_inventory": "d50f497ee5d9e4ad8deb60e313397d55f6f5b4f7f4ca51c13f4ece3e892cf7e0"
+  },
+  "skill_files": {
+    "SKILL.md": "0aa816079b0c733d7330367668222ebcb5d325747384187c3aaa4c87f17376ea",
+    "references/deposit-replay.md": "61bc52b07289d3aa16154dced46f60a1074a1c6b86caba3bc52983de6300ce0f",
+    "references/report.md": "08728ad4ceedf07a80c1d4025ed5fcb5dcc738f35a3fd2cffac21b6e3835b56e"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:7ca3595f3c80f752ac524744e53113a008d6655b026456bfa6390a445cf4e91b",
+    "sha256": "7ca3595f3c80f752ac524744e53113a008d6655b026456bfa6390a445cf4e91b",
+    "ok": true,
+    "state_sha256": "d0e2828fec52a30e2c7c814fc0a33c38b6efc5c7fbe067909f1c44beda6f3e23",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "comp/d_na/funda.sas7bdat",
+        "path": null,
+        "bytes": 7258374144,
+        "mtime_ns": 1784706285269454991,
+        "sha256": "29b8d466f61ad2bf9fa5db91d717f52bf06956c22601af2ad7a880a39a97c29a"
+      },
+      {
+        "dataset": "comp/d_na/funda.sas7bndx",
+        "path": null,
+        "bytes": 59523072,
+        "mtime_ns": 1784706284677440802,
+        "sha256": "eac1b2f57b84c02123cbf66137d5abe136965bb2aa4e6f7a2580dba444bd6549"
+      },
+      {
+        "dataset": "crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "path": null,
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038,
+        "sha256": "15c2afe22c015c4a7570a13774237d66178ab5b22cfada9a9c070402f959503b"
+      },
+      {
+        "dataset": "crsp/a_ccm/ccmxpf_linktable.sas7bndx",
+        "path": null,
+        "bytes": 5963776,
+        "mtime_ns": 1786704782350824113,
+        "sha256": "2b7f91e598ce9010be8b948bfd29a5cc21a177c658b7d955666ff0a3e7fae089"
+      },
+      {
+        "dataset": "crsp/a_stock/dsenames.sas7bdat",
+        "path": null,
+        "bytes": 20971520,
+        "mtime_ns": 1764950802100128761,
+        "sha256": "c1bc5c8e462ed0828b54df89a22409c715cd98f6816f63ceb4df92d11383d209"
+      },
+      {
+        "dataset": "crsp/a_stock/dsenames.sas7bndx",
+        "path": null,
+        "bytes": 9297920,
+        "mtime_ns": 1764950802056127689,
+        "sha256": "4d72d1ce27cceecc97653dfd1c4304eb0b9f99b3fb0a8b3bd297154e26dbcf08"
+      },
+      {
+        "dataset": "crsp/a_stock/dsf.sas7bdat",
+        "path": null,
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339,
+        "sha256": "c444b9b3cbdaf75c944fcb260ffb9e531a4da7088c7528a2d951546e87369884"
+      },
+      {
+        "dataset": "crsp/a_stock/dsf.sas7bndx",
+        "path": null,
+        "bytes": 7077584896,
+        "mtime_ns": 1764950918586968265,
+        "sha256": "039040cf6544cfc7661b85acfe676ac10593f637bee2be50e091efc63ed8ac77"
+      },
+      {
+        "dataset": "crsp/a_stock/dsi.sas7bdat",
+        "path": null,
+        "bytes": 2490368,
+        "mtime_ns": 1764951110019635009,
+        "sha256": "f69fa37e69839d6bb854e00fb96e7b5fda82c11d5c740ab4644fe1672018c5a9"
+      },
+      {
+        "dataset": "crsp/a_stock/dsi.sas7bndx",
+        "path": null,
+        "bytes": 499712,
+        "mtime_ns": 1764951109839630620,
+        "sha256": "e35a9228bc72f563c605b6e9a2ed194cbd7588825843e11499fe011f50570e88"
+      },
+      {
+        "dataset": "ff/factors_daily.sas7bdat",
+        "path": null,
+        "bytes": 1441792,
+        "mtime_ns": 1790529369023711302,
+        "sha256": "9018f480e05acb7e3abf522347a32a7958e315ab6d00dd1c9ac73cd1f6c90d2e"
+      },
+      {
+        "dataset": "ff/factors_daily.sas7bndx",
+        "path": null,
+        "bytes": 606208,
+        "mtime_ns": 1790529369019711228,
+        "sha256": "7daed8dd33ec3aae6b40cd19148a7a9a0782e073e2af893701522a021dbaee2c"
+      },
+      {
+        "dataset": "ravenpack/common/rp_entity_mapping.sas7bdat",
+        "path": null,
+        "bytes": 1133379584,
+        "mtime_ns": 1652122758000000000,
+        "sha256": "17980090b6acd86c556107ddd7323410926f21d9706ba2992527310fa5882e32"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2000.sas7bdat",
+        "path": null,
+        "bytes": 1251385344,
+        "mtime_ns": 1765003840765403705,
+        "sha256": "2747649b5dcdd3f65cfdf8e981cc1b1c816ca03016ce14521b5331b86da45d58"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2000.sas7bndx",
+        "path": null,
+        "bytes": 71712768,
+        "mtime_ns": 1765003840765403705,
+        "sha256": "f296f15338ba03ece3a409514be0b2f7bcd1006751b82eb47a6dcd1aff987ed9"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2001.sas7bdat",
+        "path": null,
+        "bytes": 1821302784,
+        "mtime_ns": 1765003847289558896,
+        "sha256": "2e3556516f331a667f1ee99675bd62b617b5c79889b034e03e82a5f8c5caa668"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2001.sas7bndx",
+        "path": null,
+        "bytes": 99606528,
+        "mtime_ns": 1765003847289558896,
+        "sha256": "380b96bc8af0f4673cd3a20e537ea06d3899586cb9c9f97e8a32d88187bd2ecb"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2002.sas7bdat",
+        "path": null,
+        "bytes": 1338974208,
+        "mtime_ns": 1765003851373656037,
+        "sha256": "6e002746372b749cd76d28a0cf97625601387314a2145f03ea72a61a09ffda4f"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2002.sas7bndx",
+        "path": null,
+        "bytes": 74465280,
+        "mtime_ns": 1765003851373656037,
+        "sha256": "6cb999e2d3250f1959219f82ce6390a793768ed41a93c93858607d000d507b02"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2003.sas7bdat",
+        "path": null,
+        "bytes": 1502871552,
+        "mtime_ns": 1765003857605804270,
+        "sha256": "3e05ab1ff98989bb6e9145e85722a0fda043afe23cca2054febdc564c1daf570"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2003.sas7bndx",
+        "path": null,
+        "bytes": 83173376,
+        "mtime_ns": 1765003857601804175,
+        "sha256": "f51a651e102505c01b87bc2cc2745a9d6973f498eecc61f75031333310cfd65a"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2004.sas7bdat",
+        "path": null,
+        "bytes": 2956345344,
+        "mtime_ns": 1765003868414061344,
+        "sha256": "bf7b61aeae1d17c55e9ce785d03950c5c417e6bdd0308ab8ba6a6a1611e4fbd6"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2004.sas7bndx",
+        "path": null,
+        "bytes": 158212096,
+        "mtime_ns": 1765003868410061249,
+        "sha256": "6e851c23ed1a3b6e85d06af6c5abff40b38eb842d0d9e30ef6ae82281c0b205f"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2005.sas7bdat",
+        "path": null,
+        "bytes": 2497536000,
+        "mtime_ns": 1765003878106291871,
+        "sha256": "19b45b9cfc2e1557384d4c8c4ef15731d26993aba68f69104c16f0c92750f574"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2005.sas7bndx",
+        "path": null,
+        "bytes": 136675328,
+        "mtime_ns": 1765003878102291776,
+        "sha256": "7acecb557b2fe46641b868a6b0b7775f1377d7438efda87551f8c5e95c65957c"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2006.sas7bdat",
+        "path": null,
+        "bytes": 2665488384,
+        "mtime_ns": 1765003888070528864,
+        "sha256": "012e2b017721090e0d0ca93a36526762303875ba43abe00b2675b90f0434b120"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2006.sas7bndx",
+        "path": null,
+        "bytes": 147349504,
+        "mtime_ns": 1765003888066528769,
+        "sha256": "81a64f730e11c606c53d963e5c30b94a9d4ee92870d331419bd5deb4319f8afb"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2007.sas7bdat",
+        "path": null,
+        "bytes": 5626699776,
+        "mtime_ns": 1765003907854999418,
+        "sha256": "7ee8b45b42da0c2c1f002a79378cdf645e98d0850e1542cc15a87d305958e4bf"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2007.sas7bndx",
+        "path": null,
+        "bytes": 306536448,
+        "mtime_ns": 1765003907850999323,
+        "sha256": "f7176fe3a23566c22bc63cfcf9d7c7c37b04eb836d08099a7827b4d7ca331054"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2008.sas7bdat",
+        "path": null,
+        "bytes": 6774423552,
+        "mtime_ns": 1765003932527586215,
+        "sha256": "8095bb5d3d4cc0bbbfb3947236e120f76fd8d9224e1d64e20e6c328dc3095e38"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2008.sas7bndx",
+        "path": null,
+        "bytes": 368025600,
+        "mtime_ns": 1765003932523586120,
+        "sha256": "1fccde1bf1e43e43ee6a9065501573d24c5fbfb577e9fcb2cd2ae08316dc4e7b"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2009.sas7bdat",
+        "path": null,
+        "bytes": 7715708928,
+        "mtime_ns": 1765003961588277355,
+        "sha256": "cdadff2457e06a43c674bd5c72ae660fbad8119fc3a2ec0f58e0230b0a018c6e"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2009.sas7bndx",
+        "path": null,
+        "bytes": 416915456,
+        "mtime_ns": 1765003961576277069,
+        "sha256": "7c764ec149bd1ea09a6a9d744fe7139739a041be9a068254c0f48fe85063a8ac"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2010.sas7bdat",
+        "path": null,
+        "bytes": 7841710080,
+        "mtime_ns": 1765003995677088047,
+        "sha256": "7432ae7776ddd060761fcccf0c3aec500f66af84f8f113b480dfda4f98601869"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2010.sas7bndx",
+        "path": null,
+        "bytes": 424460288,
+        "mtime_ns": 1765003995477083291,
+        "sha256": "f6734127c67be699c3b2279a8340964ba3f72acfb8ba47d35d3bcfb2f389126c"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2011.sas7bdat",
+        "path": null,
+        "bytes": 11472445440,
+        "mtime_ns": 1765004046534297462,
+        "sha256": "7c684bd57757514d97e0cf388dabbeab57eff0599ee13e8f05b4332c6c2da8ba"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2011.sas7bndx",
+        "path": null,
+        "bytes": 610770944,
+        "mtime_ns": 1765004046238290423,
+        "sha256": "d143000e41bfbbc86953e1bfa42fbcb18ced0c6b2a680aee5067686d0913eb75"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2012.sas7bdat",
+        "path": null,
+        "bytes": 14176493568,
+        "mtime_ns": 1765004117455983908,
+        "sha256": "569aaefbbc24ec36a9850610d90dd2ccbb9076142fbc11f9b3828f82cbfd1d98"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2012.sas7bndx",
+        "path": null,
+        "bytes": 745594880,
+        "mtime_ns": 1765004116211954327,
+        "sha256": "36c152b9601571de1aa7cf78bdb57b3e06f952eec57b82b62e533d4c9e61f89d"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2013.sas7bdat",
+        "path": null,
+        "bytes": 14220656640,
+        "mtime_ns": 1765004200257955039,
+        "sha256": "62b473972e93bb2773c8ca818346212a892ce3e40a21c49edf1e132b3f0b784a"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2013.sas7bndx",
+        "path": null,
+        "bytes": 743833600,
+        "mtime_ns": 1765004199853945415,
+        "sha256": "8ac95ed4f17af534da43dfcfa932a4404a6147d53608eb0f8d70ebb6050b0484"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2014.sas7bdat",
+        "path": null,
+        "bytes": 14012817408,
+        "mtime_ns": 1765004271183644503,
+        "sha256": "beb1686c7217562f68bfcd3ddf918355ba6b92405a5913555b24e2d3d92b7675"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2014.sas7bndx",
+        "path": null,
+        "bytes": 731095040,
+        "mtime_ns": 1765004271179644408,
+        "sha256": "4ec6d9781f8f6d82b44f0a0474f0ea0049c77799155910a06d528125e58f6973"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2015.sas7bdat",
+        "path": null,
+        "bytes": 13921837056,
+        "mtime_ns": 1765004356229670076,
+        "sha256": "399edfa0416eeae329809aa8dd47e9831b5096b652d47b23441e52613da7f462"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2015.sas7bndx",
+        "path": null,
+        "bytes": 725278720,
+        "mtime_ns": 1765004356229670076,
+        "sha256": "aa1b07aac7892018495b231d682b17143b9a9ab00f11f7090cc5d094b2efe8b5"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2016.sas7bdat",
+        "path": null,
+        "bytes": 14289887232,
+        "mtime_ns": 1765004455036023062,
+        "sha256": "67459f8c345449ac478c1b86030ec4b6ca9c455572b66420d0e64f5a10d94030"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2016.sas7bndx",
+        "path": null,
+        "bytes": 747077632,
+        "mtime_ns": 1765004453959997440,
+        "sha256": "eca85ba70ca801ce4ff704d86c153e4d7763dafce431ceaabef2704480e14037"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2017.sas7bdat",
+        "path": null,
+        "bytes": 15556902912,
+        "mtime_ns": 1765004535993950752,
+        "sha256": "e28bc3eab58c5a873acfc39168ad3a9782c0e910f1e1a427405a92f5045db927"
+      },
+      {
+        "dataset": "ravenpack/full_edition/rp_equities_2017.sas7bndx",
+        "path": null,
+        "bytes": 817364992,
+        "mtime_ns": 1765004535981950466,
+        "sha256": "b824d109ad795b7528f46088a62b83978ce78a2bffdeefbf4995915569a935d5"
+      },
+      {
+        "dataset": "tfn/insiders/table1.sas7bdat",
+        "path": null,
+        "bytes": 8029405184,
+        "mtime_ns": 1764856318894348315,
+        "sha256": "2d88c8da2c2e54057a6f7332a7569b8773f0daf7c9f44619a164d1b5b709f741"
+      },
+      {
+        "dataset": "tfn/insiders/table1.sas7bndx",
+        "path": null,
+        "bytes": 474120192,
+        "mtime_ns": 1764856308546092809,
+        "sha256": "e87b5fc7a2d1102ff47788986990f4ca647f1134014164b6ed543f528d13b54c"
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "0683721c42c893e98700f09ce25ba29667d12d3596eeacd9e978fc9ba60fb44a",
+      "work/deposit_analysis.do": "45c69aa1aa13ed78faab4f9c44377ac6dce89d28a68a975f86b1329092c058be",
+      "work/sas.ipynb": "7c1f8cf01340f0553d0ffcf9a714675539244892e5f117936108f9b8d161d64d",
+      "work/sas_wrapper.sas": "a64a4950809204007df12a03fda93e38f7a74ea245f31df437b54f248bcafdcc",
+      "work/stata.ipynb": "383ffce26d17fab6b8f3cf2d8658b2d42ff7abbb813eef0d027fa800909413a2",
+      "work/stata_run.do": "45c69aa1aa13ed78faab4f9c44377ac6dce89d28a68a975f86b1329092c058be"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "0683721c42c893e98700f09ce25ba29667d12d3596eeacd9e978fc9ba60fb44a",
+      "predecessor": "output/reproductions/packages/W3121551309/attempt_01/build.sas",
+      "predecessor_sha256": "0f41163b5af14801b6a3602b637374783d9de864915d3f7143ad0bc436406f95"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "383ffce26d17fab6b8f3cf2d8658b2d42ff7abbb813eef0d027fa800909413a2",
+      "predecessor": "output/reproductions/packages/W3121551309/attempt_01/stata.ipynb",
+      "predecessor_sha256": "2cd35fffc219a193f71e521f595c326b19a4a1aab0903f4c4d90db0f59862963"
+    },
+    {
+      "path": "code/stata_run.do",
+      "working_path": "work/stata_run.do",
+      "sha256": "45c69aa1aa13ed78faab4f9c44377ac6dce89d28a68a975f86b1329092c058be",
+      "predecessor": "output/reproductions/packages/W3121551309/attempt_01/stata_run.do",
+      "predecessor_sha256": "c6438e793631fec9593b4ed9998aff347bdfa84429c8a78613ded87641906c45"
+    }
+  ],
+  "deposit_replay": {
+    "proposal_sha256": "7ba9df8b690d4a237065cdb04430de2f2ef1ff0e5a50a0a01c8c03d4e136fe54",
+    "review_sha256": "ea6b5f06101a78fe82899d0e22ff0b30aca2a03e2f4b62de53611a2058b2e8f9",
+    "reviewer": {
+      "agent": "review_104b_plan",
+      "model": "gpt-6-luna",
+      "reasoning_effort": "max",
+      "fresh_context": true
+    },
+    "bindings": [
+      {
+        "scope_id": "h1_alpha / table4_model3",
+        "key": "s1",
+        "sample_id": "insider_trades",
+        "count_unit": "transaction",
+        "table": "tables/table4_model3.csv",
+        "original_begin": "2001-01-01",
+        "original_end": "2012-06-30",
+        "supported_end": "2017-06-30",
+        "basis": "Table 4 Model 3 OLS on insider transactions: original trades end 2012-06-30 and added trades run through 2017-06-30; 360-day controls end at trade_date-1 and the 180-day Alpha lead is supported through 2017-12-27, with RavenPack source records through 2017-12-31. For historical trade-screen records through 2012-06-30, the RavenPack diagnostic uses the same pooled 2000-2017 source records and entity/CRSP linkage for story-date cutoffs 2012-12-31 and 2017-12-31: pooled_covered_2012_rows count trades covered at the earlier cutoff, and pooled_gain_2013_2017_rows count trades gaining coverage from stories dated 2013-2017.",
+        "accepted_lines": [
+          33,
+          33
+        ],
+        "replay_lines": [
+          33,
+          40
+        ]
+      }
+    ]
+  },
+  "author_plan": {
+    "runtime_profile": "bwrap",
+    "limits": {
+      "wall_seconds": 14400,
+      "memory_bytes": 17179869184,
+      "threads": 2
+    },
+    "stages": [
+      {
+        "id": "sas",
+        "language": "sas",
+        "script": "work/sas_wrapper.sas",
+        "cwd": "work",
+        "depends_on": [],
+        "source_entry_points": [
+          "sas_wrapper.sas"
+        ],
+        "expected_outputs": [
+          "work/data/insider_trades.sas7bdat"
+        ],
+        "script_sha256": "a64a4950809204007df12a03fda93e38f7a74ea245f31df437b54f248bcafdcc"
+      },
+      {
+        "id": "stata",
+        "language": "stata",
+        "script": "work/deposit_analysis.do",
+        "cwd": "work",
+        "depends_on": [
+          "sas"
+        ],
+        "source_entry_points": [
+          "deposit_analysis.do"
+        ],
+        "expected_outputs": [
+          "work/tables/table4_model3.csv"
+        ],
+        "script_sha256": "45c69aa1aa13ed78faab4f9c44377ac6dce89d28a68a975f86b1329092c058be"
+      }
+    ]
+  }
+}

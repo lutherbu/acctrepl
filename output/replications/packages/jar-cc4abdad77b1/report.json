@@ -1,0 +1,452 @@
+{
+  "schema_version": "1.0",
+  "phase": "paper",
+  "title": "Asymmetric Trading Costs Prior to Earnings Announcements: Implications for Price Discovery and Returns",
+  "doi": "10.1111/1475-679x.12189",
+  "route": "author_deposit",
+  "paper_id": "jar-cc4abdad77b1",
+  "years": 5,
+  "sources_checked": [
+    "Compustat quarterly fundamentals (comp/d_na/fundq, current local vintage): fiscal quarter ends to 30 June 2026 and announcement dates to 17 July 2026. Required EPS, split factor, equity, currency and fiscal period fields are populated for roster firms in 2013-2017.",
+    "I/B/E/S summary (statsum_epsus): quarterly FPI=6 statistical and actual announcement dates to 14 May 2026, in every year 2013-2017.",
+    "I/B/E/S unadjusted summary (statsumu_epsus) and actuals (actu_epsus): quarterly EPS records in every year 2013-2017.",
+    "CRSP daily stock and index files (crsp/a_stock dsf, dsi, stocknames): every trading day 2013-2018, latest date 31 December 2024.",
+    "CRSP/Compustat link table (crsp/a_ccm) with links open or ending as late as January 2026, and Compustat NAMESQ SIC codes (the latest record per firm, not a dated historical code).",
+    "Authors' deposit: data description sheet, SAS program and CUSIP roster (checksum verified).",
+    "This run: SAS log and listing, Stata log, receipt (SAS and Stata both succeeded), aggregate tables, and aggregate-only summaries of the run's analysis file by period and year.",
+    "Accepted original reconstruction (jar-cc4abdad77b1, attempt 1): tables, outcome, design, README and review."
+  ],
+  "changes": [
+    "In build.sas the upper bounds of fiscal quarter end, Compustat announcement date, I/B/E/S actual announcement date and consensus statistical date move from 31 December 2012 to 31 December 2017.",
+    "The trading calendar, session map, event-date screen and daily CRSP extract move their end from 31 March 2013 to 31 March 2018, keeping the accepted three-month margin.",
+    "The three estimation flags and the yearly count table end in 2017 instead of 2012.",
+    "stata.ipynb prints one sample marker after each of the three assigned fits. No estimator, variable, screen, fixed effect or clustering changes."
+  ],
+  "limitations": [
+    "Fixed firm list. The security universe is the authors' deposited list of CUSIPs for their final 1993-2012 sample (data description sheet, p. 2, item 5). Firms that first qualify later cannot enter, so 2013-2017 follows surviving firms of that list and does not represent all firms that would meet the paper's screens. List CUSIPs with a Compustat announcement date, 2012 to 2017: 3,109; 2,889; 2,696; 2,529; 2,342; 2,174 (with an I/B/E/S quarterly actual: 3,431 in 2012 and 2,252 in 2017; I/B/E/S CUSIPs outside the list with an actual: 718 and 2,209). Firms in the RET estimation sample: 2,618; 2,490; 2,339; 2,163; 1,979; 1,844, and announcements fall from 9,625 in 2012 to 7,021 in 2017. The added rows come from 2,567 firms, 34 of which have no 1993-2012 row in the RET sample.",
+    "The pooled coefficients are one estimate over 1993-2017. No regression was run on 2013-2017 alone or again on 1993-2012 with this run's data, so these results do not say what the relation was in the added years.",
+    "One SUE observation, announced in 2017, has an absolute value above 1,000 and supplies 98% of the total variation of SUE in the pooled sample. The standard deviation of SUE is 3.875 over 1993-2012 and 28.879 over 1993-2017 (3.660 without that observation), and R-squared of the SUE regression falls from 0.026 (accepted original) to 0.0005. Its numerator, the split-adjusted seasonal change in EPS, is larger than in 99.99% of the sample; its denominator is not unusually small. Whether the value is a source error, an adjustment problem or a real change was not checked. The accepted rule applies no winsorizing or trimming, and none was added. How the SUE coefficients would look without this observation was not estimated.",
+    "The same accepted build restricts RET and SUE, as well as SURP, to events that pass the analyst-surprise screen (the final analysis file is taken from the basis_match selection in build.sas), so the three samples are not independently screened.",
+    "No variable is winsorized, trimmed or ranked over the pooled sample. The four regressors are quintile ranks with breakpoints from the preceding calendar quarter, so adding later quarters does not re-rank earlier ones. The pool that sets the breakpoints is limited to the fixed list and changes in composition as list firms leave.",
+    "Original-period sample. Each of the three fits has one fewer 1993-2012 observation than the accepted original (190,747 against 190,748; 190,745 against 190,746; 171,311 against 171,312). The build keeps the record with the latest fiscal quarter end for each firm and fiscal quarter, and the longer window lets a later record replace an earlier one. The check before launch found one such case: a firm-quarter announced in 2012 replaced by a record with a later quarter end, dated 2013. No announcement-date pair straddles 31 December 2012 within 10 days. The run's files do not retain the replaced record, so the link between that case and the missing observation was not verified row by row. Otherwise the 1993-2012 means and standard deviations of RET, SURP and SUE in this run match the accepted descriptive tables to their printed three decimals.",
+    "Two-digit SIC, used for one of the two clustering dimensions, is the latest NAMESQ record of each firm, as in the accepted build. It is not the historical industry at the announcement date.",
+    "The companion descriptive tables and the SURP price-denominator table in the same program also move to 1993-2017. They carry no separate sample markers and are not assigned tests. In the price-denominator table the turnover coefficient stays negative and not significant at the 10% level under each alternative (CFACPR: -0.000380, t = -0.578; t-15 to t-11 price: -0.000603, t = -0.511; accepted original: -0.000445 and -0.000709).",
+    "The inherited gaps listed separately describe the accepted 1993-2012 run; their counts (for example 190,748 observations and 185,586 observations without a split) are historical and do not describe this run.",
+    "The plan was prepared and the job registered by one agent (sonnet_108); this report was written after the run by a different agent of the same model."
+  ],
+  "analyses": [
+    {
+      "scope_id": "table3_ret_4_2 / col_2",
+      "key": "s1",
+      "label": "table3_ret_4_2 / col_2",
+      "sample_ids": [
+        "main_earnings_announcements"
+      ],
+      "status": "extended_full",
+      "reason": "Table 3 column 2, RET(-4,-2): estimated natively on 1993-2017, with announcements in every added year, within the fixed CUSIP list.",
+      "source_evidence": [
+        "Paper PDF pp. 16-17 (sample construction, 1993-2012) and p. 52 (Table 3, prior-quarter breakpoints).",
+        "Deposit data description sheet p. 2, item 5 (CUSIP list is for the final sample).",
+        "Private aggregate coverage checks cov1.lst and cov2.lst.",
+        "Accepted build.sas lines 35, 126, 184, 261 and 865-869 (date bounds and fit flags).",
+        "Run receipt and runtime/run.json: SAS and Stata stages succeeded.",
+        "Stata log runtime/stages/stata/native_000.log: regression output, cluster counts and EXT_SAMPLE marker.",
+        "work/tables/year_counts.csv: observations by year 1993-2017, no empty added year.",
+        "Accepted original tables/table3_main_stats.csv and descriptive tables (attempt 1)."
+      ],
+      "original_begin": 1993,
+      "original_end": 2012,
+      "requested_end": 2017,
+      "supported_end": 2017,
+      "last_added": 2017,
+      "count_unit": "firm-quarter earnings announcements",
+      "original_n": 190747,
+      "added_n": 41099,
+      "artifacts": [
+        "results/tables/table3_main_stats.csv"
+      ],
+      "comparison": "Outcome: market-adjusted return over sessions t-4 to t-2 in percentage points. Regressor of interest: quintile rank of the change in turnover, from 0 to 1, with prior-quarter breakpoints. Year fixed effects; standard errors clustered two ways by firm (8,711 clusters) and two-digit SIC (70). Turnover coefficient: accepted original 1993-2012, 1.279819 (standard error 0.1600, derived as |b/t| because the accepted table prints none, t = 8.001, p < 0.001, N = 190,748, R-squared 0.009); extended 1993-2017, 1.103779 (standard error 0.1428, t = 7.729, p < 0.001, N = 231,846, R-squared 0.008). Same sign, smaller by 0.176. SIZE, LBM and MOMEN stay negative and significant at the 5% level (SIZE -0.357, LBM -0.197, MOMEN -0.160; original -0.451, -0.230, -0.187). The constant changes sign and is not significant in either. The paper reports 1.241 (t = 8.82, N = 215,754) for 1993-2012; the extended estimate covers a different period and firm mix. The longer sample leaves a positive association between pre-announcement turnover and the return.",
+      "native_evidence": {
+        "path": "urn:sha256:446f63b43d3b0f4316dc13e2aeb56aee931b87c539fb7a73a3e74948f4c76808",
+        "sha256": "446f63b43d3b0f4316dc13e2aeb56aee931b87c539fb7a73a3e74948f4c76808",
+        "marker": "EXT_SAMPLE s1 190747 41099 2017"
+      }
+    },
+    {
+      "scope_id": "table3_surp / col_4",
+      "key": "s2",
+      "label": "table3_surp / col_4",
+      "sample_ids": [
+        "main_earnings_announcements"
+      ],
+      "status": "extended_full",
+      "reason": "Table 3 column 4, SURP: estimated natively on 1993-2017, with announcements in every added year, within the fixed CUSIP list.",
+      "source_evidence": [
+        "Paper PDF pp. 16-17 (sample construction, 1993-2012) and p. 52 (Table 3, prior-quarter breakpoints).",
+        "Deposit data description sheet p. 2, item 5 (CUSIP list is for the final sample).",
+        "Private aggregate coverage checks cov1.lst and cov2.lst.",
+        "Accepted build.sas lines 35, 126, 184, 261 and 865-869 (date bounds and fit flags).",
+        "Run receipt and runtime/run.json: SAS and Stata stages succeeded.",
+        "Stata log runtime/stages/stata/native_000.log: regression output, cluster counts and EXT_SAMPLE marker.",
+        "work/tables/year_counts.csv: observations by year 1993-2017, no empty added year.",
+        "Accepted original tables/table3_main_stats.csv and descriptive tables (attempt 1)."
+      ],
+      "original_begin": 1993,
+      "original_end": 2012,
+      "requested_end": 2017,
+      "supported_end": 2017,
+      "last_added": 2017,
+      "count_unit": "firm-quarter earnings announcements",
+      "original_n": 190745,
+      "added_n": 41096,
+      "artifacts": [
+        "results/tables/table3_main_stats.csv"
+      ],
+      "comparison": "Outcome: analyst earnings surprise divided by the price at the start of the fiscal quarter, as a decimal ratio (not percent). Regressor of interest: quintile rank of the change in turnover, from 0 to 1. Year fixed effects; standard errors clustered two ways by firm (8,711 clusters) and two-digit SIC (70). Turnover coefficient: accepted original 1993-2012, -0.000474 (standard error 0.00078, derived as |b/t|, t = -0.605, p = 0.547, N = 190,746, R-squared 0.003); extended 1993-2017, -0.000407 (standard error 0.00066, t = -0.621, p = 0.537, N = 231,841, R-squared 0.003). It stays negative and not significant at the 10% level. SIZE and MOMEN stay positive and LBM negative, all significant at the 1% level. The paper reports 0.037 (t = 2.32) with unlabelled scaling; the accepted original already did not reproduce its sign or significance, and the longer sample does not change that.",
+      "native_evidence": {
+        "path": "urn:sha256:446f63b43d3b0f4316dc13e2aeb56aee931b87c539fb7a73a3e74948f4c76808",
+        "sha256": "446f63b43d3b0f4316dc13e2aeb56aee931b87c539fb7a73a3e74948f4c76808",
+        "marker": "EXT_SAMPLE s2 190745 41096 2017"
+      }
+    },
+    {
+      "scope_id": "table3_sue / col_6",
+      "key": "s3",
+      "label": "table3_sue / col_6",
+      "sample_ids": [
+        "main_earnings_announcements"
+      ],
+      "status": "extended_full",
+      "reason": "Table 3 column 6, SUE: estimated natively on 1993-2017, with announcements in every added year, within the fixed CUSIP list.",
+      "source_evidence": [
+        "Paper PDF pp. 16-17 (sample construction, 1993-2012) and p. 52 (Table 3, prior-quarter breakpoints).",
+        "Deposit data description sheet p. 2, item 5 (CUSIP list is for the final sample).",
+        "Private aggregate coverage checks cov1.lst and cov2.lst.",
+        "Accepted build.sas lines 35, 126, 184, 261 and 865-869 (date bounds and fit flags).",
+        "Run receipt and runtime/run.json: SAS and Stata stages succeeded.",
+        "Stata log runtime/stages/stata/native_000.log: regression output, cluster counts and EXT_SAMPLE marker.",
+        "work/tables/year_counts.csv: observations by year 1993-2017, no empty added year.",
+        "Accepted original tables/table3_main_stats.csv and descriptive tables (attempt 1).",
+        "work/tables/descriptive_sue.csv (standard deviation 28.879) and aggregate-only summary of the run's analysis file by period and year (one absolute SUE value above 1,000, in 2017)."
+      ],
+      "original_begin": 1993,
+      "original_end": 2012,
+      "requested_end": 2017,
+      "supported_end": 2017,
+      "last_added": 2017,
+      "count_unit": "firm-quarter earnings announcements",
+      "original_n": 171311,
+      "added_n": 40633,
+      "artifacts": [
+        "results/tables/table3_main_stats.csv"
+      ],
+      "comparison": "Outcome: seasonal change in split-adjusted EPS divided by the standard deviation of the previous eight seasonal changes. Regressor of interest: quintile rank of the change in turnover, from 0 to 1. Year fixed effects; standard errors clustered two ways by firm (7,981 clusters) and two-digit SIC (70). Turnover coefficient: accepted original 1993-2012, 0.213769 (standard error 0.0282, derived as |b/t|, t = 7.573, p < 0.001, N = 171,312, R-squared 0.026); extended 1993-2017, 0.200611 (standard error 0.0260, t = 7.728, p < 0.001, N = 211,944, R-squared 0.0005). Same sign and similar size. The overall fit is not comparable: one 2017 SUE value above 1,000 in absolute value supplies 98% of the outcome's variation (standard deviation 28.879 against 3.875). Controls keep their signs and stay significant at the 1% level, but LBM moves from -1.167 (standard error 0.084, derived as |b/t|, t = -13.972) to -0.819 (standard error 0.268, t = -3.049), and SIZE from 0.334 to 0.276. No fit separates how much of these moves is due to that one value. The paper reports 0.147 (t = 7.46) for 1993-2012.",
+      "native_evidence": {
+        "path": "urn:sha256:446f63b43d3b0f4316dc13e2aeb56aee931b87c539fb7a73a3e74948f4c76808",
+        "sha256": "446f63b43d3b0f4316dc13e2aeb56aee931b87c539fb7a73a3e74948f4c76808",
+        "marker": "EXT_SAMPLE s3 171311 40633 2017"
+      }
+    }
+  ],
+  "outcome": "extended_full",
+  "counts": {
+    "extended_full": 3
+  },
+  "prior_gaps": [
+    "The published Table 3 population is 215,754. The final common FPI6, age, and price pool has 191,971 observations in 1993–2012; complete controls reduce RET to 190,748. Two observations lack a unique unadjusted actual-detail value, leaving SURP N=190,746. Sequential SUE history and controls leave N=171,312. The source vintages do not permit attribution of the full population gap to a single cause.",
+    "The earlier FPI=1 construction produced an intermediate N=191,219. It paired an annual forecast with a quarterly actual and is not a valid result or the printed 215,754 benchmark.",
+    "There are 347 date-and-link-valid events in 1993–2012 with no same-ticker FPI=6 forecast before the earlier announcement date. Another 204 fail the currency screen. Coverage and quarterly breakpoint support were formed after the FPI6 screen.",
+    "The adjusted STATSUM EPS fields disagree with exact-key unadjusted actual/forecast fields under observed date-specific CFACSHR in a meaningful portion of the sample. In the 35 old adjusted-SURP observations with absolute value above 1,000, only one forecast and no actual match the unadjusted-divided-by-date-factor identity. The primary SURP therefore uses unadjusted source fields translated by actual-date and forecast-date share-factor ratios. In 185,586 no-intervening-split observations, direct unadjusted surprise over raw quarter-start price equals the translated outcome exactly; no rows were trimmed.",
+    "Table 3 explicitly labels RET in percentage terms but does not label SURP as percentage-scaled. SURP is reported as a decimal ratio; the ×100 scale is provided as a unit sensitivity. On the percent scale, SURP is closer in magnitude to the published coefficient but has the opposite sign and remains insignificant.",
+    "The exact author data vintage is unavailable. Two-digit SIC is taken from local Compustat NAMESQ without an effective date, so historical industry assignment cannot be certified. No deposited author script was executed."
+  ],
+  "worker": {
+    "agent": "sonnet_108",
+    "model": "claude-sonnet-5-6",
+    "reasoning_effort": "not recorded",
+    "fresh_context": true
+  },
+  "inputs": {
+    "sample": "output/samples/records/jar-cc4abdad77b1.json",
+    "models": "output/models/records/jar-cc4abdad77b1.json",
+    "predecessor": "output/reproductions/packages/jar-cc4abdad77b1/attempt_01/outcome.json",
+    "feasibility": "output/feasibility_execution/packages/jar-cc4abdad77b1/assessment.json",
+    "deposit_inventory": "output/reproductions/packages/jar-cc4abdad77b1/attempt_01/work_item.json"
+  },
+  "input_hashes": {
+    "sample": "4d4517e6643834f6c017a675fba0340b03f43bbd58020f0ec136f66f50b67b16",
+    "models": "39223cbbb8aeb8dceee3a87c1d5ddb5d34710cb3449029737c42b9abdf4d7f7a",
+    "predecessor": "92409685cabb70d66dd24ff29ae54a07b828500f32db8879d04af879baa2321b",
+    "feasibility": "eed51516712b99ba33d8448dd1e12004314d4076debee699e1b42d268513114e",
+    "deposit_inventory": "243486475527c8927335203ff784d23f081488cd86835ccc79d05fcc4359230e"
+  },
+  "skill_files": {
+    "SKILL.md": "0aa816079b0c733d7330367668222ebcb5d325747384187c3aaa4c87f17376ea",
+    "references/deposit-replay.md": "61bc52b07289d3aa16154dced46f60a1074a1c6b86caba3bc52983de6300ce0f",
+    "references/report.md": "08728ad4ceedf07a80c1d4025ed5fcb5dcc738f35a3fd2cffac21b6e3835b56e"
+  },
+  "native_receipt": {
+    "path": "urn:sha256:e259aa49e5661aa7fd54945079c288147b64e1e8a46334cd8d70eba00dab32a0",
+    "sha256": "e259aa49e5661aa7fd54945079c288147b64e1e8a46334cd8d70eba00dab32a0",
+    "ok": true,
+    "state_sha256": "be4863388a3e53d112b902a67e3ce9e03628d31302f54690c83fe257d825998d",
+    "code_unchanged": true,
+    "inputs_unchanged": true,
+    "source_vintages": [
+      {
+        "dataset": "comp/d_na/fundq.sas7bdat",
+        "path": null,
+        "bytes": 11168514048,
+        "mtime_ns": 1784706315462178578,
+        "sha256": "f453589282ab35913f3d1736dacd975e335a692e74951a184f317e5544c8e8b7"
+      },
+      {
+        "dataset": "comp/d_na/fundq.sas7bndx",
+        "path": null,
+        "bytes": 145555456,
+        "mtime_ns": 1784706314414153463,
+        "sha256": "146c44cd0df6f496443f5f1b55a0be2de87b4186fb7e40988b8d39bb9874ff08"
+      },
+      {
+        "dataset": "comp/d_na/namesq.sas7bdat",
+        "path": null,
+        "bytes": 7929856,
+        "mtime_ns": 1784528098859802316,
+        "sha256": "81b1e134e254448869f40d4aa7419c9b8552fb9e04fe02fe06d87989ff824656"
+      },
+      {
+        "dataset": "crsp/a_ccm/ccmxpf_linktable.sas7bdat",
+        "path": null,
+        "bytes": 5373952,
+        "mtime_ns": 1786704782418825038,
+        "sha256": "15c2afe22c015c4a7570a13774237d66178ab5b22cfada9a9c070402f959503b"
+      },
+      {
+        "dataset": "crsp/a_ccm/ccmxpf_linktable.sas7bndx",
+        "path": null,
+        "bytes": 5963776,
+        "mtime_ns": 1786704782350824113,
+        "sha256": "2b7f91e598ce9010be8b948bfd29a5cc21a177c658b7d955666ff0a3e7fae089"
+      },
+      {
+        "dataset": "crsp/a_stock/dsf.sas7bdat",
+        "path": null,
+        "bytes": 17251565568,
+        "mtime_ns": 1764950931963294339,
+        "sha256": "c444b9b3cbdaf75c944fcb260ffb9e531a4da7088c7528a2d951546e87369884"
+      },
+      {
+        "dataset": "crsp/a_stock/dsf.sas7bndx",
+        "path": null,
+        "bytes": 7077584896,
+        "mtime_ns": 1764950918586968265,
+        "sha256": "039040cf6544cfc7661b85acfe676ac10593f637bee2be50e091efc63ed8ac77"
+      },
+      {
+        "dataset": "crsp/a_stock/dsi.sas7bdat",
+        "path": null,
+        "bytes": 2490368,
+        "mtime_ns": 1764951110019635009,
+        "sha256": "f69fa37e69839d6bb854e00fb96e7b5fda82c11d5c740ab4644fe1672018c5a9"
+      },
+      {
+        "dataset": "crsp/a_stock/dsi.sas7bndx",
+        "path": null,
+        "bytes": 499712,
+        "mtime_ns": 1764951109839630620,
+        "sha256": "e35a9228bc72f563c605b6e9a2ed194cbd7588825843e11499fe011f50570e88"
+      },
+      {
+        "dataset": "crsp/a_stock/stocknames.sas7bdat",
+        "path": null,
+        "bytes": 12845056,
+        "mtime_ns": 1764951373746064803,
+        "sha256": "fd79716e6ae0a52df79e3f71d5ed5b9308f35de3012083e20114671ff214fcf0"
+      },
+      {
+        "dataset": "crsp/a_stock/stocknames.sas7bndx",
+        "path": null,
+        "bytes": 2744320,
+        "mtime_ns": 1764951373738064608,
+        "sha256": "b8bc4a66ca921588858b9cf07370365ed6e9091b48dda134496f942263b30e20"
+      },
+      {
+        "dataset": "ibes/actu_epsus.sas7bdat",
+        "path": null,
+        "bytes": 138018816,
+        "mtime_ns": 1784976471729604650,
+        "sha256": "598382437ab0bb0cf6abf37d3ed7bc996ebaeb244028b55d97b206563a027ee1"
+      },
+      {
+        "dataset": "ibes/actu_epsus.sas7bndx",
+        "path": null,
+        "bytes": 105545728,
+        "mtime_ns": 1784976470169568292,
+        "sha256": "5d86f8ad09b42854db3f2af90c50e42c08d5ea94f9d5269897b92db270a1b04a"
+      },
+      {
+        "dataset": "ibes/statsum_epsus.sas7bdat",
+        "path": null,
+        "bytes": 2774728704,
+        "mtime_ns": 1784976218535591980,
+        "sha256": "09b405926cbcc3c2c691d661cfafbd3dbbc9cedca2ae5a4946115ba5e4e0532e"
+      },
+      {
+        "dataset": "ibes/statsum_epsus.sas7bndx",
+        "path": null,
+        "bytes": 1467097088,
+        "mtime_ns": 1784976202559211833,
+        "sha256": "c633d4721467a97bb5a02eeab3451c035efa09c5eec27f64d9430d9c004563c7"
+      },
+      {
+        "dataset": "ibes/statsumu_epsus.sas7bdat",
+        "path": null,
+        "bytes": 2407137280,
+        "mtime_ns": 1784979640655830437,
+        "sha256": "85ec63a998dbb292891fe0ba12b7e7521fb2208e69abce2dd5b2e12e3e7314bc"
+      },
+      {
+        "dataset": "ibes/statsumu_epsus.sas7bndx",
+        "path": null,
+        "bytes": 1466343424,
+        "mtime_ns": 1784979623615429517,
+        "sha256": "91f002e4535853680913c4afa5b09dce8505913d4975b4fd85e24a36d62b905e"
+      }
+    ],
+    "working_code_hashes": {
+      "work/build.sas": "4a615ceff97edf3f38a8a065275ef03fa488acb30dbc5957b6fb612a05997dbb",
+      "work/deposit_analysis.do": "003d7182bd0829972d8a622924ec201697d3ad059fbaa773dbf4be40aa6ddb17",
+      "work/sas.ipynb": "402687b14f85529aa4749c7a9a889edee04791963c63d5e174d981830401da87",
+      "work/sas_wrapper.sas": "a64a4950809204007df12a03fda93e38f7a74ea245f31df437b54f248bcafdcc",
+      "work/stata.ipynb": "c8a6b64ce343acec0c3801e8a92ae3973b897c4447ea69e279dc7f3f92ff0dbc",
+      "work/stata_run.do": "6548c0e4df7900f77ed5e2ca22cc799fc1465de6a6d709c6d9a3b5929b5d0a95"
+    }
+  },
+  "native_run_launched": true,
+  "earlier_launches": [],
+  "replay_code": [
+    {
+      "path": "code/build.sas",
+      "working_path": "work/build.sas",
+      "sha256": "4a615ceff97edf3f38a8a065275ef03fa488acb30dbc5957b6fb612a05997dbb",
+      "predecessor": "output/reproductions/packages/jar-cc4abdad77b1/attempt_01/build.sas",
+      "predecessor_sha256": "f3004966039ce089671363352aa6d0ead2e1c2a928da9cd774d85eadd30f1680"
+    },
+    {
+      "path": "code/stata.ipynb",
+      "working_path": "work/stata.ipynb",
+      "sha256": "c8a6b64ce343acec0c3801e8a92ae3973b897c4447ea69e279dc7f3f92ff0dbc",
+      "predecessor": "output/reproductions/packages/jar-cc4abdad77b1/attempt_01/stata.ipynb",
+      "predecessor_sha256": "41b9517b4fe776c77fb3e04764adba198e5608a2e191bf5cd5661ee9c0bba7fa"
+    }
+  ],
+  "deposit_replay": {
+    "proposal_sha256": "18c707b6cb421b0d2355c936ba44e334b0a368b47be94cb1c73bb2529e3f8a43",
+    "review_sha256": "26fadfb5bca1c1342396190a4f7fe9fe828b68461a4b7c2b0a39bf5a775260bf",
+    "reviewer": {
+      "agent": "sonnet_review_108",
+      "model": "claude-sonnet-5-6",
+      "reasoning_effort": "not recorded",
+      "fresh_context": true
+    },
+    "bindings": [
+      {
+        "scope_id": "table3_ret_4_2 / col_2",
+        "key": "s1",
+        "sample_id": "main_earnings_announcements",
+        "count_unit": "firm-quarter earnings announcements",
+        "table": "tables/table3_main_stats.csv",
+        "original_begin": 1993,
+        "original_end": 2012,
+        "supported_end": 2017,
+        "basis": "Pooled announcement-level regression of RET(-4,-2) by calendar year of the adjusted announcement date.",
+        "accepted_lines": [
+          19,
+          20
+        ],
+        "replay_lines": [
+          19,
+          27
+        ]
+      },
+      {
+        "scope_id": "table3_surp / col_4",
+        "key": "s2",
+        "sample_id": "main_earnings_announcements",
+        "count_unit": "firm-quarter earnings announcements",
+        "table": "tables/table3_main_stats.csv",
+        "original_begin": 1993,
+        "original_end": 2012,
+        "supported_end": 2017,
+        "basis": "Pooled announcement-level regression of SURP by calendar year of the adjusted announcement date.",
+        "accepted_lines": [
+          21,
+          22
+        ],
+        "replay_lines": [
+          28,
+          36
+        ]
+      },
+      {
+        "scope_id": "table3_sue / col_6",
+        "key": "s3",
+        "sample_id": "main_earnings_announcements",
+        "count_unit": "firm-quarter earnings announcements",
+        "table": "tables/table3_main_stats.csv",
+        "original_begin": 1993,
+        "original_end": 2012,
+        "supported_end": 2017,
+        "basis": "Pooled announcement-level regression of SUE by calendar year of the adjusted announcement date.",
+        "accepted_lines": [
+          23,
+          24
+        ],
+        "replay_lines": [
+          37,
+          45
+        ]
+      }
+    ]
+  },
+  "author_plan": {
+    "runtime_profile": "bwrap",
+    "limits": {
+      "wall_seconds": 14400,
+      "memory_bytes": 17179869184,
+      "threads": 2
+    },
+    "stages": [
+      {
+        "id": "sas",
+        "language": "sas",
+        "script": "work/sas_wrapper.sas",
+        "cwd": "work",
+        "depends_on": [],
+        "source_entry_points": [
+          "sas_wrapper.sas"
+        ],
+        "expected_outputs": [
+          "work/data/reg.sas7bdat"
+        ],
+        "script_sha256": "a64a4950809204007df12a03fda93e38f7a74ea245f31df437b54f248bcafdcc"
+      },
+      {
+        "id": "stata",
+        "language": "stata",
+        "script": "work/deposit_analysis.do",
+        "cwd": "work",
+        "depends_on": [
+          "sas"
+        ],
+        "source_entry_points": [
+          "deposit_analysis.do"
+        ],
+        "expected_outputs": [
+          "work/tables/table3_main_stats.csv"
+        ],
+        "script_sha256": "003d7182bd0829972d8a622924ec201697d3ad059fbaa773dbf4be40aa6ddb17"
+      }
+    ]
+  }
+}

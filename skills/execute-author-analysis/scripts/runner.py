@@ -23,6 +23,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 SYSTEM_ROOTS = ('/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc')
@@ -30,6 +31,8 @@ SUPPORTED_LANGUAGES = {'stata', 'r', 'matlab', 'sas'}
 # Fixed system tools for the Linux sandbox; an execution plan cannot select alternatives.
 BWRAP = '/usr/bin/bwrap'
 SANDBOX_PROBE = '/usr/bin/true'
+# SAS keeps large temporary tables. This host folder is on disk; a sandbox tmpfs would hold them in memory.
+SAS_SCRATCH = Path('/sastmp')
 WRITABLE_DIRS = ('work', 'home', 'tmp', 'outputs')
 ENV_KEYS = {'R_LIBS', 'R_LIBS_USER', 'JAVA_HOME', 'LANG', 'LC_ALL', 'TZ'}
 ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$')
@@ -399,7 +402,7 @@ def _mkdir_arguments(paths):
     return result
 
 
-def sandbox_command(attempt, plan, child_argv, readonly_paths, *, cwd=None):
+def sandbox_command(attempt, plan, child_argv, readonly_paths, *, cwd=None, scratch=None):
     """Build a minimal root: no host home/storage, no network, bounded writes."""
     if plan.get('sandbox',{}).get('profile')!='bwrap':
         raise ValueError('The bwrap builder cannot execute a host profile')
@@ -408,7 +411,7 @@ def sandbox_command(attempt, plan, child_argv, readonly_paths, *, cwd=None):
     for root in SYSTEM_ROOTS:
         if Path(root).exists():
             result += ['--ro-bind', root, root]
-    result += ['--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp']
+    result += ['--proc', '/proc', '--dev', '/dev', *(['--bind', str(scratch), '/tmp'] if scratch else ['--tmpfs', '/tmp'])]
     parents = [attempt.parent, *(p if p.is_dir() else p.parent for p in readonly_paths)]
     result += _mkdir_arguments(parents)
     for path in readonly_paths:
@@ -428,6 +431,17 @@ def sandbox_command(attempt, plan, child_argv, readonly_paths, *, cwd=None):
     for name, value in sorted(environment.items()):
         result += ['--setenv', name, value]
     return result + ['--chdir',str(cwd or attempt/'work'),'--', *child_argv]
+
+
+@contextmanager
+def _scratch(stage, profile):
+    """Give one sandboxed SAS stage an empty, private disk folder as /tmp, then remove it. None keeps the tmpfs."""
+    if (stage['language'] != 'sas' or profile != 'bwrap' or SAS_SCRATCH.is_symlink()
+            or not SAS_SCRATCH.is_dir() or not os.access(SAS_SCRATCH, os.W_OK | os.X_OK)):
+        yield None
+        return
+    with tempfile.TemporaryDirectory(prefix='acctrepl_', dir=SAS_SCRATCH, ignore_cleanup_errors=True) as folder:
+        yield Path(folder)
 
 
 def _limits(memory, wall):
@@ -703,18 +717,19 @@ def run(attempt, plan_path):
                             archived.append({'original_path':str(path),**_record_file(saved)})
                     current['preexisting_artifacts']=archived
                     if launcher:current['launcher']=launcher
-                    sandboxed=sandbox_command(attempt,plan,argv,readonly,cwd=stage['_cwd']) if profile=='bwrap' else argv
-                    current.update(argv=argv,execution_profile=profile)
-                    if profile=='bwrap':current['sandbox_argv']=sandboxed
-                    else:current['environment']=environment
-                    _write(folder/'command.json',{**current,'recorded_at':now()},exclusive=True)
-                    report['active_stage']=sid;_report(runtime,report)
-                    remaining=max(0.01,deadline-time.monotonic())
-                    def started(value):
-                        current['process']=value
-                        _write(folder/'process.json',value,exclusive=True)
-                    options={'environment':environment} if profile=='host' else {}
-                    process=_spawn(sandboxed,stage['_cwd'],folder/'stdout.bin',folder/'stderr.bin',remaining,limits['memory_bytes'],on_start=started,**options)
+                    with _scratch(stage,profile) as scratch:
+                        sandboxed=sandbox_command(attempt,plan,argv,readonly,cwd=stage['_cwd'],scratch=scratch) if profile=='bwrap' else argv
+                        current.update(argv=argv,execution_profile=profile)
+                        if profile=='bwrap':current['sandbox_argv']=sandboxed
+                        else:current['environment']=environment
+                        _write(folder/'command.json',{**current,'recorded_at':now()},exclusive=True)
+                        report['active_stage']=sid;_report(runtime,report)
+                        remaining=max(0.01,deadline-time.monotonic())
+                        def started(value):
+                            current['process']=value
+                            _write(folder/'process.json',value,exclusive=True)
+                        options={'environment':environment} if profile=='host' else {}
+                        process=_spawn(sandboxed,stage['_cwd'],folder/'stdout.bin',folder/'stderr.bin',remaining,limits['memory_bytes'],on_start=started,**options)
                     current.update(process)
                     for path in stage['_outputs']:
                         after=_identity(path)

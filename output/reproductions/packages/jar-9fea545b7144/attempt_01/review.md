@@ -1,35 +1,45 @@
-# Independent review of the Table 4, column 1 fallback
+# Independent review of the corrected Table 4, column 1 reconstruction
 
-## Scope and source checks
+## Scope
 
-I reviewed the uncovered `table4_all_auditors` baseline against the paper’s Table 4, column 1 (printed p. 610), its research-design text (pp. 601–607), and the variable definitions in the appendix (pp. 624–626). The paper reports DEF_IC = 3.18 (z = 5.70), DEF_NOT_IC = 0.24 (z = 0.42), N = 13,933 and pseudo-R² = 17.7%. The table notes CIK-clustered standard errors, z-statistics in parentheses and two-tailed tests. The original-period sample is fiscal years ending 2010–2013; the paper’s inspection window assigns the latest inspection report issued on or before the opinion date.
+This review covers the corrected version of the `table4_all_auditors` reconstruction, which replaces an earlier version that misread the inspection dates. The target is Table 4, column 1 (printed p. 610): DEF_IC = 3.18 (z = 5.70), DEF_NOT_IC = 0.24 (z = 0.42), N = 13,933 and pseudo-R² = 17.7%, with CIK-clustered standard errors and two-tailed tests. I compared the construction with the paper's research design (pp. 601–602) and variable definitions (pp. 624–625). The deposit archive matches the checksum in the work item, and its `ICFR.csv` member is identical to the file used in the run.
 
-The frozen author deposit archive checksum matches the assigned work item. The staged ICFR input matches its recorded SHA-256, and the private 69-pair ICFR auditor-key crosswalk matches its checksum. The crosswalk was reconstructed from the coordinator-supplied screened Table 4 source slice. `build.sas` checks the row count, unique old keys and missingness before using it. No crosswalk values or observation-level data are part of the reviewed outputs.
+## Date correction
 
-The local FEED02 metadata distinguishes `FILE_DATE` (filing date) and `DISMISS_DATE` (dismissed date), and separately identifies the auditor-resigned indicator. Because the paper defines resignation by announcement, the primary construction uses `FILE_DATE` as the announcement proxy. It restricts announcements to the fiscal-year window after the previous FYE anniversary through the current FYE. The Internet Appendix’s past-12-month wording is shown as a separate file-date window ending at opinion signature; the screened source-code dismissal-date window is also a separate diagnostic.
+The dates in `ICFR.csv` are day/month/year. Among the 690 rows, the first number exceeds 12 in 513 report dates, 366 begin dates and 456 end dates, and the second number never does. The authors' program in the deposit also reads the report date in day-month-year order.
 
-## Repairs made
+The earlier version used the SAS informat `anydtdte.`. Its default width of 9 truncated all 170 ten-character report dates, which became missing. It also took ambiguous dates as month/day/year, which swapped day and month in 160 more. The corrected build uses `ddmmyy10.` and stops if any begin, end or report date cannot be read. I confirmed that this check passes on the authors' file and stops the program when an unreadable date is introduced.
 
-1. The earlier `resign_paper` implementation used January–December of the FYE calendar year. I changed it to use the actual FYE-defined fiscal year, matching the paper’s appendix definition for non-December year ends. I retained separate Internet Appendix and screened source-code definitions and labeled their estimates as diagnostics.
-2. The original lag join allowed multiple prior-year FYE records to join to one target CIK/FYE. The prior build contained 98 extra target rows, including 81 complete candidates. I changed it to select the latest valid prior FYE within the preceding fiscal-year calendar year. I also added `auditor_key` to the join from `latest_report` back to the target. The final aggregate key checks show zero duplicate CIK/FYE keys in the lag table, target sample and final data.
-3. I preserved the earlier source, result and aggregate outputs under the private review archive. I reran the independent SAS build and Stata analysis after these repairs. Both runs completed, and the Stata log reports model-specific perfect-prediction removals and e(sample) counts. The SAS key checks show one row per CIK/FYE after the opinion, inspection-report, lag and inspection-rate joins.
+Relative to the earlier version, the matched report date changes for 10,377 of the 16,077 opinions, the matched report itself for 2,724 and a deficiency rate for 2,663. Apart from a comment, the three date informats and the date check are the only changes to the SAS program. The Stata program is unchanged. A rerun of the earlier program reproduced its attrition, descriptive and regression tables byte for byte.
+
+Four rows have dates out of order: three inspections begin after they end, and one report is dated before its inspection. They are kept as printed. Only the report date enters the sample.
 
 ## Design and sample
 
-The independent build retains original auditor IC opinions (`IC_OP_TYPE=a`, `IS_NTH_RESTATE=0`, with effective/not-effective values Y/N) and the first signed opinion per CIK/FYE. Deficiency variables are decimal rates: ICFR deficiencies over inspections examined and other deficiencies over inspections examined. Inspection reports are dated at or before opinion signature. Fees and market capitalization are joined on the screened CIK/FYE/auditor keys; financial controls are joined from consolidated domestic industrial annual records. The fuller variable mapping, timing, winsorization and zero-fill choices are documented in `design.md`.
+The build keeps original auditor internal-control opinions for fiscal years 2010–2013, one per CIK and fiscal year end. Each opinion is matched to the audit firm's latest inspection report dated on or before the opinion signature date. DEF_IC is the number of audits with internal-control deficiencies divided by audits examined, and DEF_NOT_IC is the number with other deficiencies only divided by audits examined. Resignation follows the paper's definition, using the auditor-change filing date within the fiscal year ending at the fiscal year end. Two other resignation windows are reported as labeled diagnostics.
 
-After removing the lag-join duplicates, the sample contains 16,077 unique CIK/FYE observations. Exact FEED34 opinion matches number 15,986; dated inspection matches 14,808; usable inspection-rate pairs 14,469; lagged opinions 15,008; pairs with both fee logs 15,388; and Compustat matches 14,718. These marginal counts overlap. The complete-candidate sample is 12,466, which is 1,467 below the printed N; the primary all-auditor Stata `e(sample)` is 12,068, 1,865 below the printed N. The remaining discrepancy cannot be attributed to a single field, join or data vintage from the available aggregate evidence.
+The sample has 16,077 observations before requiring complete data: 14,854 have a dated inspection match and 14,390 have usable inspection rates. There are 12,423 complete candidates. The SAS log shows no duplicate keys after the joins.
 
-## Results and inference
+Stata removes 437 candidates because auditor or year indicators predict the outcome perfectly (92 notes: 86 auditor-level failure predictions, five auditor-level success predictions and the single 2015 observation). The estimation sample is 11,986, which is 1,947 below the printed N. It contains 21 auditor levels, five with fewer than five observations and none with only one.
 
-The primary all-auditor model uses CIK-clustered robust inference, auditor-key fixed effects and signature-year fixed effects. Stata removes 398 complete candidates under perfect prediction; its 82 notes cover 79 auditor-level failure predictions and three success predictions, including the 2015 signature-year category. The resulting e(sample) contains 12,068 observations and 21 auditor levels, five with fewer than five observations and none singleton.
+## Results
 
-The primary DEF_IC coefficient is 4.653 (z = 4.57, two-sided p < 0.001), versus 3.18 (z = 5.70) in the paper. It remains positive and statistically significant, with a larger coefficient and lower z-statistic in this reconstruction. DEF_NOT_IC is −0.083 (z = −0.08, two-sided p = 0.940), versus 0.24 (z = 0.42) in the paper; both are statistically insignificant. Pseudo-R² is 0.194 versus 0.177. The comparison uses the paper’s two-tailed inference convention and reports the reconstructed two-sided p-values. No specification was selected to improve numerical agreement.
+| Model | N | DEF_IC (z) | DEF_NOT_IC (z, p) | Pseudo-R² |
+| --- | ---: | ---: | ---: | ---: |
+| Paper, Table 4, column 1 | 13,933 | 3.18 (5.70) | 0.24 (0.42) | 0.177 |
+| All auditor effects, paper resignation definition (primary) | 11,986 | 3.445 (3.71) | 0.780 (0.74, 0.462) | 0.191 |
+| Grouped auditor effects, paper resignation definition (diagnostic) | 12,422 | 3.113 (5.04) | 1.219 (1.94, 0.052) | 0.192 |
 
-The screened-rank grouped diagnostic, using ranks 1–7 and 9 and pooling other levels, has e(sample) N = 12,465. With the paper FYE-announcement RESIGN definition, DEF_IC = 2.771 (z = 4.46, p < 0.001) and DEF_NOT_IC = 1.128 (z = 1.68, p = 0.093), pseudo-R² = 0.1861. The rank grouping approximates the author’s pre-mask numeric indicator order and remains diagnostic because the local auditor-key universe may differ from the author’s original vintage. The Appendix and source-code variants are also retained in the comparison table.
+In the primary model, DEF_IC is positive with two-sided p < 0.001 and DEF_NOT_IC is not significant. In the grouped-effects diagnostics, DEF_NOT_IC is positive and marginally significant at the 10% level, so the falsification result is sensitive to how auditor effects are specified. The estimates and sample counts in the comparison tables and `result.json` agree with the Stata and SAS logs. No specification was chosen for agreement with the paper.
 
-## Limitations and disposition
+## Limitations
 
-The archive-provided ICFR file is combined with current local Audit Analytics and Compustat tables. Exact author-vintage coverage and full joint-source completeness cannot be certified. The N gap is therefore reported without assigning it to a vintage effect. Signature-year fixed effects follow the screened source definition; the paper names year effects but does not specify their underlying date field in the Table 4 note. The author-group rank order is also only an approximation. These are disclosed limitations, not grounds to alter the printed comparison.
+- The authors' inspection file is combined with current Audit Analytics and Compustat extracts. The sample-size gap cannot be attributed to a single field, join or data vintage.
+- The authors give the number of audits examined as not available in 43 of the 690 rows. When such a report is the latest one, the opinion gets no rate and drops, with no fallback to an earlier report. This affects 464 dated matches.
+- The build carries the latest report forward without a time limit, consistent with the window described in the paper. The deposited program instead appears to end the window after an audit firm's last report at 1,095 days. In the corrected data, 27 complete candidates are matched to a report at least that old; some may precede a later report and would not be affected. No estimate with a limit was run.
+- Year effects use the opinion signature year, following the authors' program; the paper does not specify the date field.
+- The grouped auditor indicators approximate the authors' auditor ordering from current auditor keys.
 
-The repair preserves the assigned baseline and all required output evidence. The primary model executed successfully. Numerical agreement is separate from execution status, and the research-interest inference is directionally consistent for DEF_IC while DEF_NOT_IC remains insignificant.
+## Disposition
+
+Accepted. The date reading is correct, the correction is complete for the dates this program reads, both programs ran without errors, and the reported figures are supported by the run.

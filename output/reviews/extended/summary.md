@@ -1,34 +1,34 @@
 # Review of the extended-sample replications
 
-Written 2026-12-31 13:43 UTC by `scripts/review.py extended`. No model calls.
+Written 2026-12-31 16:53 UTC by `scripts/review.py extended`. No model calls.
 
 Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
 | Papers | Count |
 |---|---|
-| rerun | 117 |
-| nothing to rerun | 30 |
+| rerun | 123 |
+| nothing to rerun | 31 |
 
 | Regressions | Count |
 |---|---|
-| extended_full | 497 |
-| extended_partial | 61 |
-| blocked | 49 |
-| no_added_observations | 29 |
+| extended_full | 516 |
+| no_added_observations | 151 |
+| extended_partial | 62 |
+| blocked | 50 |
 | not_applicable | 11 |
 | failed | 5 |
 
 ## Reruns
 
-320 cells, 319 clean, 314 with the same tables and estimates as the extension.
+326 cells, 325 clean, 320 with the same tables and estimates as the extension.
 
 ## Longer sample against the paper
 
 | Original period | Longer sample | Change | Regressions |
 |---|---|---|---|
-| pass | pass | held | 298 |
-| fail | fail | still fails | 178 |
-| fail | pass | gained | 28 |
+| pass | pass | held | 308 |
+| fail | fail | still fails | 187 |
+| fail | pass | gained | 29 |
 | pass | fail | lost | 27 |
 | no research-interest coefficient | no research-interest coefficient | not judged | 14 |
 | pass | fail | null result became significant | 8 |
@@ -41,8 +41,8 @@ Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
 | Verdict | Regressions |
 |---|---|
-| same conclusion | 441 |
-| different conclusion | 101 |
+| same conclusion | 459 |
+| different conclusion | 103 |
 | none | 16 |
 
 ## Original years and added years alone
@@ -51,9 +51,9 @@ Information only. Each part is judged against our original-period estimate.
 
 | Original years alone | Added years alone | Regressions |
 |---|---|---|
-| same conclusion | same conclusion | 207 |
-| same conclusion | different conclusion | 149 |
-| same conclusion | cannot be estimated | 19 |
+| same conclusion | same conclusion | 217 |
+| same conclusion | different conclusion | 154 |
+| same conclusion | cannot be estimated | 24 |
 | same conclusion | open | 10 |
 | different conclusion | different conclusion | 8 |
 | same conclusion | the command stopped with r(430) | 6 |
@@ -75,23 +75,23 @@ Information only. Each part is judged against our original-period estimate.
 
 | Check | Good | Flagged | Unclear |
 |---|---|---|---|
-| extends the accepted reproduction | 147 | 0 | 0 |
-| every executed regression has a row | 140 | 0 | 0 |
-| requested end | 659 | 0 | 0 |
-| original end | 526 | 32 | 0 |
-| full or partial | 558 | 0 | 0 |
-| last added period | 558 | 0 | 0 |
-| printed counts | 557 | 1 | 0 |
-| counting cutoff | 541 | 0 | 17 |
-| added up to N | 522 | 0 | 34 |
-| original years keep their sample | 458 | 65 | 33 |
+| extends the accepted reproduction | 154 | 0 | 0 |
+| every executed regression has a row | 147 | 0 | 0 |
+| requested end | 680 | 0 | 0 |
+| original end | 542 | 36 | 0 |
+| full or partial | 578 | 0 | 0 |
+| last added period | 578 | 0 | 0 |
+| printed counts | 577 | 1 | 0 |
+| counting cutoff | 561 | 0 | 17 |
+| added up to N | 542 | 0 | 34 |
+| original years keep their sample | 478 | 65 | 33 |
 | same model | 544 | 0 | 0 |
-| coefficients quoted in the report | 92 | 0 | 41 |
-| published tables | 117 | 0 | 0 |
-| code: other change | 57 | 60 | 0 |
-| code: other number changed | 96 | 21 | 0 |
-| code: date moved by fewer years | 95 | 22 | 0 |
-| code: date not moved | 98 | 19 | 0 |
+| coefficients quoted in the report | 107 | 0 | 46 |
+| published tables | 123 | 0 | 0 |
+| code: other change | 61 | 62 | 0 |
+| code: other number changed | 102 | 21 | 0 |
+| code: date moved by fewer years | 101 | 22 | 0 |
+| code: date not moved | 104 | 19 | 0 |
 | reported coefficients | 408 | 0 | 0 |
 | estimates of both periods | 0 | 2 | 0 |
 
@@ -100,10 +100,10 @@ Information only. Each part is judged against our original-period estimate.
 | Cause | Cases |
 |---|---|
 | original years keep their sample | 65 |
-| code: other change | 60 |
+| code: other change | 62 |
+| original end | 36 |
 | added up to N (unclear) | 34 |
 | original years keep their sample (unclear) | 33 |
-| original end | 32 |
 | code: date moved by fewer years | 22 |
 | code: other number changed | 21 |
 | code: date not moved | 19 |

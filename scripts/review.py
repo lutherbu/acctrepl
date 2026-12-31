@@ -134,7 +134,7 @@ def step_links(root, papers, workers):
     for paper_id, status, rows, waiting, errors in found:
         if status != 'complete' or errors:
             print(f"{paper_id}: {status}, {waiting} of {rows} rows open" + ''.join(f'\n  {e}' for e in errors[:5]))
-    save(root / OUT / 'links.csv', [{'paper_id': p, 'status': s, 'rows': n, 'open': w, 'errors': '; '.join(e)} for p, s, n, w, e in found])
+    merge(root / OUT / 'links.csv', [{'paper_id': p, 'status': s, 'rows': n, 'open': w, 'errors': '; '.join(e)} for p, s, n, w, e in found], papers)
     print(f"{len(found)} papers, {sum(s == 'complete' and not e for _, s, _, _, e in found)} complete, "
           f"{sum(bool(e) for *_, e in found)} rejected")
 
