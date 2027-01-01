@@ -46,7 +46,6 @@
 \newcommand{\RunBlocked}{1}
 \newcommand{\Reproduced}{148}
 \newcommand{\LateBlocked}{118} % X9
-\newcommand{\TotalBlocked}{427}
 \newcommand{\Analyzed}{155}
 
 % Extended sample. Use the paper outcome, not the count of regression rows.
@@ -78,8 +77,7 @@
 \checktotal{\Analyzed}{\Reproduced+\Executions}
 \checktotal{\LateBlocked}{\NoAttempt+\RunBlocked}
 \checktotal{\Baseline}{\LateBlocked+\Analyzed}
-\checktotal{\TotalBlocked}{\ScreenedOut+\LateBlocked}
-\checktotal{\TotalPapers}{\NotApplicable+\TotalBlocked+\Analyzed}
+\checktotal{\TotalPapers}{\NotApplicable+\ScreenedOut+\LateBlocked+\Analyzed}
 \checktotal{\Extended}{\Full+\Partial}
 \checktotal{\NotExtended}{\ExtensionBlocked+\NoAdded+\ExtensionNA+\Failed}
 \checktotal{\Analyzed}{\Extended+\NotExtended}
@@ -159,37 +157,38 @@
 \draw[flow] (author) -- (usable);
 \draw[flow] (usable.west) -- node[branch]{No} (scratch.east);
 
-% Optional preparation serves both routes. The number of records is not a
-% denominator for either the original-period attempts or the blocked papers.
-\node[box,minimum width=54mm,minimum height=13mm] (prep) at (88,139)
-  {\head{Data preparation as needed}\\[1pt]
-   \subline{\WithPrep{} preparation records}};
 % Combine the two stopping points. Some papers stopped before there was
 % a preparation record, so classify by timing rather than inferred cause.
-\node[endbox,minimum width=46mm,minimum height=23mm] (stop) at (88,161)
+\node[endbox,minimum width=46mm,minimum height=18mm] (stop) at (88,137)
   {\head{\LateBlocked{} blocked}\\[2pt]
    \subline{\NoAttempt{} before a run}\\
    \subline{\RunBlocked{} during reproduction}};
-\node[box,minimum width=60mm,minimum height=17mm] (repro) at (30,168.5)
+% Preparation serves both routes and can also reveal a blocker.
+\node[box,minimum width=46mm,minimum height=15mm] (prep) at (88,162.5)
+  {\head{Data preparation}\\[1pt]
+   \subline{\WithPrep{} preparation records}};
+\draw[flow] (prep.north) -- (stop.south);
+\node[box,minimum width=60mm,minimum height=17mm] (repro) at (30,171)
   {\head{\Reproductions{} reproduction attempts}\\[1pt]
    \subline{\ReproWithoutPackage{} without a package, \Referred{} with one}\\
    \subline{\Reproduced{} with a baseline result}};
-\node[box,minimum width=60mm,minimum height=17mm] (exec) at (146,168.5)
+\node[box,minimum width=60mm,minimum height=17mm] (exec) at (146,171)
   {\head{\Executions{} author-code executions}\\[1pt]\subline{\Executions{} with a baseline result}};
 \draw[flow] (scratch.south) -- (repro.north);
-\draw[flow] (usable.south) -- node[tag,right=1mm,pos=.16]{Yes} (exec.north);
+\draw[flow] (usable.south) -- node[tag,right=1mm,pos=.13]{Yes} (exec.north);
 \foreach \x/\side in {30/west,146/east}{
-  \draw[draw=lineink,line width=.62pt,
-        {Stealth[length=1.8mm,width=1.5mm]}-{Stealth[length=1.8mm,width=1.5mm]}]
-    (\x,139) -- (prep.\side);
-  \draw[flow] (\x,153) -- (stop.\side |- \x,153);
-  \fill[lineink] (\x,153) circle[radius=.54mm];
+  \draw[flow] (\x,137) -- (stop.\side);
+  \fill[lineink] (\x,137) circle[radius=.54mm];
+  \draw[flow] (\x,157.5) -- (prep.\side |- \x,157.5);
+  \fill[lineink] (\x,157.5) circle[radius=.54mm];
 }
-\draw[flow] (repro.east) -- (stop.west |- repro.east);
+\draw[flow] (prep.west |- 0,167.5) -- (repro.east |- 0,167.5);
+\draw[flow] (prep.east |- 0,167.5) -- (exec.west |- 0,167.5);
+% The return from a blocked run crosses the preparation arrow without joining.
+\draw[flow,preaction={draw=white,line width=5pt,-}]
+  (53,162.5) |- (stop.west |- 0,143);
 
 % A paper advances after at least one original-period baseline was estimated.
-\node[font=\smalltext,text=muted] at (88,181.5)
-  {\TotalBlocked{} blocked before extension (\ScreenedOut{} at selection and \LateBlocked{} after model extraction)};
 \node[box,minimum width=95mm,minimum height=14mm] (original) at (88,193)
   {\head{\Analyzed{} papers with original-period results}\\[1pt]
    \subline{Of the \Attempts{} attempts, \Analyzed{} yielded at least one baseline estimate.}};
