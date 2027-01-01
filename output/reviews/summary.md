@@ -1,12 +1,12 @@
 # Review summary
 
-Written 2026-12-31 21:35 UTC by `scripts/review.py`. No model calls.
+Written 2027-01-01 03:45 UTC by `scripts/review.py`. No model calls.
 
 ## 1. Extraction against the parsed paper
 
 | Checked | Items | Settled by script | Confirmed in the PDF | Source unreadable | Open |
 |---|---|---|---|---|---|
-| research interest (numbers) | 5633 | 5011 (89.0%) | 338 | 163 | 121 |
+| research interest (numbers) | 5633 | 5011 (89.0%) | 622 | 0 | 0 |
 | other variables (inclusion only) | 9950 | 9492 (95.4%) | 0 | 337 | 121 |
 | model level | 5102 | 4938 (96.8%) | 0 | 49 | 115 |
 
@@ -70,30 +70,20 @@ Links: 4881 rows settled by script, 880 drafted by a model and checked by script
 
 | Step | Cause | Cases |
 |---|---|---|
-| extraction | table text is damaged or rotated | 549 |
+| extraction | table text is damaged or rotated | 386 |
 | extraction | no matching row in the table | 121 |
 | extraction | value found without its label | 51 |
-| extraction | value not in the text | 47 |
 | compare | fixed effects differs from the record | 26 |
-| extraction | no matching value beside the coefficient | 25 |
 | compare | clustering differs from the record | 22 |
+| extraction | value not in the text | 21 |
 | compare | borderline published p | 21 |
 | extraction | cluster group not named in the text | 18 |
-| extraction | text and record have different signs | 17 |
-| extraction | more recorded cells than printed numbers | 16 |
 | run | regenerated table differs from the published one | 15 |
 | compare | no published significance | 14 |
-| extraction | value elsewhere on the page | 11 |
 | extraction | table prints a row that this column does not record | 9 |
 | extraction | table text names a different cluster | 7 |
-| extraction | p-value not printed beside the coefficient | 6 |
 | extraction | text prints a different type of R2 | 6 |
-| extraction | minus sign lost in the text | 6 |
-| extraction | value found without a matching row label | 5 |
-| extraction | value sits in the row of another variable | 4 |
-| extraction | coefficient and statistic have opposite signs | 4 |
 | compare | no reproduced p-value | 2 |
-| extraction | value may sit in a different column of the same row | 1 |
 | extraction | effect not named in the text: country | 1 |
 | extraction | table text mentions clustering | 1 |
 | extraction | effect not named in the text: industry | 1 |
@@ -108,3 +98,7 @@ Links: 4881 rows settled by script, 880 drafted by a model and checked by script
 | 2026-12-31 14:56 | 19224 | 906 | 1008 |
 | 2026-12-31 16:53 | 19224 | 906 | 1008 |
 | 2026-12-31 21:35 | 19779 | 906 | 1008 |
+| 2027-01-01 03:35 | 19817 | 868 | 970 |
+| 2027-01-01 03:36 | 19817 | 868 | 970 |
+| 2027-01-01 03:42 | 20062 | 623 | 725 |
+| 2027-01-01 03:45 | 20063 | 622 | 724 |
