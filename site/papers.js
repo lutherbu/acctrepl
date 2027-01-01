@@ -345,7 +345,7 @@ async function start() {
   loading.setAttribute("role", "status");
   main.replaceChildren(loading);
   if (params.has("doc")) return documentation(params.get("doc"));
-  const chartsReady = params.has("paper") ? null : showCohortProgress();
+  const summaryReady = params.has("paper") ? null : showCohortProgress();
   const text = await loadText("docs/papers.jsonl");
   const rows = text.split("\n").filter(line => line.trim()).map(line => JSON.parse(line));
   const doiCounts = new Map();
@@ -362,7 +362,7 @@ async function start() {
   }
   showFlowchart(totals);
   catalog(rows);
-  await chartsReady;
+  await summaryReady;
   // The browser can reach the fragment before the list gives the page its full height.
   const requestedCatalog = location.hash === "#papers" ||
     (!location.hash && [...formFields, "page"].some(key => params.has(key)));

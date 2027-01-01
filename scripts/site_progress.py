@@ -267,7 +267,7 @@ def cohort_progress(root, overrides=None):
 
 
 def preparation_selection(root, overrides=None):
-    """Use the same paper identities, scopes and manual verdicts as the two cohort bars."""
+    """Use the same paper identities, scopes and manual verdicts as the cohort tables."""
     return _cohort_results(root, overrides)[1]
 
 

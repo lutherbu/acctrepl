@@ -250,11 +250,12 @@ class VerdictTests(unittest.TestCase):
         classification.select_option('ready')
         self.expect(rows.first).to_have_attribute('data-paper-id', 'W102')
 
-    def test_chart_renders_final_classes_from_a_new_progress_snapshot(self):
+    def test_tables_render_final_classes_from_a_new_progress_snapshot(self):
         progress = cohort_progress(self.root)
         self.page.route(self.base + 'site/progress.json', lambda route: route.fulfill(json=progress))
         self.page.route(self.base + 'index.html', lambda route: route.fulfill(content_type='text/html', body="""
-            <link rel="stylesheet" href="site/site.css"><div id="cohort-charts"></div><time id="progress-updated"></time>
+            <link rel="stylesheet" href="site/site.css">
+            <details open><summary>Counts</summary><div id="cohort-tables"></div><time id="progress-updated"></time></details>
             <script type="module">import {showCohortProgress} from './site/progress.js'; showCohortProgress();</script>
         """))
         self.page.goto(self.base + 'index.html')
@@ -263,10 +264,8 @@ class VerdictTests(unittest.TestCase):
         labels = jar.locator('tbody th').all_text_contents()
         self.assertEqual(labels, ['Ready', 'Preparation required', 'Blocked', 'Undetermined', 'N/A'])
         for category in ('preparation_required', 'undetermined'):
-            segment = jar.locator(f'.cohort-track [data-category="{category}"][data-state="unexecuted"]')
-            self.expect(segment).to_have_attribute('data-count', '1')
-            self.assertNotEqual(segment.evaluate('el => getComputedStyle(el).backgroundColor'), 'rgba(0, 0, 0, 0)')
-            self.assertNotEqual(segment.evaluate('el => getComputedStyle(el).backgroundImage'), 'none')
+            row = jar.locator(f'tr[data-category="{category}"]')
+            self.expect(row.locator('td').last).to_have_text('1')
 
     def test_catalog_navigation_and_paper_links(self):
         rows = self.page.locator('tr[data-paper-id]')

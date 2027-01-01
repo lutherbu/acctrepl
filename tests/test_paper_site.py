@@ -37,7 +37,11 @@ class InventoryTests(unittest.TestCase):
     def test_flowchart_static_counts_match_latex(self):
         """Compare the numbers present before JS supplies the linked catalog counts."""
         counts, drawing = flowchart_source()
-        html = (ROOT/'index.html').read_text().split('id="workflow-chart"', 1)[1].split('</figure>', 1)[0]
+        homepage = (ROOT/'index.html').read_text()
+        headline = homepage.split('id="project-extension-summary"', 1)[1].split('</div>', 1)[0]
+        self.assertEqual([int(n) for n in re.findall(r'\b\d+\b', headline)],
+                         [counts['Extended'], counts['Full'], counts['Partial']])
+        html = homepage.split('id="workflow-chart"', 1)[1].split('</figure>', 1)[0]
         boxes = re.findall(r'<div data-node="(\w+)"[^>]*>(.*?)</div>', html, re.S)
         steps = re.findall(r'\\node\[[^\]]+\]\s+\((\w+)\) at ', drawing)
         self.assertCountEqual(steps, [name for name, _ in boxes] + re.findall(r'data-review="(\w+)"', html))
@@ -580,8 +584,12 @@ class PaperBrowserTests(unittest.TestCase):
         summary = self.page.get_by_role('group', name='Project at a glance')
         progress = json.loads((ROOT/'site/progress.json').read_bytes())
         self.page.locator('#project-run-summary strong').wait_for()
+        counts, _ = flowchart_source()
         self.assertEqual(summary.locator('strong').all_text_contents(),
-                         [str(len(self.rows)), str(progress['project']['executed_papers'])])
+                         [str(len(self.rows)), str(progress['project']['executed_papers']), str(counts['Extended'])])
+        extensions = summary.locator('#project-extension-summary')
+        self.assertIn('replications using extended samples', extensions.inner_text())
+        self.assertIn(f"{counts['Full']} full extensions and {counts['Partial']} partial extensions", extensions.inner_text())
         self.assertIn('Each paper counts once when at least one required analysis succeeds', summary.inner_text())
         for workflow, field in [('reproductions', 'reproduction_path'), ('executions', 'execution_path'),
                                 ('preparations', 'preparation_path')]:
@@ -591,12 +599,14 @@ class PaperBrowserTests(unittest.TestCase):
         overlap = sum('top_100_cited' in row['cohorts'] and bool(row['jar_packages']) for row in self.rows)
         self.assertIn(f"{progress['cited']['total']} top-cited papers + {progress['jar']['total']} JAR papers "
                       f"− {overlap} overlaps", summary.inner_text())
-        for width in [1600, 390]:
+        for width in [1600, 768, 390, 320]:
             self.page.set_viewport_size({'width': width, 'height': 900})
             stats = summary.bounding_box()
             self.assertAlmostEqual(stats['x']*2 + stats['width'], width, delta=1)
-            first, second = [box.bounding_box() for box in summary.locator('.stat').all()]
-            self.assertEqual(first['y'] == second['y'], width == 1600)
+            boxes = [box.bounding_box() for box in summary.locator('.stat').all()]
+            self.assertEqual(len({box['y'] for box in boxes}), 1 if width >= 768 else 3)
+            self.assertTrue(all(stats['x'] <= b['x'] and b['x'] + b['width'] <= stats['x'] + stats['width']
+                                for b in boxes))
         self.page.get_by_role('button', name='Cards', exact=True).click()
         cards = self.page.locator('#workflow-cards article')
         self.assertTrue(cards.first.is_visible())
@@ -626,7 +636,8 @@ class PaperBrowserTests(unittest.TestCase):
         card = self.page.locator('#project-run-summary')
         card.get_by_text('58', exact=True).wait_for()
         self.assertEqual(card.locator('.stat-heading').text_content(), '58 successful executions')
-        self.page.locator('#cohort-charts figure').last.wait_for()
+        self.assertFalse(self.page.locator('.cohort-details').evaluate('el => el.open'))
+        self.assertFalse(any('feasibility_classification.schema.json' in url for url in self.requests))
         self.assertEqual(self.requests.count(self.base+'site/progress.json'), 1)
 
     def test_report_counts_are_independent_of_catalog_filters(self):
@@ -639,6 +650,7 @@ class PaperBrowserTests(unittest.TestCase):
     def test_project_headline_fallback_when_counts_cannot_load(self):
         self.page.route(self.base+'site/progress.json', lambda route: route.fulfill(status=503, body=''))
         self.page.goto(self.base)
+        self.page.locator('.cohort-details summary').click()
         self.page.get_by_text('The cohort counts could not be loaded.').wait_for()
         card = self.page.locator('#project-run-summary')
         self.assertTrue(card.get_by_role('link', name='View project totals (JSON)').is_visible())
@@ -689,16 +701,21 @@ class PaperBrowserTests(unittest.TestCase):
         for label in ['CSV', 'JSONL']:
             self.assertEqual(catalog.get_by_role('link', name=label).get_attribute('href'), 'docs/papers.'+label.lower())
         self.assertEqual(page.locator('footer [rel=license]').get_attribute('href'), 'LICENSE')
+        page.locator('.cohort-details summary').press('Enter')
         self.assertTrue(page.locator('#project a[href="site/progress.json"]').is_visible())
         summary = page.locator('#project-run-summary')
         self.assertEqual(summary.get_by_role('link', name='View project totals (JSON)').get_attribute('href'),
                          'site/progress.json')
 
-    def test_cohort_composition_and_responsive_bars(self):
+    def test_cohort_tables_open_on_demand_without_progress_bars(self):
         self.page.goto(self.base)
-        charts = self.page.locator('#project figure.cohort-chart')
-        charts.first.wait_for()
-        self.assertEqual(charts.count(), 2)
+        self.page.locator('#project-run-summary strong').wait_for()
+        details = self.page.locator('.cohort-details')
+        self.assertTrue(details.locator('#cohort-tables').is_hidden())
+        details.locator('summary').click()
+        details.locator('.cohort-table').first.wait_for()
+        self.assertEqual(details.locator('.cohort-table').count(), 2)
+        self.assertEqual(self.page.locator('.cohort-track, .progress-key, .cohort-swatch, [role="progressbar"]').count(), 0)
         progress = json.loads((ROOT/'site/progress.json').read_bytes())
         updated = self.page.locator('time#progress-updated')
         self.assertTrue(updated.is_visible())
@@ -707,13 +724,13 @@ class PaperBrowserTests(unittest.TestCase):
         self.assertEqual(self.requests.count(self.base+'site/progress.json'), 1)
         for cohort in ('cited', 'jar'):
             data = progress[cohort]
-            chart = self.page.locator(f'#project figure.cohort-chart[data-cohort="{cohort}"]')
+            summary = details.locator(f'figure[data-cohort="{cohort}"]')
             with self.subTest(cohort=cohort):
-                self.assertTrue(chart.locator('figcaption').is_visible())
+                self.assertTrue(summary.locator('figcaption').is_visible())
                 if cohort == 'jar':
                     self.assertIn('author code or newly written code with data from the paper’s supplements',
-                                  chart.locator('.cohort-note').inner_text())
-                rows = chart.locator('.cohort-table tbody tr[data-category]')
+                                  summary.locator('.cohort-note').inner_text())
+                rows = summary.locator('.cohort-table tbody tr[data-category]')
                 rows.first.wait_for(state='attached')
                 entries = rows.evaluate_all("""items => items.map(el => [el.dataset.category,
                     ...Array.from(el.querySelectorAll('td'), cell => Number(cell.innerText.replaceAll(',', '')))])""")
@@ -722,22 +739,14 @@ class PaperBrowserTests(unittest.TestCase):
                             if category != 'unclassified' or sum(counts.values())}
                 self.assertEqual({category: counts for category, *counts in entries}, expected)
                 self.assertEqual(rows.locator('th small').count(), int('unclassified' in expected))
-                segments = {(category, state): count for category, counts in data['classes'].items()
-                            for state, count in counts.items() if count}
-                for width in (1600, 390):
+                for width in (1600, 390, 320):
                     self.page.set_viewport_size({'width': width, 'height': 900})
-                    track = chart.locator('.cohort-track')
-                    sizes = track.locator('[data-count]').evaluate_all("""items => items.map(el => [
-                        el.dataset.category, el.dataset.state, Number(el.dataset.count), el.getBoundingClientRect().width,
-                        getComputedStyle(el).backgroundImage])""")
-                    self.assertEqual({(category, state): count for category, state, count, _, _ in sizes}, segments)
-                    track_width = track.bounding_box()['width']
-                    for _, state, count, size, background in sizes:
-                        self.assertAlmostEqual(size, track_width * count / data['total'], delta=2)
-                        self.assertEqual(background != 'none', state == 'unexecuted')
-                    box = chart.bounding_box()
+                    box = summary.locator('table').bounding_box()
                     self.assertGreaterEqual(box['x'], 0)
                     self.assertLessEqual(box['x'] + box['width'], width)
+        details.locator('summary').click()
+        details.locator('summary').click()
+        self.assertEqual(sum('feasibility_classification.schema.json' in url for url in self.requests), 1)
 
     def test_filter_merged_package_by_doi_and_restore_search(self):
         doi = '10.1111/1475-679x.12208'

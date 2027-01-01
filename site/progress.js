@@ -8,7 +8,7 @@ const legacyLabels = {
   no_observed_data_required: "No observed data required",
   unclassified: "Outside classification",
 };
-const titles = {cited: "Citation-selected papers · from-scratch reconstructions", jar: "JAR papers · author code and reconstruction"};
+const titles = {cited: "Citation-selected papers", jar: "JAR papers"};
 const percent = new Intl.NumberFormat("en-US", {style: "percent", maximumFractionDigits: 1});
 
 function showProjectTotals(project) {
@@ -20,17 +20,15 @@ function showProjectTotals(project) {
     el("p", "", "Each paper counts once when at least one required analysis succeeds for the original period."));
 }
 
-function cohortChart(id, data, contract) {
+function cohortTable(id, data, contract) {
   const title = titles[id];
   const legacy = Object.hasOwn(data.classes, "local_available");
   const labels = legacy ? legacyLabels : {...contract.x_class_labels, unclassified: "Outside classification"};
   const heading = legacy ? "Data availability (previous classification)" : "Feasibility";
   const executed = Object.values(data.classes).reduce((n, row) => n + row.executed, 0);
   const rate = data.total ? " · " + percent.format(executed / data.total) : "";
-  const caption = el("figcaption", "", el("h4", "", title),
+  const caption = el("figcaption", "", el("h3", "", title),
     el("p", "cohort-total", el("strong", "", count(executed)), " of ", count(data.total), " executed", rate));
-  const track = el("div", "cohort-track");
-  track.setAttribute("aria-hidden", "true");
   const head = el("tr");
   for (const text of [heading, "Executed", "Unexecuted"]) {
     const th = el("th", "", text);
@@ -41,7 +39,7 @@ function cohortChart(id, data, contract) {
   for (const [key, label] of Object.entries(labels)) {
     const counts = data.classes[key];
     if (key === "unclassified" && !counts.executed && !counts.unexecuted) continue;
-    const name = el("th", "", el("span", "cohort-swatch"), label);
+    const name = el("th", "", label);
     name.scope = "row";
     if (key === "unclassified") {
       const {unassessed, no_baseline} = data.unclassified_reasons;
@@ -49,18 +47,8 @@ function cohortChart(id, data, contract) {
         no_baseline && count(no_baseline) + " without an eligible baseline"].filter(Boolean);
       name.append(el("small", "", reasons.join(" · ")));
     }
-    const row = el("tr", "", name);
+    const row = el("tr", "", name, el("td", "", count(counts.executed)), el("td", "", count(counts.unexecuted)));
     row.dataset.category = key;
-    for (const state of ["executed", "unexecuted"]) {
-      const n = counts[state];
-      row.append(el("td", "", count(n)));
-      if (n === 0) continue;
-      const segment = el("span", state === "unexecuted" ? "striped" : "");
-      Object.assign(segment.dataset, {category: key, state, count: n});
-      segment.style.flexGrow = n;
-      segment.title = `${label} · ${state} · ${count(n)} (${percent.format(n / data.total)})`;
-      track.append(segment);
-    }
     body.append(row);
   }
   const table = el("table", "cohort-table", el("thead", "", head), body);
@@ -68,18 +56,17 @@ function cohortChart(id, data, contract) {
   const note = id === "cited"
     ? "Each executed paper ran independently reconstructed code for the original period."
     : "A JAR paper counts as executed when a required analysis succeeds using author code or newly written code with data from the paper’s supplements.";
-  const figure = el("figure", "cohort-chart", caption, track, table, el("p", "cohort-note", note));
+  const figure = el("figure", "cohort-summary", caption, table, el("p", "cohort-note", note));
   figure.dataset.cohort = id;
   return figure;
 }
 
 export async function showCohortProgress() {
-  const container = document.getElementById("cohort-charts");
+  const container = document.getElementById("cohort-tables");
+  let stats;
   try {
-    const stats = JSON.parse(await loadText("site/progress.json"));
+    stats = JSON.parse(await loadText("site/progress.json"));
     showProjectTotals(stats.project);
-    const contract = JSON.parse(await loadText("skills/check-replication-feasibility/references/feasibility_classification.schema.json"));
-    container.replaceChildren(...Object.keys(titles).map(id => cohortChart(id, stats[id], contract)));
     const updated = document.getElementById("progress-updated");
     const date = new Date(stats.updated_at);
     if (stats.updated_at && Number.isFinite(date.getTime())) {
@@ -91,5 +78,21 @@ export async function showCohortProgress() {
     }
   } catch {
     container.replaceChildren(el("p", "muted", "The cohort counts could not be loaded."));
+    return;
   }
+
+  // The headline uses the snapshot alone. Load class labels only when the tables are opened.
+  const details = container.closest("details");
+  async function renderTables() {
+    if (!details.open) return;
+    details.removeEventListener("toggle", renderTables);
+    try {
+      const contract = JSON.parse(await loadText("skills/check-replication-feasibility/references/feasibility_classification.schema.json"));
+      container.replaceChildren(...Object.keys(titles).map(id => cohortTable(id, stats[id], contract)));
+    } catch {
+      container.replaceChildren(el("p", "muted", "The cohort counts could not be loaded."));
+    }
+  }
+  if (details.open) return renderTables();
+  details.addEventListener("toggle", renderTables);
 }
