@@ -1,6 +1,6 @@
 # Review of the extended-sample replications
 
-Written 2027-01-01 04:45 UTC by `scripts/review.py extended`. No model calls.
+Written 2027-01-01 10:41 UTC by `review/review.py extended`. No model calls.
 
 Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
@@ -98,7 +98,7 @@ Information only. Each part is judged against our original-period estimate.
 
 Nothing.
 
-Read and explained in `output/reviews/extended_checks.json`:
+Read and explained in `output/reviews/extended_explanations.json`:
 
 | Cause | Cases |
 |---|---|

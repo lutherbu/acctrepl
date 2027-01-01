@@ -13,8 +13,8 @@ HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location('link_worksheet', HERE / 'worksheet.py')
 worksheet = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(worksheet)
-from scripts import review_execution as execution
-from scripts.review_compare import linear
+from review import review_execution as execution
+from review.review_compare import linear
 
 SCHEMA = json.loads((HERE.parent / 'references/output.schema.json').read_text())
 LINKS = Path('output/reviews/links')

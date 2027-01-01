@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import review_compare as C
-from scripts import review_execution as E
+from review import review_compare as C
+from review import review_execution as E
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('validate_links', ROOT / 'skills/link-reported-results/scripts/validate_links.py')

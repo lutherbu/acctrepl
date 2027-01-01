@@ -1,6 +1,6 @@
 *! Repeat the active estimation command on its own sample, on the original years and on the added years.
 *! Leaves the data, e(), r() and the random-number state as it found them.
-*! The calls are inserted by scripts/review_extended.py, right after a cell prints its EXT_SAMPLE line.
+*! The calls are inserted by review/review_extended.py, right after a cell prints its EXT_SAMPLE line.
 program define review_split
     version 18
     syntax , KEY(string) ORIGinal(string asis) ADDed(string asis) OUT(string)

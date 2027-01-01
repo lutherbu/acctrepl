@@ -1,6 +1,6 @@
 ---
 name: link-reported-results
-description: Link each reported coefficient row of an accounting paper to the Stata term that reproduces it, without seeing any result. Use after a reproduction package is final and before scripts/review.py compares its numbers.
+description: Link each reported coefficient row of an accounting paper to the Stata term that reproduces it, without seeing any result. Use after a reproduction package is final and before review/review.py compares its numbers.
 ---
 
 # Link reported results
@@ -9,11 +9,11 @@ Published rows and Stata terms rarely share a name. This skill writes one link p
 
 ## Blinding
 
-Links must not depend on whether the numbers agree. While drafting, do not open `tables/`, logs, `runtime/`, `review.md`, `outcome.json`, `.local/reviews/`, the result tables in `output/reviews/`, or the `reported` values of the model record. Work from the worksheet, the notebook code, `design.md` and the paper's variable definitions. If you have already seen the results of a paper, say so in `review_notes`.
+Links must not depend on whether the numbers agree. While drafting, do not open `tables/`, logs, `runtime/`, `review.md`, `outcome.json`, `.local/reviews/`, the result tables in `review/` and `output/reviews/`, or the `reported` values of the model record. Work from the worksheet, the notebook code, `design.md` and the paper's variable definitions. If you have already seen the results of a paper, say so in `review_notes`.
 
 ## Steps
 
-1. Rerun the package so its terms are known (skip this when it has no local data; its stored tables are read instead): `python3 scripts/review.py run --papers PAPER_ID`.
+1. Rerun the package so its terms are known (skip this when it has no local data; its stored tables are read instead): `python3 review/review.py run --papers PAPER_ID`.
 2. Print the worksheet: `python3 skills/link-reported-results/scripts/worksheet.py PAPER_ID`. Scripts have already linked every row that names, labels, definitions or position settle. Only the rest is listed. An asterisk marks a research-interest row.
 3. Decide each listed row with the [link rules](references/link_rules.md). Read the cell's code and the design notes when names are not enough.
 4. Write the answers as a small JSON object, one entry per row, keyed by the fit name after `##` and `parameter_id`:

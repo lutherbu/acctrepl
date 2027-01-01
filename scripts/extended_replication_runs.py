@@ -258,7 +258,7 @@ def focal_rows(pid, previous):
 
     Each reading of an ambiguous specification is listed beside the baseline.
     """
-    from scripts import review_execution
+    from review import review_execution
     path = ROOT / 'output/reviews/links' / f'{pid}.json'
     if not path.is_file():
         return []
@@ -290,14 +290,14 @@ def focal_rows(pid, previous):
 
 
 def focal_value(link, fit):
-    from scripts import review_compare
+    from review import review_compare
     got = review_compare.reproduced(link, fit) if fit else None
     return got and {'estimate': number(got['b']), 'se': number(got['se']), 'p': number(got['p']), 'n': number(fit['scalars'].get('N'))}
 
 
 def focal_results(job, task, scope_id):
     """Original and extended estimates of one fit, read by script from the captured results."""
-    from scripts import review_execution
+    from review import review_execution
     result = []
     for row in task.get('focal', []):
         if row['scope_id'] != scope_id:

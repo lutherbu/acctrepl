@@ -9,7 +9,8 @@
   review.py all          everything above, in that order
   review.py extended     review the extended-sample replications; not part of `all`
 
-Results go to output/reviews/, and those of `extended` to output/reviews/extended/. Reruns and caches stay in .local/reviews/.
+The results are review/statistics.csv, review/models.csv and review/papers.csv. Summaries, checks and open cases
+go to output/reviews/, where the files of `extended` start with extended_. Reruns and caches stay in .local/reviews/.
 Add --papers ID [ID ...] to review only some papers.
 """
 import argparse
@@ -26,13 +27,14 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
+if not __package__:                          # run as a file: the project root comes first, so that `review` is the folder, not this file
     sys.path.insert(0, str(ROOT))
-from scripts import review_compare, review_execution, review_extended, review_extraction as extraction, review_position
+from review import review_compare, review_execution, review_extended, review_extraction as extraction, review_position, review_tables
 
-OUT, RULES = Path('output/reviews'), Path('scripts/review_rules.json')
+OUT, RULES = Path('output/reviews'), Path('review/review_rules.json')
+STEPS = review_execution.WORK / 'steps'                # private: what the three files in review/ are built from
 PDF_CHECKS = Path('output/reviews/pdf_checks.json')
-EXPLAINED = Path('output/reviews/extended_checks.json')
+EXPLAINED = Path('output/reviews/extended_explanations.json')
 SETTLED = {extraction.VERIFIED, extraction.INCLUDED, extraction.OMITTED, extraction.CONFIRMED}
 SOURCE = {extraction.UNREADABLE}
 
@@ -170,8 +172,8 @@ def step_compare(root, papers, workers, rules):
     todo = package_papers(root, papers)
     with Pool(min(workers, 8)) as pool:
         found = pool.map(_compare, [(root, p, rules, dict(grades[p])) for p in todo], chunksize=2)
-    numbers = merge(root / OUT / 'numbers.csv', [r for n, _ in found for r in n], papers)
-    fits = merge(root / OUT / 'fits.csv', [r for _, f in found for r in f], papers)
+    numbers = merge(root / STEPS / 'numbers.csv', [r for n, _ in found for r in n], papers)
+    fits = merge(root / STEPS / 'fits.csv', [r for _, f in found for r in f], papers)
     papers_out = []
     for paper_id in sorted({f['paper_id'] for f in fits}):
         mine = [f for f in fits if f['paper_id'] == paper_id]
@@ -180,7 +182,8 @@ def step_compare(root, papers, workers, rules):
         papers_out.append({'paper_id': paper_id, 'fits': len(mine), 'pass': count['pass'], 'fail': count['fail'],
                            'share_pass': round(count['pass'] / judged, 3) if judged else None, 'open': count['open'],
                            **{k: n for k, n in count.items() if k not in ('pass', 'fail', 'open')}, 'notes': link_notes(root, paper_id)})
-    save(root / OUT / 'papers.csv', papers_out)
+    save(root / STEPS / 'papers.csv', papers_out)
+    write_tables(root)
     (root / OUT / 'rules_used.json').write_text(json.dumps(rules))
     print('rule:', json.dumps(rules))
     print('fits:', ', '.join(f'{n} {k}' for k, n in Counter(f['result'] for f in fits).most_common()))
@@ -210,18 +213,23 @@ def significance_read(root):
     return found
 
 
+def write_tables(root):
+    checked = root / OUT / 'extraction.csv'
+    review_tables.write(root, root / STEPS, read(checked) if checked.is_file() else [], lambda p: link_notes(root, p), set(package_papers(root, None)))
+
+
 def step_queue(root):
     """Everything still open, one line per case, most frequent cause first."""
-    folder, queue, closed = root / OUT, [], Counter()
+    folder, steps, queue, closed = root / OUT, root / STEPS, [], Counter()
     if (folder / 'extraction.csv').is_file():
         for r in read(folder / 'extraction.csv'):
             if r['status'] not in SETTLED and (r['role'] != 'other' or r['check'] == 'included') and r['cause'] != extraction.IMAGE:
                 queue.append({'step': 'extraction', 'cause': r['cause'] or r['status'], 'paper_id': r['paper_id'], 'model_id': r['model_id'],
                               'result_set_id': r['result_set_id'], 'item': r['label'] or r['check'], 'check': r['check'], 'recorded': r['recorded'],
                               'found': r['text'], 'page': r['page'], 'line': r['line'], 'research_interest': r['role'] == 'research interest'})
-    if (folder / 'fits.csv').is_file():
+    if (steps / 'fits.csv').is_file():
         sizes = json.loads((folder / 'rules_used.json').read_text())['coef_tolerance'] is not None
-        for f in read(folder / 'fits.csv'):
+        for f in read(steps / 'fits.csv'):
             where = {k: f[k] for k in ('paper_id', 'model_id', 'result_set_id')} | {'item': f['cell_id'], 'research_interest': True}
             if f['result'] in ('not in the current model record', 'no link file', 'no estimate captured', 'not rerun', 'did not run cleanly'):
                 queue.append(where | {'step': 'run', 'cause': f['result'], 'found': f.get('run_error')})
@@ -240,7 +248,7 @@ def step_queue(root):
                     queue.append(where | {'step': 'compare', 'cause': f'{name} differs from the record', 'recorded': f[name + ' in paper'],
                                           'found': f[name + ' in Stata']})
         said = significance_read(root)
-        for r in read(folder / 'numbers.csv'):
+        for r in read(steps / 'numbers.csv'):
             key = r['paper_id'], r['model_id'], r['result_set_id'], r['parameter_id']
             where = {k: r[k] for k in ('paper_id', 'model_id', 'result_set_id', 'research_interest')} | {'item': r['label']}
             if r.get('outcome') in ('no reproduced p-value', 'no published significance') and (
@@ -281,8 +289,8 @@ def far_off(numbers, times=10):
 
 
 def summary(root, queue, size, closed):
-    folder = root / OUT
-    lines = ['# Review summary', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `scripts/review.py`. No model calls.", '']
+    folder, steps = root / OUT, root / STEPS
+    lines = ['# Review summary', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `review/review.py`. No model calls.", '']
     settled = opened = 0
     if (folder / 'extraction.csv').is_file():
         rows = read(folder / 'extraction.csv')
@@ -296,8 +304,8 @@ def summary(root, queue, size, closed):
             body.append([{'other': 'other variables (inclusion only)', 'model': 'model level'}.get(role, role + ' (numbers)'), len(mine),
                          f'{good - read_by_eye} ({(good - read_by_eye) / max(1, len(mine)):.1%})', read_by_eye, source, len(mine) - good - source])
         lines += table(['Checked', 'Items', 'Settled by script', 'Confirmed in the PDF', 'Source unreadable', 'Open'], body)
-    if (folder / 'fits.csv').is_file():
-        fits, numbers = read(folder / 'fits.csv'), read(folder / 'numbers.csv')
+    if (steps / 'fits.csv').is_file():
+        fits, numbers = read(steps / 'fits.csv'), read(steps / 'numbers.csv')
         ran = [f for f in fits if f.get('ran_clean') in ('True', 'False')]
         rules = json.loads((folder / 'rules_used.json').read_text())
         lines += ['## 2. Reruns', '', f"{len(ran)} fits rerun from the supplied data, {sum(f['ran_clean'] == 'True' for f in ran)} clean, "
@@ -324,7 +332,7 @@ def summary(root, queue, size, closed):
     reasons = {'no test': 'coefficients for which the paper prints no test',
                'rounding': 'regressions whose regenerated table differs only by rounding',
                'explained': 'regressions whose regenerated table differs for a known reason (`specification_checks.json`)',
-               'units': 'regressions in which most coefficients differ by the same factor, probably units; the match rule ignores size (`unit_factor` in `fits.csv`)',
+               'units': 'regressions in which most coefficients differ by the same factor, probably units; the match rule ignores size (`unit_factor` in `review/models.csv`)',
                'text': 'coefficients that the text of the paper calls insignificant although its table leaves p < 0.1 possible',
                'unmarked': 'coefficients without a star in a table whose weakest star stands for less than 10%; they count as insignificant, but p could still be below 0.1'}
     if any(closed.values()):
@@ -357,7 +365,7 @@ def step_extended(root, papers, workers, timeout, rules, force):
             state[paper_id] = 'rerun' if found[paper_id] else review_extended.NO_JOB if 'earlier_launches' in report else review_extended.WAITING
             if found[paper_id]:
                 found[paper_id] = found[paper_id], review_extended.extension_of(paper_id, root, report, found[paper_id])
-    folder, hashes, runs = root / review_extended.OUT, review_execution.Hashes(root / review_execution.WORK / 'extended/hashes.json'), []
+    folder, hashes, runs = root / OUT, review_execution.Hashes(root / review_execution.WORK / 'extended/hashes.json'), []
     cells = [(e, c, t) for pair in found.values() if pair for e in [pair[1]] for c, t in review_extended.cells_to_run(e)[2].items()]
     with ThreadPoolExecutor(workers) as pool:
         for r in pool.map(lambda x: review_extended.rerun(*x, hashes, timeout, force), cells):
@@ -368,12 +376,13 @@ def step_extended(root, papers, workers, timeout, rules, force):
     todo = [(root, p, rules, found[p] and found[p][0]) for p in found if state[p] in ('rerun', 'nothing to rerun')]
     with Pool(min(workers, 8)) as pool:
         results = pool.map(_extended, todo, chunksize=1)
-    for i, name in enumerate(('checks', 'numbers', 'fits', 'code_changes')):
-        merge(folder / f'{name}.csv', [r for result in results for r in result[i]], papers)
-    merge(folder / 'runs.csv', runs, papers)
-    merge(folder / 'papers.csv', [{'paper_id': p, 'state': s} for p, s in state.items()], papers)
-    (folder / 'summary.md').write_text(extended_summary(folder, rules, explanations(root)))
-    print(f"{len(found)} papers, summary in {folder / 'summary.md'}")
+    for i, (name, place) in enumerate((('checks', OUT), ('numbers', STEPS), ('fits', STEPS), ('code_changes', OUT))):
+        merge(root / place / f'extended_{name}.csv', [r for result in results for r in result[i]], papers)
+    merge(folder / 'extended_runs.csv', runs, papers)
+    merge(root / STEPS / 'extended_papers.csv', [{'paper_id': p, 'state': s} for p, s in state.items()], papers)
+    write_tables(root)
+    (folder / 'extended_summary.md').write_text(extended_summary(root, rules, explanations(root)))
+    print(f"{len(found)} papers, summary in {folder / 'extended_summary.md'}")
 
 
 def explanations(root):
@@ -385,24 +394,24 @@ def digest(lines):
     return hashlib.sha256('\n'.join(sorted(lines)).encode()).hexdigest()[:16]
 
 
-def extended_queue(folder, explained=None):
+def extended_queue(folder, fits, explained=None):
     """What a reader still has to look at, most frequent cause first, and the number of entries that `explained` settles by cause."""
     queue = [{'cause': c['check'] + (' (unclear)' if c['status'] == 'unclear' else ''), 'paper_id': c['paper_id'], 'where': c['scope_id'], 'found': c['found'], 'expected': c['expected']}
-             for c in read(folder / 'checks.csv') if c['status'] != 'ok' and c['check'] != 'coefficients quoted in the report']      # free text
-    for r in read(folder / 'runs.csv'):
+             for c in read(folder / 'extended_checks.csv') if c['status'] != 'ok' and c['check'] != 'coefficients quoted in the report']      # free text
+    for r in read(folder / 'extended_runs.csv'):
         small = r['shift_in_standard_errors'] and float(r['shift_in_standard_errors']) < review_extended.SMALL_SHIFT
         cause = ('the rerun stopped' if r['error'] or r['clean'] != 'True' else f'the rerun moves a coefficient by less than {review_extended.SMALL_SHIFT} standard errors' if small else
                  'the rerun gives other estimates' if r['estimate_difference'] or r['table_difference'] else None)
         if cause:
             queue.append({'cause': cause, 'paper_id': r['paper_id'], 'where': r['cell_id'], 'found': ' | '.join(filter(None, (r['error'], r['estimate_difference'], r['table_difference'])))})
-    for f in read(folder / 'fits.csv'):
+    for f in fits:
         where = {'paper_id': f['paper_id'], 'where': review_extended.scope_of(f)}
         if f['status'] in review_extended.EXTENDED and f.get('in_longer_period') in ('open', 'no estimate captured', 'no link file', 'not rerun', 'did not run cleanly', '', None):
             queue.append(where | {'cause': 'no verdict for the longer sample', 'found': f.get('in_longer_period') or f.get('note')})
         if f.get('original_years') == 'different conclusion':
             queue.append(where | {'cause': 'the original years alone give another result than the accepted reproduction', 'found': f['what_changed']})
     groups, statements = {}, {}
-    for c in read(folder / 'code_changes.csv'):
+    for c in read(folder / 'extended_code_changes.csv'):
         statements.setdefault((c['paper_id'], 'code: ' + c['kind']), []).append(f"{c['file']}|{c['statement']}")
     for q in queue:
         groups.setdefault((q['paper_id'], q['cause']), []).append('|'.join(q.get(k) or '' for k in ('where', 'found', 'expected')))
@@ -414,13 +423,15 @@ def extended_queue(folder, explained=None):
     return sorted(queue, key=lambda q: (-size[q['cause']], q['cause'], q['paper_id'])), size, settled
 
 
-def extended_summary(folder, rules, explained=None):
-    queue, size, settled = extended_queue(folder, explained)
-    save(folder / 'queue.csv', queue, ('cause', 'paper_id', 'where', 'found', 'expected', 'digest'))
-    fits, runs, states = (read(folder / f'{n}.csv') for n in ('fits', 'runs', 'papers'))
+def extended_summary(root, rules, explained=None):
+    folder, steps = root / OUT, root / STEPS
+    fits, states = read(steps / 'extended_fits.csv'), read(steps / 'extended_papers.csv')
+    queue, size, settled = extended_queue(folder, fits, explained)
+    save(folder / 'extended_queue.csv', queue, ('cause', 'paper_id', 'where', 'found', 'expected', 'digest'))
+    runs = read(folder / 'extended_runs.csv')
     mine = [f for f in fits if f['status'] in review_extended.EXTENDED]
     count = lambda name, rows=mine: Counter(f.get(name) or 'none' for f in rows).most_common()
-    lines = ['# Review of the extended-sample replications', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `scripts/review.py extended`. No model calls.", '',
+    lines = ['# Review of the extended-sample replications', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `review/review.py extended`. No model calls.", '',
              f'Match rule: `{json.dumps(rules)}`', '']
     lines += table(['Papers', 'Count'], Counter(s['state'] for s in states).most_common()) + table(['Regressions', 'Count'], count('status', fits))
     lines += ['## Reruns', '', f"{len(runs)} cells, {sum(r['clean'] == 'True' for r in runs)} clean, {sum(not r['table_difference'] and not r['estimate_difference'] for r in runs)} "
@@ -432,7 +443,7 @@ def extended_summary(folder, rules, explained=None):
     lines += ['## Original years and added years alone', '', 'Information only. Each part is judged against our original-period estimate.', '']
     lines += table(['Original years alone', 'Added years alone', 'Regressions'], [[*k, n] for k, n in Counter((f['original_years'], f['added_years']) for f in split).most_common()])
     lines += table(['Not split', 'Regressions'], count('why_not_split', [f for f in mine if f.get('split') != 'yes']))
-    checks = read(folder / 'checks.csv')
+    checks = read(folder / 'extended_checks.csv')
     lines += ['## Checks', ''] + table(['Check', 'Good', 'Flagged', 'Unclear'], [[name, *(sum(c['check'] == name and c['status'] == s for c in checks) for s in ('ok', 'flag', 'unclear'))]
                                                                                 for name in dict.fromkeys(c['check'] for c in checks)])
     lines += ['## To read', ''] + (table(['Cause', 'Cases'], size.most_common()) if queue else ['Nothing.', ''])
@@ -445,7 +456,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('step', choices=('extraction', 'run', 'links', 'compare', 'queue', 'all', 'extended'))
     parser.add_argument('--papers', nargs='+', default=[])
-    parser.add_argument('--rules', type=Path, help='match rule file; default scripts/review_rules.json')
+    parser.add_argument('--rules', type=Path, help='match rule file; default review/review_rules.json')
     parser.add_argument('--workers', type=int, default=6)
     parser.add_argument('--timeout', type=int, default=1800, help='seconds per Stata cell')
     parser.add_argument('--force', action='store_true', help='rerun cells even when nothing changed')

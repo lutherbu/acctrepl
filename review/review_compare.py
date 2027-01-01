@@ -8,8 +8,8 @@ import re
 
 from scipy.stats import norm, t as student
 
-from scripts import review_execution as execution
-from scripts.review_extraction import N_LABEL, R2_LABEL, STEMS, cells, clean, digits, negative, r2_kind, rows_of, typed_statistics
+from review import review_execution as execution
+from review.review_extraction import N_LABEL, R2_LABEL, STEMS, cells, clean, digits, negative, r2_kind, rows_of, typed_statistics
 
 LINKS = Path('output/reviews/links')
 SPECIFICATION_CHECKS = Path('output/reviews/specification_checks.json')
@@ -464,7 +464,7 @@ def compare(paper_id, root, rules, grades=None, store=None):
             row = rows[pid]
             result, printed = row['result'], row['result']['reported']
             tag = base | {'parameter_id': pid, 'label': result['label'], 'research_interest': x['research_interest'], 'link': x['link'],
-                          'expression': x['expression'], 'method': x['method']}
+                          'expression': x['expression'], 'test_expression': x['statistic_expression'], 'method': x['method']}
             if x['link'] != 'linked':
                 # A difference between columns, a count, or a marginal effect next to its coefficient leaves nothing open.
                 extra = x['link'] == 'no_counterpart' and (result['target_kind'] not in ('predictor', 'intercept') or result['estimate_kind'] != 'coefficient')
@@ -495,7 +495,7 @@ def compare(paper_id, root, rules, grades=None, store=None):
             tag |= {'estimate_kind': result['estimate_kind']} | ({'note': UNITS} if not x['scale'] else {'note': UNTESTED} if untested else {'note': UNTESTED_ROW} if pid in bare else {})
             mine.append(line(tag, 'coefficient', value, got['b'], agree(estimate, multiplier, got['b']) if x['scale'] else None, outcome=outcome, borderline=borderline,
                              published_p_source=published and published[2], published_p_low=published and published[0],
-                             published_p_high=published and published[1], reproduced_p=got['p'], extraction=grade.get('estimate', 'not checked')))
+                             published_p_high=published and published[1], reproduced_se=got['se'], reproduced_p=got['p'], extraction=grade.get('estimate', 'not checked')))
             stat = printed['statistic']
             if stat and (stat['kind'] in ('t', 'z') or signed) and stat['cell'].get('value') is not None:
                 mine.append(line(tag, 't', stat['cell']['value'], got['t'], agree(stat['cell'], 1, got['t']), extraction=grade.get('statistic', 'not checked')))

@@ -16,7 +16,7 @@ import subprocess
 import threading
 import time
 
-from scripts import review_author as author
+from review import review_author as author
 from scripts.estimate_capture import plain_equations, with_capture
 from scripts.reproduction_runs import STATA, source, stata_failed
 

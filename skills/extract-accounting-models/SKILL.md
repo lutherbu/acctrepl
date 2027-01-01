@@ -47,7 +47,7 @@ Copy printed numeric text using the constructors. **Do not calculate** statistic
 
 Then run the script review on the finished record:
 
-    python3 scripts/review.py extraction --record RECORD.json
+    python3 review/review.py extraction --record RECORD.json
 
 It looks up each research-interest number, checks that other variables appear in the table, and checks fixed effects, clustering, N and R². Correct real errors. For an item it could not find, add an entry to `verification.text_anchors`: the page and line of the reading that prints it, or `image_only: true` when the parsed text lacks it and the row cites a PDF region. Never use an anchor to silence a mismatch or sign conflict; the script ignores such anchors. List each result set's N and R² rows in `verification.fit_statistics` with their type and scale. When a result set prints no significance for its research-interest coefficients but does for an auxiliary test of the same question, name that row in `verification.research_tests`. Report what stays open.
 

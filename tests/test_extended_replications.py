@@ -1016,7 +1016,7 @@ def test_focal_results_compare_each_reading_with_its_own_original(tmp_path):
     row={'scope_id':'A','cell':'fit','table':'tables/t','estimate':'m1','link':link,'label':'X','published':'1.9','original':original}
     task={'focal':[dict(row,reading='baseline'),dict(row,reading='firms only',cell='other'),dict(row,scope_id='B')]}
     import unittest.mock as mock
-    from scripts import review_execution
+    from review import review_execution
     stored={'fit.tsv':{'tables/t':[captured(-1.0)]}}
     with mock.patch.object(review_execution,'parse',lambda path:stored.get(path.name,{})):
         found=r.focal_results(tmp_path,task,'A')

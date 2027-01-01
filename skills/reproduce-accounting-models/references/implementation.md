@@ -103,7 +103,7 @@ Write the scientific interpretation/assumptions in `design.md`; reference eviden
 
 The helper-generated administrative records and normal logs are outside Stata analysis code. They track file integrity, attempts and execution only, and are not an exception permitting Stata model-metadata or coefficient dumps.
 
-Before each CSV export the runner itself saves the printed estimates at full precision to `estimates/CELL_ID.tsv`. `scripts/review.py` compares them with the paper. Do not write or edit these files, and do not add such code to a cell. Store every tabulated model with `est store` under its own name, so that the file can tell the columns apart.
+Before each CSV export the runner itself saves the printed estimates at full precision to `estimates/CELL_ID.tsv`. `review/review.py` compares them with the paper. Do not write or edit these files, and do not add such code to a cell. Store every tabulated model with `est store` under its own name, so that the file can tell the columns apart.
 
 An accepted package needs this same layout when it was built from an author deposit: `submission.json` with cell IDs, a `reg.dta` handoff and runner-made estimates. A package without them can only be compared through its rounded tables and is reported as not rerun.
 

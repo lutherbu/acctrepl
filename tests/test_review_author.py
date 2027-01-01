@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from scripts import review_author as A
-from scripts import review_execution as E
+from review import review_author as A
+from review import review_execution as E
 from scripts.estimate_capture import captured_names
 
 TABLE = '''="",="(1)",="(2)"

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import review_extraction as X, review_position as P
+from review import review_extraction as X, review_position as P
 
 
 def cell(text):

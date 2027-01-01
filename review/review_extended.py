@@ -12,13 +12,12 @@ from math import isclose
 from pathlib import Path
 import re
 
-from scripts import review_compare, review_execution as execution
+from review import review_compare, review_execution as execution
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES, JOBS = Path('output/replications/packages'), Path('.local/runs/extended_replications')
 RETAINED = Path('.local/runs/extended_stability')                  # earlier extensions, run again without changes
 BY_AUTHOR = Path('output/reviews/extended_author_links.json')      # scripts and terms behind extended author packages
-OUT = Path('output/reviews/extended')
 RUNS = execution.WORK / 'extended/runs'
 EXTENDED = ('extended_full', 'extended_partial')
 WAITING, NO_JOB = 'made with an earlier skill', 'no private job matches the package'
@@ -775,9 +774,13 @@ def review(paper_id, root, rules, report, job):
         parts = {part: extension.split_term(scope, estimate) if estimate and estimate['found'] else estimate for part, estimate in parts.items()}
         how, outcomes, by_part = {x['parameter_id']: x for x in link['links']}, [], {p: [] for p in parts}
         for r in after:
-            if scope_of(r) != scope or r['quantity'] not in ('coefficient', 'test') or r.get('reproduced') is None:
+            if scope_of(r) != scope or r.get('reproduced') is None:
                 continue
             past_row, x = old_rows.get(where(r), {}), how.get(r['parameter_id'])
+            if r['quantity'] not in ('coefficient', 'test'):           # standard errors, t, p, N and R2 carry no verdict of their own
+                numbers.append({k: r.get(k) for k in ('paper_id', 'model_id', 'result_set_id', 'parameter_id', 'label', 'research_interest', 'quantity', 'published')}
+                               | {'original': past_row.get('reproduced'), 'extended': r['reproduced'], 'note': past_row.get('note')})
+                continue
             mine = {'b': r['reproduced'], 'p': r['reproduced_p']}
             ours = {'b': past_row.get('reproduced'), 'p': past_row.get('reproduced_p')}
             outcome = against(ours, mine, rules)
@@ -802,7 +805,7 @@ def review(paper_id, root, rules, report, job):
             parts, why = {}, 'the verdict rests on a joint or difference test'
         line |= {'against_reproduction': verdict(outcomes), 'what_changed': '; '.join(f'{n} {AGAINST_US.get(o, o)}' for o, n in Counter(o for o in outcomes if o).most_common()),
                  'accepted_n': kept.get(link['estimate'], {'scalars': {}})['scalars'].get('N'), 'original_n': row['original_n'], 'added_n': row['added_n'],
-                 'extended_n': now[link['estimate']]['scalars'].get('N'), 'split': 'yes' if parts else 'no', 'why_not_split': why}
+                 'extended_n': now[link['estimate']]['scalars'].get('N'), 'research_tested': summary.get('research_tested'), 'research_pass': summary.get('research_pass'), 'split': 'yes' if parts else 'no', 'why_not_split': why}
         for part, estimate in parts.items():
             line |= {f'{part}_years_n': estimate and estimate['scalars'].get('N'), f'{part}_years': verdict(by_part[part]) if estimate and estimate['found'] else
                      estimate and estimate['name']}

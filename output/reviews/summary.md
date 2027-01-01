@@ -1,6 +1,6 @@
 # Review summary
 
-Written 2027-01-01 04:45 UTC by `scripts/review.py`. No model calls.
+Written 2027-01-01 10:41 UTC by `review/review.py`. No model calls.
 
 ## 1. Extraction against the parsed paper
 
@@ -92,7 +92,7 @@ Not listed because there is nothing to settle:
 |---|---|
 | coefficients for which the paper prints no test | 349 |
 | regressions whose regenerated table differs only by rounding | 2 |
-| regressions in which most coefficients differ by the same factor, probably units; the match rule ignores size (`unit_factor` in `fits.csv`) | 1 |
+| regressions in which most coefficients differ by the same factor, probably units; the match rule ignores size (`unit_factor` in `review/models.csv`) | 1 |
 | coefficients that the text of the paper calls insignificant although its table leaves p < 0.1 possible | 6 |
 | coefficients without a star in a table whose weakest star stands for less than 10%; they count as insignificant, but p could still be below 0.1 | 3 |
 
@@ -100,9 +100,6 @@ Not listed because there is nothing to settle:
 
 | Time (UTC) | Extraction items settled | Extraction items open | Queue |
 |---|---|---|---|
-| 2026-12-31 13:26 | 19224 | 906 | 1008 |
-| 2026-12-31 14:56 | 19224 | 906 | 1008 |
-| 2026-12-31 16:53 | 19224 | 906 | 1008 |
 | 2026-12-31 21:35 | 19779 | 906 | 1008 |
 | 2027-01-01 03:35 | 19817 | 868 | 970 |
 | 2027-01-01 03:36 | 19817 | 868 | 970 |
@@ -114,3 +111,7 @@ Not listed because there is nothing to settle:
 | 2027-01-01 04:25 | 20685 | 0 | 0 |
 | 2027-01-01 04:26 | 20685 | 0 | 0 |
 | 2027-01-01 04:45 | 20685 | 0 | 0 |
+| 2027-01-01 09:40 | 20685 | 0 | 0 |
+| 2027-01-01 10:32 | 20685 | 0 | 0 |
+| 2027-01-01 10:39 | 20685 | 0 | 0 |
+| 2027-01-01 10:41 | 20685 | 0 | 0 |

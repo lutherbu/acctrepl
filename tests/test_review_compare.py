@@ -4,9 +4,9 @@ import math
 
 import pytest
 
-from scripts import review_compare as C
-from scripts import review
-from scripts.review import far_off
+from review import review_compare as C
+from review import review
+from review.review import far_off
 
 ONE = C.check_rules({'p': [0.1], 'coef_tolerance': None})
 MANY = C.check_rules({'p': [0.05, 0.01, 0.1]})
@@ -209,8 +209,9 @@ def test_queue_leaves_out_rounding_and_rows_without_a_printed_test(tmp_path, mon
     rows += [open_p | {'parameter_id': 'd', 'label': 'text settles it'}, open_p | {'parameter_id': 'e', 'label': 'weakest star is 5%', 'published_p_source': 'no stars'},
              open_p | {'parameter_id': 'd', 'label': 'text disagrees', 'outcome': 'pass', 'published_p_high': '0.2'}]
     fits = [fit | {'table_difference': d} for d in changed] + [fit | {'table_difference': changed[2], 'table_difference_explained': 'processors'}]
-    review.save(tmp_path / review.OUT / 'fits.csv', fits + [fit | {'unit_factor': '0.01'}])
-    review.save(tmp_path / review.OUT / 'numbers.csv', rows)
+    review.save(tmp_path / review.STEPS / 'fits.csv', fits + [fit | {'unit_factor': '0.01'}])
+    review.save(tmp_path / review.STEPS / 'numbers.csv', rows)
+    (tmp_path / review.OUT).mkdir(parents=True, exist_ok=True)
     reading = {'model_id': 'm', 'result_set_id': 's', 'parameter_id': 'a', 'check': 'significance', 'recorded': None}
     said = reading | {'parameter_id': 'd', 'recorded': 'insignificant'}
     (tmp_path / review.PDF_CHECKS).write_text(json.dumps({'papers': {'P': {'pdf_sha256': 'x', 'numbers': [reading, said]}}}))

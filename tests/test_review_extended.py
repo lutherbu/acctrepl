@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import review, review_execution as E, review_extended as X
+from review import review, review_execution as E, review_extended as X
 
 RULES = {'p': [.1], 'coef_tolerance': None}
 CELL = '''regress y x if ok==1
@@ -239,7 +239,7 @@ def test_summary_separates_records_that_wait_from_those_reviewed(project, capsys
         (root / X.PACKAGES / paper).mkdir(parents=True)
         (root / X.PACKAGES / paper / 'report.json').write_text(json.dumps(text))
     review.step_extended(root, set(), 1, 60, RULES, False)
-    text = (root / X.OUT / 'summary.md').read_text()
+    text = (root / review.OUT / 'extended_summary.md').read_text()
     assert '| made with an earlier skill | 1 |' in text and '| nothing to rerun | 1 |' in text and '| blocked | 1 |' in text
     assert not list((root / X.PACKAGES).rglob('*.csv'))
 
@@ -358,24 +358,23 @@ def test_a_deposit_study_reads_its_table_and_takes_full_precision_from_the_rerun
 
 def test_an_explanation_settles_its_entries_until_one_of_them_changes(tmp_path):
     def write(found, statement):
-        review.save(tmp_path / 'checks.csv', [
+        review.save(tmp_path / 'extended_checks.csv', [
             {'paper_id': 'P', 'scope_id': 'm / r', 'check': 'original end', 'status': 'flag', 'found': found, 'expected': '2000'},
             {'paper_id': 'P', 'scope_id': '', 'check': 'code: other change', 'status': 'flag', 'found': '1 statements', 'expected': ''},
             {'paper_id': 'Q', 'scope_id': 'm / r', 'check': 'original end', 'status': 'flag', 'found': '1999', 'expected': '2000'}])
-        review.save(tmp_path / 'code_changes.csv', [{'paper_id': 'P', 'file': 'build.sas', 'kind': 'other change', 'statement': statement}])
-        for name, columns in (('runs', ('paper_id',)), ('fits', ('paper_id',))):
-            review.save(tmp_path / f'{name}.csv', [], columns)
+        review.save(tmp_path / 'extended_code_changes.csv', [{'paper_id': 'P', 'file': 'build.sas', 'kind': 'other change', 'statement': statement}])
+        review.save(tmp_path / 'extended_runs.csv', [], ('paper_id',))
     causes = lambda queue: sorted((q['paper_id'], q['cause']) for q in queue)
     write('2001', '+ x=1')
-    queue, _, settled = review.extended_queue(tmp_path)
+    queue, _, settled = review.extended_queue(tmp_path, [])
     assert len(queue) == 3 and not settled
     explained = {'P': [{'reason': 'why', 'causes': {q['cause']: q['digest'] for q in queue if q['paper_id'] == 'P'}}]}
-    queue, size, settled = review.extended_queue(tmp_path, explained)
+    queue, size, settled = review.extended_queue(tmp_path, [], explained)
     assert causes(queue) == [('Q', 'original end')] and sum(size.values()) == 1 and sum(settled.values()) == 2
     write('2002', '+ x=1')
-    assert causes(review.extended_queue(tmp_path, explained)[0]) == [('P', 'original end'), ('Q', 'original end')]
+    assert causes(review.extended_queue(tmp_path, [], explained)[0]) == [('P', 'original end'), ('Q', 'original end')]
     write('2001', '+ x=2')                                         # the entry only counts statements, but the explanation covers their text
-    assert causes(review.extended_queue(tmp_path, explained)[0]) == [('P', 'code: other change'), ('Q', 'original end')]
+    assert causes(review.extended_queue(tmp_path, [], explained)[0]) == [('P', 'code: other change'), ('Q', 'original end')]
 
 
 def test_a_paper_can_ask_for_its_own_number_of_processors(tmp_path):
@@ -392,5 +391,5 @@ def test_published_explanations_and_settings_are_complete():
     root = Path(__file__).resolve().parents[1]
     explained = review.explanations(root)
     assert explained and all(e['reason'] and e['causes'] for entries in explained.values() for e in entries)
-    assert not review.extended_queue(root / 'output/reviews/extended', explained)[0]
+    assert not review.extended_queue(root / review.OUT, [], explained)[0]
     assert all(s['reason'] and s['processors'] > 0 for s in json.loads((root / E.SETTINGS).read_text())['papers'].values())

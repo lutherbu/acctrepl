@@ -71,7 +71,7 @@ def install(project, attempt):
     if attempt == destination:
         raise ValueError('Acceptance requires the frozen working attempt')
     shared = root/'output/reproductions/resources/ado'
-    public_dirs = [(root/name,name) for name in ('output','papers','skills','scripts','docs')]
+    public_dirs = [(root/name,name) for name in ('output','papers','skills','scripts','review','docs')]
     paths = pub.PublicPaths(pid,[(attempt,base),*public_dirs])
     # Code runs from the attempt. JSON locators are relative to the checkout.
     codepaths = pub.PublicPaths(pid,[(attempt,'.'),(shared,os.path.relpath(shared,destination)),

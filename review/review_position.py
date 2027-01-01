@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 
-from scripts.review_extraction import NUMBER, canonical, clean, sha
+from review.review_extraction import NUMBER, canonical, clean, sha
 
 LEVEL = 4                                                           # points between neighbours on one printed line
 SAME = 9                                                            # and between values of one column, which differ in width

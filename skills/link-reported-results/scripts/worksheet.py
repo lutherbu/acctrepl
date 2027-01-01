@@ -19,8 +19,8 @@ from scipy.optimize import linear_sum_assignment
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from scripts import review_execution as execution
-from scripts.review_extraction import compact, rows_of, similar
+from review import review_execution as execution
+from review.review_extraction import compact, rows_of, similar
 
 ACCEPT, MARGIN = .85, .06
 CONSTANT = re.compile(r'(?:^|:)(?:_cons|_b_cons|cons|[Cc]onstant|[Ii]ntercept)$')

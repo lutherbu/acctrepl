@@ -1026,7 +1026,7 @@ def run(attempt, stage="all", cell_id=None, timeout=21600, *, include_cells=None
                 names = sorted(set(re.findall(r'using\s+"([^"\n]+\.(?:md|rtf|csv|tex))"', code, re.I)))
                 if not names:
                     raise ValueError(f"Cell {cid} needs literal table output paths")
-                # The runner, not the cell, saves full-precision estimates for scripts/review.py.
+                # The runner, not the cell, saves full-precision estimates for review/review.py.
                 estimates = f"estimates/{cid}.tsv"
                 captured_code, calls = with_capture(code, estimates, os.path.relpath(PROJECT / "scripts/stata", attempt))
                 if calls:
