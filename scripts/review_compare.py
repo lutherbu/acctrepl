@@ -17,6 +17,7 @@ UNITS = 'units differ by an unknown factor'
 UNTESTED = 'the paper prints no test for any row of this column'
 UNTESTED_ROW = 'the paper tests another row of this variable, not this one'
 NO_SE = 'no valid standard error'
+STEP = 'first step of another result'
 WAITING = ('unclear', 'units differ', 'no counterpart', 'no_counterpart', 'no reproduced value', 'no reproduced p-value', NO_SE,
            'not a coefficient in the paper')
 STATA_NAMES = {'firm': r'gvkey|permno|permco|cusip|cik|firm|comp|rssd|bank', 'year': r'year|yr\b|fy|annual', 'industry': r'sic|ff\d|ffi|ind|naics|gics',
@@ -91,30 +92,48 @@ def untested_rows(rows):
     return set() if any(r['result']['reported']['significance_marker'] for r in bare) else {r['id'] for r in bare}
 
 
-def published_p(row, result_set, signed=False):
-    """Two-sided p-value range implied by what the paper prints: (low, high, source)."""
+def published_p(row, result_set, signed=False, cutoffs=()):
+    """Two-sided p-value range implied by what the paper prints: (low, high, source).
+
+    A rounded statistic or standard error can leave open on which side of a cutoff p lies. The printed p-value and
+    the stars then decide, in this order.
+    """
+    found = list(printed_p(row, result_set, signed))
+    if not found:
+        return None
+    (low, high, source), edges = found[0], [0, *cutoffs, 1]
+    for a, b, other in found[1:]:
+        if level(low, cutoffs) == level(high - 1e-12, cutoffs):
+            break
+        a, b = max(low, edges[level(a, cutoffs)]), min(high, edges[level(b - 1e-12, cutoffs) + 1])
+        if a < b and (a, b) != (low, high):
+            low, high, source = a, b, f'{source} and {other}'
+    return low, high, source
+
+
+def printed_p(row, result_set, signed=False):
+    """The p-value range behind each thing the paper prints for a row, most precise first."""
     R, result = row['result']['reported'], row['result']
     b, se, stat, p = R['estimate'], R['standard_error'], R['statistic'], R['p_value']
     two = lambda t: 2 * norm.sf(t)
     if stat and (stat['kind'] in ('t', 'z') or signed) and stat['cell'].get('value') is not None and digits(stat['cell']['text']):
         value, half = abs(stat['cell']['value']), rounding(stat['cell'])
-        return two(value + half), two(max(0, value - half)), stat['kind'] if stat['kind'] != 'other' else 'unnamed statistic, read as t'
+        yield two(value + half), two(max(0, value - half)), stat['kind'] if stat['kind'] != 'other' else 'unnamed statistic, read as t'
     if b and se and b.get('value') is not None and se.get('value') and digits(b['text']) and digits(se['text']) and result['estimate_kind'] == 'coefficient':
         b_, s_ = abs(b['value']) / result['estimate_multiplier'], abs(se['value']) / result['standard_error_multiplier']
         hb, hs = rounding(b) / result['estimate_multiplier'], rounding(se) / result['standard_error_multiplier']
-        return two((b_ + hb) / max(s_ - hs, 1e-300)), two(max(0, b_ - hb) / (s_ + hs)), 'b/SE'
+        yield two((b_ + hb) / max(s_ - hs, 1e-300)), two(max(0, b_ - hb) / (s_ + hs)), 'b/SE'
     if p and p.get('value') is not None:
         factor = 2 if sidedness(result, result_set) == 'one' else 1
         low = 0 if p.get('relation') in ('lt', 'le') else max(0, p['value'] - rounding(p))
         high = p['value'] if p.get('relation') in ('lt', 'le') else 1 if p.get('relation') in ('gt', 'ge') else p['value'] + rounding(p)
-        return min(1, low * factor), min(1, high * factor), 'printed p'
+        yield min(1, low * factor), min(1, high * factor), 'printed p'
     marker = R['significance_marker']
     legend = {x['marker'].replace('\u2217', '*'): x['p_threshold'] for x in result_set['significance_legend'] if x.get('p_threshold')}
     if legend:
         limit = legend.get((marker or '').replace('\u2217', '*'))
         stronger = [v for v in legend.values() if limit and v < limit]
-        return (max(stronger, default=0), limit, 'stars') if limit else (max(legend.values()), 1, 'no stars')
-    return None
+        yield (max(stronger, default=0), limit, 'stars') if limit else (max(legend.values()), 1, 'no stars')
 
 
 def value_of(expression, fit):
@@ -404,6 +423,7 @@ def compare(paper_id, root, rules, grades=None, store=None):
         for k, v in execution.data_labels(execution.data_files(cells_[name], folder)).items():
             meanings[name].setdefault(k, []).append(v)
     checked = specification_readings(root, paper_id, cells_, folder)
+    steps = {m['model_id'] for m in record['models'] if not m['result_sets']}
     def partner(model_id, result_set_id):
         fit = next((f for f in fits if (f['model_id'], f['result_set_id']) == (model_id, result_set_id) and not f.get('blocked_reason')), None)
         link = fit and links.get((model_id, result_set_id, fit.get('linked_table', fit['table_basename'])))
@@ -425,10 +445,12 @@ def compare(paper_id, root, rules, grades=None, store=None):
             continue
         differences = state['table_differences'].get(fit['table_basename'])
         summary |= {'ran_clean': state['clean'], 'run_error': state['error'], 'table_difference': differences}
+        if differences and (note := checked.get((fit['cell_id'], 'table'))) and note['stata'] == differences:
+            summary['table_difference_explained'] = note['reason']
         link, (model, result_set) = links.get((fit['model_id'], fit['result_set_id'], fit.get('linked_table', fit['table_basename']))), sets.get((fit['model_id'], fit['result_set_id']), (None, None))
         captured = {f['name']: f for f in store.captured(fit)}
         if model is None or link is None or link['estimate'] not in captured:
-            summary['result'] = 'not in the current model record' if model is None else 'no link file' if link is None else 'no estimate captured'
+            summary['result'] = (STEP if fit['model_id'] in steps else 'not in the current model record') if model is None else 'no link file' if link is None else 'no estimate captured'
             continue
         chosen = captured[link['estimate']]
         if chosen['scalars'].get('converged') == 0:
@@ -463,7 +485,7 @@ def compare(paper_id, root, rules, grades=None, store=None):
             value = estimate['value'] / multiplier
             ratio = got['b'] / value if value and x['scale'] else None
             sign = -1 if negative(estimate) else 1
-            published = None if pid in bare else published_p(row, result_set, signed)
+            published = None if pid in bare else published_p(row, result_set, signed, rules['p'])
             comparable = result['estimate_kind'] == 'coefficient' or x['method'] == 'drafted'
             outcome, borderline = judge(published, sign, got, ratio, rules) if comparable else ('not a coefficient in the paper', False)
             source = captured[x['estimate'] or link['estimate']]
@@ -495,7 +517,7 @@ def compare(paper_id, root, rules, grades=None, store=None):
                 numbers.append(tag | {'quantity': 'test', 'published': stat and stat['cell']['value'], 'outcome': x['link'].replace('_', ' ')})
                 continue
             got = value_of_test(x, chosen, partner)
-            published = published_p(row, result_set | {'significance_legend': result_set['full_legend']})
+            published = published_p(row, result_set | {'significance_legend': result_set['full_legend']}, cutoffs=rules['p'])
             sign = -1 if x['difference'] and stat and stat['cell']['value'] < 0 else 1
             outcome, borderline = judge(published, sign, got, None, rules | {'coef_tolerance': None})
             outcomes[(True, outcome)] += 1
@@ -545,7 +567,7 @@ def compare(paper_id, root, rules, grades=None, store=None):
                     found['no reproduced value'] += 1
                     continue
                 value, sign = estimate['value'] / (rows[pid]['result']['estimate_multiplier'] or 1), -1 if negative(estimate) else 1
-                outcome = judge(None if pid in bare else published_p(rows[pid], result_set, signed), sign, got,
+                outcome = judge(None if pid in bare else published_p(rows[pid], result_set, signed, rules['p']), sign, got,
                                 got['b'] / value if value and x['scale'] else None, rules)[0]
                 found[outcome] += 1
                 alike += outcome == 'no published significance' and (got['b'] > 0) == (sign > 0)

@@ -195,13 +195,16 @@ def rounding(difference):
     return ', last digit only,' in difference or bool(size) and float(size[1]) < 1e-6
 
 
-def without_test(root):
-    """Rows for which the PDF page was read and prints no test. A reading lapses when the PDF changes."""
-    found = set()
+def significance_read(root):
+    """What the PDF says about a row's test: None if it prints no test, 'insignificant' if its text says so.
+
+    A reading lapses when the PDF changes.
+    """
+    found = {}
     for paper_id, checks in json.loads((root / PDF_CHECKS).read_text())['papers'].items() if (root / PDF_CHECKS).is_file() else ():
-        mine = [x for x in checks['numbers'] if x['check'] == 'significance' and x['recorded'] is None]
+        mine = [x for x in checks['numbers'] if x['check'] == 'significance']
         if mine and json.loads((root / f'output/models/records/{paper_id}.json').read_bytes())['source_inputs']['pdf']['sha256'] == checks['pdf_sha256']:
-            found |= {(paper_id, x['model_id'], x['result_set_id'], x['parameter_id']) for x in mine}
+            found |= {(paper_id, x['model_id'], x['result_set_id'], x['parameter_id']): x['recorded'] for x in mine}
     return found
 
 
@@ -215,30 +218,39 @@ def step_queue(root):
                               'result_set_id': r['result_set_id'], 'item': r['label'] or r['check'], 'check': r['check'], 'recorded': r['recorded'],
                               'found': r['text'], 'page': r['page'], 'line': r['line'], 'research_interest': r['role'] == 'research interest'})
     if (folder / 'fits.csv').is_file():
+        sizes = json.loads((folder / 'rules_used.json').read_text())['coef_tolerance'] is not None
         for f in read(folder / 'fits.csv'):
             where = {k: f[k] for k in ('paper_id', 'model_id', 'result_set_id')} | {'item': f['cell_id'], 'research_interest': True}
             if f['result'] in ('not in the current model record', 'no link file', 'no estimate captured', 'not rerun', 'did not run cleanly'):
                 queue.append(where | {'step': 'run', 'cause': f['result'], 'found': f.get('run_error')})
             if f.get('table_difference') and rounding(f['table_difference']):
                 closed['rounding'] += 1
+            elif f.get('table_difference_explained'):
+                closed['explained'] += 1
             elif f.get('table_difference'):
                 queue.append(where | {'step': 'run', 'cause': 'regenerated table differs from the published one', 'found': f['table_difference']})
-            if f.get('unit_factor'):
+            if f.get('unit_factor') and not sizes:
+                closed['units'] += 1                           # the rule looks at direction and p only
+            elif f.get('unit_factor'):
                 queue.append(where | {'step': 'compare', 'cause': 'constant factor, probably units', 'found': f['unit_factor']})
             for name in ('clustering', 'fixed effects'):
                 if f.get(name) in ('different', 'unclear'):
                     queue.append(where | {'step': 'compare', 'cause': f'{name} differs from the record', 'recorded': f[name + ' in paper'],
                                           'found': f[name + ' in Stata']})
-        bare = without_test(root)
+        said = significance_read(root)
         for r in read(folder / 'numbers.csv'):
+            key = r['paper_id'], r['model_id'], r['result_set_id'], r['parameter_id']
             where = {k: r[k] for k in ('paper_id', 'model_id', 'result_set_id', 'research_interest')} | {'item': r['label']}
             if r.get('outcome') in ('no reproduced p-value', 'no published significance') and (
                     r.get('note') in (review_compare.UNTESTED, review_compare.UNTESTED_ROW)
-                    or (r['paper_id'], r['model_id'], r['result_set_id'], r['parameter_id']) in bare):
+                    or said.get(key, '') is None):
                 closed['no test'] += 1                         # nothing there for a person to settle
             elif r.get('outcome') in ('unclear', 'no reproduced value', 'no reproduced p-value', 'no published significance'):
                 queue.append(where | {'step': 'compare', 'cause': r['outcome'], 'found': r.get('note')})
             elif r.get('borderline') == 'True' and r['research_interest'] == 'True':
+                if r['outcome'].startswith('insignificant') and (said.get(key) == 'insignificant' or r['published_p_source'] == 'no stars'):
+                    closed['text' if said.get(key) else 'unmarked'] += 1
+                    continue
                 queue.append(where | {'step': 'compare', 'cause': 'borderline published p', 'recorded': r['published'],
                                       'found': f"p between {float(r['published_p_low']):.3g} and {float(r['published_p_high']):.3g}"})
     size = Counter((q['step'], q['cause']) for q in queue)
@@ -306,9 +318,15 @@ def summary(root, queue, size, closed):
         methods = Counter(r['method'] for r in numbers if r['quantity'] == 'coefficient')
         drafted = methods.pop('drafted', 0)
         lines += [f'Links: {sum(methods.values())} rows settled by script, {drafted} drafted by a model and checked by script.', '']
-    lines += ['## Still open', ''] + table(['Step', 'Cause', 'Cases'], [[s, c, n] for (s, c), n in size.most_common()])
-    lines += [f"Not listed because there is nothing to settle: {closed['no test']} rows for which the paper prints no test, and "
-              f"{closed['rounding']} regressions whose regenerated table differs only by rounding.", '']
+    lines += ['## Still open', ''] + (table(['Step', 'Cause', 'Cases'], [[s, c, n] for (s, c), n in size.most_common()]) if queue else ['Nothing.', ''])
+    reasons = {'no test': 'coefficients for which the paper prints no test',
+               'rounding': 'regressions whose regenerated table differs only by rounding',
+               'explained': 'regressions whose regenerated table differs for a known reason (`specification_checks.json`)',
+               'units': 'regressions in which most coefficients differ by the same factor, probably units; the match rule ignores size (`unit_factor` in `fits.csv`)',
+               'text': 'coefficients that the text of the paper calls insignificant although its table leaves p < 0.1 possible',
+               'unmarked': 'coefficients without a star in a table whose weakest star stands for less than 10%; they count as insignificant, but p could still be below 0.1'}
+    if any(closed.values()):
+        lines += ['Not listed because there is nothing to settle:', ''] + table(['Cases', 'Count'], [[text, closed[k]] for k, text in reasons.items() if closed[k]])
     history = root / review_execution.WORK / 'rounds.json'
     history.parent.mkdir(parents=True, exist_ok=True)
     past = json.loads(history.read_text()) if history.is_file() else []

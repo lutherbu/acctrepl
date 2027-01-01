@@ -1,6 +1,6 @@
 # Review of the extended-sample replications
 
-Written 2026-12-31 21:21 UTC by `scripts/review.py extended`. No model calls.
+Written 2027-01-01 04:28 UTC by `scripts/review.py extended`. No model calls.
 
 Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
@@ -27,14 +27,14 @@ Match rule: `{"p": [0.1], "coef_tolerance": null}`
 | Original period | Longer sample | Change | Regressions |
 |---|---|---|---|
 | pass | pass | held | 309 |
-| fail | fail | still fails | 188 |
-| fail | pass | gained | 29 |
+| fail | fail | still fails | 190 |
+| fail | pass | gained | 28 |
 | pass | fail | lost | 27 |
 | no research-interest coefficient | no research-interest coefficient | not judged | 14 |
-| pass | fail | null result became significant | 8 |
+| pass | fail | null result became significant | 7 |
 | no significance in the paper: same direction | no significance in the paper: same direction | not judged | 2 |
 | pass | no estimate captured | not judged | 1 |
-| not in the current model record | not in the current model record | not judged | 1 |
+| first step of another result | first step of another result | not judged | 1 |
 | no significance in the paper: opposite direction | no significance in the paper: opposite direction | not judged | 1 |
 
 ## Longer sample against our original-period estimate

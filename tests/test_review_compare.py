@@ -81,6 +81,20 @@ def test_published_p_order_of_sources():
     assert C.published_p(row(), {'significance_legend': [], 'test_context': None}) is None
 
 
+@pytest.mark.parametrize('printed, side, source', [
+    (dict(estimate='0.001', se='0.001', marker='*'), 0, 'b/SE and stars'),                  # rounding allows p from 0.003 to 0.74
+    (dict(estimate='0.001', se='0.001'), 1, 'b/SE and no stars'),
+    (dict(estimate='0.012', se='0.007', marker='**'), 0, 'b/SE and stars'),                 # the star settles the cutoff, not its own range
+    (dict(stat='1.6', p='0.11', marker='*'), 1, 't and printed p'),
+    (dict(stat='1.6', p='0.10', marker='*'), 0, 't and stars'),
+    (dict(stat='3.00'), 0, 't')])                                                           # nothing open, so a missing star is ignored
+def test_printed_p_and_stars_decide_what_rounding_leaves_open(printed, side, source):
+    low, high, used = C.published_p(row(**printed), LEGEND, cutoffs=[.1])
+    assert used == source and (low >= .1 if side else high <= .1) and low < high
+    wide = C.published_p(row(**printed), LEGEND)
+    assert wide[0] <= low and high <= wide[1] and wide[2] in ('b/SE', 't')
+
+
 def test_one_sided_p_is_doubled_but_t_is_not():
     one = {'sidedness': 'one-sided'}
     assert C.published_p(row(p='0.040', test=one), LEGEND)[1] == pytest.approx(0.081)
@@ -190,20 +204,29 @@ def test_queue_leaves_out_rounding_and_rows_without_a_printed_test(tmp_path, mon
     rows = [row | {'parameter_id': 'a', 'label': 'read', 'note': ''}, row | {'parameter_id': 'b', 'label': 'not read'},
             row | {'parameter_id': 'c', 'label': 'other row tested', 'note': C.UNTESTED_ROW},
             row | {'parameter_id': 'a', 'label': 'read, no value', 'outcome': 'no reproduced value'}]
-    review.save(tmp_path / review.OUT / 'fits.csv', [fit | {'table_difference': d} for d in changed])
+    open_p = row | {'research_interest': 'True', 'borderline': 'True', 'published': '1', 'published_p_low': '0.05', 'published_p_high': '1',
+                    'outcome': 'insignificant in both', 'published_p_source': 'b/SE'}
+    rows += [open_p | {'parameter_id': 'd', 'label': 'text settles it'}, open_p | {'parameter_id': 'e', 'label': 'weakest star is 5%', 'published_p_source': 'no stars'},
+             open_p | {'parameter_id': 'd', 'label': 'text disagrees', 'outcome': 'pass', 'published_p_high': '0.2'}]
+    fits = [fit | {'table_difference': d} for d in changed] + [fit | {'table_difference': changed[2], 'table_difference_explained': 'processors'}]
+    review.save(tmp_path / review.OUT / 'fits.csv', fits + [fit | {'unit_factor': '0.01'}])
     review.save(tmp_path / review.OUT / 'numbers.csv', rows)
     reading = {'model_id': 'm', 'result_set_id': 's', 'parameter_id': 'a', 'check': 'significance', 'recorded': None}
-    (tmp_path / review.PDF_CHECKS).write_text(json.dumps({'papers': {'P': {'pdf_sha256': 'x', 'numbers': [reading]}}}))
+    said = reading | {'parameter_id': 'd', 'recorded': 'insignificant'}
+    (tmp_path / review.PDF_CHECKS).write_text(json.dumps({'papers': {'P': {'pdf_sha256': 'x', 'numbers': [reading, said]}}}))
     record = tmp_path / 'output/models/records/P.json'
     record.parent.mkdir(parents=True)
     monkeypatch.setattr(review, 'summary', lambda root, queue, size, closed: json.dumps(closed))
-    def left(pdf):
+    def left(pdf, tolerance=None):
+        (tmp_path / review.OUT / 'rules_used.json').write_text(json.dumps({'p': [.1], 'coef_tolerance': tolerance}))
         record.write_text(json.dumps({'source_inputs': {'pdf': {'sha256': pdf}}}))
         review.step_queue(tmp_path)
         return sorted(r['found'] or r['item'] for r in review.read(tmp_path / review.OUT / 'queue.csv'))
-    assert left('x') == sorted(changed[2:4] + ['not read', 'read, no value'])
-    assert json.loads((tmp_path / review.OUT / 'summary.md').read_text()) == {'rounding': 2, 'no test': 2}
-    assert left('another PDF') == sorted(changed[2:4] + ['not read', 'read, no value', 'read'])
+    kept = changed[2:4] + ['not read', 'read, no value', 'p between 0.05 and 0.2']
+    assert left('x') == sorted(kept)
+    assert json.loads((tmp_path / review.OUT / 'summary.md').read_text()) == {'rounding': 2, 'explained': 1, 'units': 1, 'no test': 2, 'text': 1, 'unmarked': 1}
+    assert left('x', tolerance=.5) == sorted(kept + ['0.01'])
+    assert left('another PDF') == sorted(kept + ['read', 'p between 0.05 and 1'])
 
 
 def auxiliary(pid, label, text):

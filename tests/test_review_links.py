@@ -230,6 +230,30 @@ def test_regression_without_a_valid_standard_error_cannot_be_judged(root):
     assert rows['p0']['outcome'] == C.NO_SE and fit['result'] == f'cannot be judged: {C.NO_SE}'
 
 
+def test_a_regression_without_numbers_of_its_own_is_a_first_step(root):
+    compared(root, change=lambda m: m.update(specifications=SPEC))
+    record = root / 'output/models/records/P.json'
+    data = json.loads(record.read_text())
+    data['models'][0]['result_sets'] = []
+    record.write_text(json.dumps(data))
+    assert C.compare('P', root, {'p': [.1]})[1][0]['result'] == C.STEP
+    data['models'][0]['model_id'] = 'renamed'
+    record.write_text(json.dumps(data))
+    assert C.compare('P', root, {'p': [.1]})[1][0]['result'] == 'not in the current model record'
+
+
+def test_a_known_table_difference_is_explained_only_while_it_stays_the_same(root):
+    compared(root, change=lambda m: m.update(specifications=SPEC))
+    folder = root / 'output/reproductions/packages/P/attempt_01'
+    note = {'cell_id': 'c1', 'check': 'table', 'paper': 't1', 'stata': '7 cells differ', 'result': 'same with 8 processors', 'reason': 'processors',
+            'code_sha256': C.code_hash(CODE, folder)}
+    (root / C.SPECIFICATION_CHECKS).write_text(json.dumps({'papers': {'P': {'readings': [note]}}}))
+    def explained(difference):
+        (root / E.RUNS / 'P/c1/state.json').write_text(json.dumps({'clean': True, 'error': None, 'table_differences': {'tables/t1': difference}}))
+        return C.compare('P', root, {'p': [.1]})[1][0].get('table_difference_explained')
+    assert explained('7 cells differ') == 'processors' and explained('9 cells differ') is None
+
+
 def only_focal(marker, **reported):
     """The research-interest row prints this inference; every other row keeps its own."""
     def change(m):

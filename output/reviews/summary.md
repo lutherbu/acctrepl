@@ -1,14 +1,14 @@
 # Review summary
 
-Written 2027-01-01 04:11 UTC by `scripts/review.py`. No model calls.
+Written 2027-01-01 04:26 UTC by `scripts/review.py`. No model calls.
 
 ## 1. Extraction against the parsed paper
 
 | Checked | Items | Settled by script | Confirmed in the PDF | Source unreadable | Open |
 |---|---|---|---|---|---|
 | research interest (numbers) | 5633 | 5011 (89.0%) | 622 | 0 | 0 |
-| other variables (inclusion only) | 9950 | 9492 (95.4%) | 446 | 6 | 6 |
-| model level | 5102 | 4938 (96.8%) | 89 | 4 | 71 |
+| other variables (inclusion only) | 9950 | 9492 (95.4%) | 458 | 0 | 0 |
+| model level | 5102 | 4938 (96.8%) | 164 | 0 | 0 |
 
 ## 2. Reruns
 
@@ -20,22 +20,22 @@ Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
 | Fits | Count |
 |---|---|
-| pass | 400 |
-| fail | 254 |
+| pass | 399 |
+| fail | 255 |
 | no significance in the paper: same direction | 99 |
 | blocked in the package | 55 |
 | no significance in the paper: opposite direction | 26 |
 | no research-interest coefficient | 14 |
 | cannot be judged: no valid standard error | 1 |
-| not in the current model record | 1 |
+| first step of another result | 1 |
 
 | Research-interest rows | Count |
 |---|---|
 | pass | 686 |
-| insignificant in both | 175 |
-| fail: not significant | 164 |
+| insignificant in both | 172 |
+| fail: not significant | 165 |
 | no published significance | 130 |
-| fail: opposite direction, not significant | 93 |
+| fail: opposite direction, not significant | 95 |
 | insignificant in paper, significant in reproduction | 67 |
 | extra row | 45 |
 | fail: opposite direction | 37 |
@@ -44,13 +44,13 @@ Match rule: `{"p": [0.1], "coef_tolerance": null}`
 
 | Other rows | Count |
 |---|---|
-| pass | 1754 |
-| insignificant in both | 919 |
-| fail: not significant | 557 |
-| insignificant in paper, significant in reproduction | 391 |
-| fail: opposite direction, not significant | 309 |
+| pass | 1757 |
+| insignificant in both | 915 |
+| fail: not significant | 558 |
+| insignificant in paper, significant in reproduction | 386 |
+| fail: opposite direction, not significant | 312 |
 | no published significance | 217 |
-| fail: opposite direction | 132 |
+| fail: opposite direction | 134 |
 | no counterpart | 88 |
 | no reproduced p-value | 2 |
 | extra row | 2 |
@@ -84,26 +84,18 @@ Links: 4881 rows settled by script, 880 drafted by a model and checked by script
 
 ## Still open
 
-| Step | Cause | Cases |
-|---|---|---|
-| extraction | value found without its label | 29 |
-| compare | borderline published p | 21 |
-| extraction | value not in the text | 19 |
-| extraction | table text is damaged or rotated | 10 |
-| extraction | table prints a row that this column does not record | 7 |
-| extraction | table text names a different cluster | 7 |
-| extraction | no matching row in the table | 6 |
-| extraction | text prints a different type of R2 | 6 |
-| compare | fixed effects differs from the record | 3 |
-| compare | no published significance | 2 |
-| extraction | effect not named in the text: country | 1 |
-| extraction | table text mentions clustering | 1 |
-| extraction | effect not named in the text: industry | 1 |
-| run | regenerated table differs from the published one | 1 |
-| run | not in the current model record | 1 |
-| compare | constant factor, probably units | 1 |
+Nothing.
 
-Not listed because there is nothing to settle: 347 rows for which the paper prints no test, and 14 regressions whose regenerated table differs only by rounding.
+Not listed because there is nothing to settle:
+
+| Cases | Count |
+|---|---|
+| coefficients for which the paper prints no test | 349 |
+| regressions whose regenerated table differs only by rounding | 14 |
+| regressions whose regenerated table differs for a known reason (`specification_checks.json`) | 1 |
+| regressions in which most coefficients differ by the same factor, probably units; the match rule ignores size (`unit_factor` in `fits.csv`) | 1 |
+| coefficients that the text of the paper calls insignificant although its table leaves p < 0.1 possible | 6 |
+| coefficients without a star in a table whose weakest star stands for less than 10%; they count as insignificant, but p could still be below 0.1 | 3 |
 
 ## Rounds
 
@@ -119,3 +111,6 @@ Not listed because there is nothing to settle: 347 rows for which the paper prin
 | 2027-01-01 03:45 | 20063 | 622 | 724 |
 | 2027-01-01 03:56 | 20063 | 622 | 679 |
 | 2027-01-01 04:11 | 20598 | 87 | 116 |
+| 2027-01-01 04:24 | 20685 | 0 | 1 |
+| 2027-01-01 04:25 | 20685 | 0 | 0 |
+| 2027-01-01 04:26 | 20685 | 0 | 0 |
