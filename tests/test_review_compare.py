@@ -5,6 +5,7 @@ import math
 import pytest
 
 from scripts import review_compare as C
+from scripts import review
 from scripts.review import far_off
 
 ONE = C.check_rules({'p': [0.1], 'coef_tolerance': None})
@@ -179,6 +180,30 @@ def test_far_off_lists_passes_of_another_size():
     found = far_off([row | {'ratio': '25.9'}, row | {'ratio': '0.0352'}, row | {'ratio': '9.9'}, row | {'ratio': ''}, row | {'ratio': '0.0'},
                      row | {'ratio': '40', 'outcome': 'fail: not significant'}, row | {'ratio': '40', 'research_interest': 'False'}])
     assert [r['times'] for r in found] == ['26 times larger', '28 times smaller']
+
+
+def test_queue_leaves_out_rounding_and_rows_without_a_printed_test(tmp_path, monkeypatch):
+    fit = {'paper_id': 'P', 'model_id': 'm', 'result_set_id': 's', 'cell_id': 'c', 'result': 'pass'}
+    changed = ["1 cells differ, last digit only, first ('5.892**', '5.891**')", "2 cells differ, largest relative difference 4.2e-07, first ('1', '2')",
+               "7 cells differ, largest relative difference 0.031, first ('(0.113)', '(0.114)')", '9 rows published, 8 regenerated', '']
+    row = {'paper_id': 'P', 'model_id': 'm', 'result_set_id': 's', 'research_interest': 'False', 'outcome': 'no published significance', 'note': ''}
+    rows = [row | {'parameter_id': 'a', 'label': 'read', 'note': ''}, row | {'parameter_id': 'b', 'label': 'not read'},
+            row | {'parameter_id': 'c', 'label': 'other row tested', 'note': C.UNTESTED_ROW},
+            row | {'parameter_id': 'a', 'label': 'read, no value', 'outcome': 'no reproduced value'}]
+    review.save(tmp_path / review.OUT / 'fits.csv', [fit | {'table_difference': d} for d in changed])
+    review.save(tmp_path / review.OUT / 'numbers.csv', rows)
+    reading = {'model_id': 'm', 'result_set_id': 's', 'parameter_id': 'a', 'check': 'significance', 'recorded': None}
+    (tmp_path / review.PDF_CHECKS).write_text(json.dumps({'papers': {'P': {'pdf_sha256': 'x', 'numbers': [reading]}}}))
+    record = tmp_path / 'output/models/records/P.json'
+    record.parent.mkdir(parents=True)
+    monkeypatch.setattr(review, 'summary', lambda root, queue, size, closed: json.dumps(closed))
+    def left(pdf):
+        record.write_text(json.dumps({'source_inputs': {'pdf': {'sha256': pdf}}}))
+        review.step_queue(tmp_path)
+        return sorted(r['found'] or r['item'] for r in review.read(tmp_path / review.OUT / 'queue.csv'))
+    assert left('x') == sorted(changed[2:4] + ['not read', 'read, no value'])
+    assert json.loads((tmp_path / review.OUT / 'summary.md').read_text()) == {'rounding': 2, 'no test': 2}
+    assert left('another PDF') == sorted(changed[2:4] + ['not read', 'read, no value', 'read'])
 
 
 def auxiliary(pid, label, text):

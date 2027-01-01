@@ -678,13 +678,16 @@ def typed_statistics(record):
 
 
 def confirm(rows, checks, record):
-    """Settle open numbers that were read from the PDF, as long as neither the PDF nor the recorded number has changed since."""
+    """Settle open items that were read from the PDF, as long as neither the PDF nor the record has changed since.
+
+    A saved reading without a recorded number says that the column prints nothing for that `item`."""
     if not checks or checks['pdf_sha256'] != record['source_inputs']['pdf']['sha256']:
         return rows
-    known = {(x['model_id'], x['result_set_id'], x['parameter_id'], x['check']): x['recorded'] for x in checks['numbers']}
+    place_ = lambda x, item: (x['model_id'], x['result_set_id'], x['parameter_id'], x['check'], item, x['recorded'])
+    known = {place_(x, x.get('item')) for x in checks['numbers']}
     settled = (VERIFIED, INCLUDED, OMITTED)
-    return [r | {'status': CONFIRMED} if r['status'] not in settled and r['recorded'] is not None
-            and known.get((r['model_id'], r['result_set_id'], r['parameter_id'], r['check'])) == r['recorded'] else r for r in rows]
+    named = lambda r: None if r['parameter_id'] else r.get('label') or (r.get('note') if r['check'] == 'unrecorded row' else None)
+    return [r | {'status': CONFIRMED} if r['status'] not in settled and place_(r, named(r)) in known else r for r in rows]
 
 
 def review(record, reading, place_on_page=None):

@@ -21,6 +21,7 @@ import importlib.util
 import json
 from multiprocessing import Pool
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -188,9 +189,25 @@ def step_compare(root, papers, workers, rules):
         print(f'{name}:', ', '.join(f'{n} {k}' for k, n in count.most_common()))
 
 
+def rounding(difference):
+    """Whether a regenerated table differs from the published one only in its last printed digits."""
+    size = re.search(r'largest relative difference ([\d.e+-]+),', difference)
+    return ', last digit only,' in difference or bool(size) and float(size[1]) < 1e-6
+
+
+def without_test(root):
+    """Rows for which the PDF page was read and prints no test. A reading lapses when the PDF changes."""
+    found = set()
+    for paper_id, checks in json.loads((root / PDF_CHECKS).read_text())['papers'].items() if (root / PDF_CHECKS).is_file() else ():
+        mine = [x for x in checks['numbers'] if x['check'] == 'significance' and x['recorded'] is None]
+        if mine and json.loads((root / f'output/models/records/{paper_id}.json').read_bytes())['source_inputs']['pdf']['sha256'] == checks['pdf_sha256']:
+            found |= {(paper_id, x['model_id'], x['result_set_id'], x['parameter_id']) for x in mine}
+    return found
+
+
 def step_queue(root):
     """Everything still open, one line per case, most frequent cause first."""
-    folder, queue = root / OUT, []
+    folder, queue, closed = root / OUT, [], Counter()
     if (folder / 'extraction.csv').is_file():
         for r in read(folder / 'extraction.csv'):
             if r['status'] not in SETTLED and (r['role'] != 'other' or r['check'] == 'included') and r['cause'] != extraction.IMAGE:
@@ -202,7 +219,9 @@ def step_queue(root):
             where = {k: f[k] for k in ('paper_id', 'model_id', 'result_set_id')} | {'item': f['cell_id'], 'research_interest': True}
             if f['result'] in ('not in the current model record', 'no link file', 'no estimate captured', 'not rerun', 'did not run cleanly'):
                 queue.append(where | {'step': 'run', 'cause': f['result'], 'found': f.get('run_error')})
-            if f.get('table_difference'):
+            if f.get('table_difference') and rounding(f['table_difference']):
+                closed['rounding'] += 1
+            elif f.get('table_difference'):
                 queue.append(where | {'step': 'run', 'cause': 'regenerated table differs from the published one', 'found': f['table_difference']})
             if f.get('unit_factor'):
                 queue.append(where | {'step': 'compare', 'cause': 'constant factor, probably units', 'found': f['unit_factor']})
@@ -210,10 +229,14 @@ def step_queue(root):
                 if f.get(name) in ('different', 'unclear'):
                     queue.append(where | {'step': 'compare', 'cause': f'{name} differs from the record', 'recorded': f[name + ' in paper'],
                                           'found': f[name + ' in Stata']})
+        bare = without_test(root)
         for r in read(folder / 'numbers.csv'):
             where = {k: r[k] for k in ('paper_id', 'model_id', 'result_set_id', 'research_interest')} | {'item': r['label']}
-            if r.get('outcome') in ('unclear', 'no reproduced value', 'no reproduced p-value', 'no published significance') and (
-                    r.get('note') != review_compare.UNTESTED):  # nothing there for a person to settle
+            if r.get('outcome') in ('no reproduced p-value', 'no published significance') and (
+                    r.get('note') in (review_compare.UNTESTED, review_compare.UNTESTED_ROW)
+                    or (r['paper_id'], r['model_id'], r['result_set_id'], r['parameter_id']) in bare):
+                closed['no test'] += 1                         # nothing there for a person to settle
+            elif r.get('outcome') in ('unclear', 'no reproduced value', 'no reproduced p-value', 'no published significance'):
                 queue.append(where | {'step': 'compare', 'cause': r['outcome'], 'found': r.get('note')})
             elif r.get('borderline') == 'True' and r['research_interest'] == 'True':
                 queue.append(where | {'step': 'compare', 'cause': 'borderline published p', 'recorded': r['published'],
@@ -222,7 +245,7 @@ def step_queue(root):
     queue.sort(key=lambda q: (-size[(q['step'], q['cause'])], q['cause'], q['paper_id']))
     save(folder / 'queue.csv', queue, ('step', 'cause', 'paper_id', 'model_id', 'result_set_id', 'research_interest', 'item', 'check',
                                        'recorded', 'found', 'page', 'line'))
-    (folder / 'summary.md').write_text(summary(root, queue, size))
+    (folder / 'summary.md').write_text(summary(root, queue, size, closed))
     print(f'{len(queue)} open cases in {folder / "queue.csv"}')
     for (step, cause), n in size.most_common(12):
         print(f'  {n:5d}  {step}: {cause}')
@@ -243,7 +266,7 @@ def far_off(numbers, times=10):
     return found
 
 
-def summary(root, queue, size):
+def summary(root, queue, size, closed):
     folder = root / OUT
     lines = ['# Review summary', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `scripts/review.py`. No model calls.", '']
     settled = opened = 0
@@ -284,6 +307,8 @@ def summary(root, queue, size):
         drafted = methods.pop('drafted', 0)
         lines += [f'Links: {sum(methods.values())} rows settled by script, {drafted} drafted by a model and checked by script.', '']
     lines += ['## Still open', ''] + table(['Step', 'Cause', 'Cases'], [[s, c, n] for (s, c), n in size.most_common()])
+    lines += [f"Not listed because there is nothing to settle: {closed['no test']} rows for which the paper prints no test, and "
+              f"{closed['rounding']} regressions whose regenerated table differs only by rounding.", '']
     history = root / review_execution.WORK / 'rounds.json'
     history.parent.mkdir(parents=True, exist_ok=True)
     past = json.loads(history.read_text()) if history.is_file() else []

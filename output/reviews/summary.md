@@ -1,14 +1,14 @@
 # Review summary
 
-Written 2027-01-01 03:56 UTC by `scripts/review.py`. No model calls.
+Written 2027-01-01 04:11 UTC by `scripts/review.py`. No model calls.
 
 ## 1. Extraction against the parsed paper
 
 | Checked | Items | Settled by script | Confirmed in the PDF | Source unreadable | Open |
 |---|---|---|---|---|---|
 | research interest (numbers) | 5633 | 5011 (89.0%) | 622 | 0 | 0 |
-| other variables (inclusion only) | 9950 | 9492 (95.4%) | 0 | 337 | 121 |
-| model level | 5102 | 4938 (96.8%) | 0 | 49 | 115 |
+| other variables (inclusion only) | 9950 | 9492 (95.4%) | 446 | 6 | 6 |
+| model level | 5102 | 4938 (96.8%) | 89 | 4 | 71 |
 
 ## 2. Reruns
 
@@ -86,24 +86,24 @@ Links: 4881 rows settled by script, 880 drafted by a model and checked by script
 
 | Step | Cause | Cases |
 |---|---|---|
-| extraction | table text is damaged or rotated | 386 |
-| extraction | no matching row in the table | 121 |
-| extraction | value found without its label | 51 |
-| extraction | value not in the text | 21 |
+| extraction | value found without its label | 29 |
 | compare | borderline published p | 21 |
-| extraction | cluster group not named in the text | 18 |
-| run | regenerated table differs from the published one | 15 |
-| compare | no published significance | 14 |
-| extraction | table prints a row that this column does not record | 9 |
+| extraction | value not in the text | 19 |
+| extraction | table text is damaged or rotated | 10 |
+| extraction | table prints a row that this column does not record | 7 |
 | extraction | table text names a different cluster | 7 |
+| extraction | no matching row in the table | 6 |
 | extraction | text prints a different type of R2 | 6 |
 | compare | fixed effects differs from the record | 3 |
-| compare | no reproduced p-value | 2 |
+| compare | no published significance | 2 |
 | extraction | effect not named in the text: country | 1 |
 | extraction | table text mentions clustering | 1 |
 | extraction | effect not named in the text: industry | 1 |
+| run | regenerated table differs from the published one | 1 |
 | run | not in the current model record | 1 |
 | compare | constant factor, probably units | 1 |
+
+Not listed because there is nothing to settle: 347 rows for which the paper prints no test, and 14 regressions whose regenerated table differs only by rounding.
 
 ## Rounds
 
@@ -118,3 +118,4 @@ Links: 4881 rows settled by script, 880 drafted by a model and checked by script
 | 2027-01-01 03:42 | 20062 | 623 | 725 |
 | 2027-01-01 03:45 | 20063 | 622 | 724 |
 | 2027-01-01 03:56 | 20063 | 622 | 679 |
+| 2027-01-01 04:11 | 20598 | 87 | 116 |

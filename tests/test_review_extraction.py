@@ -195,6 +195,20 @@ def test_pdf_check_settles_only_the_same_open_number():
     assert status(row | {'status': X.VERIFIED}, checks) == X.VERIFIED and status(row, None) == X.UNCLEAR
 
 
+def test_pdf_check_confirms_that_a_control_has_no_printed_coefficient():
+    row = {'model_id': 'm', 'result_set_id': 's', 'parameter_id': None, 'label': 'Size', 'check': 'included', 'recorded': None, 'status': X.UNREADABLE}
+    record = {'source_inputs': {'pdf': {'sha256': 'a'}}}
+    reading = {'model_id': 'm', 'result_set_id': 's', 'parameter_id': None, 'item': 'Size', 'check': 'included', 'recorded': None}
+    status = lambda r, *numbers: X.confirm([r], {'pdf_sha256': 'a', 'numbers': list(numbers)}, record)[0]['status']
+    assert status(row, reading) == X.CONFIRMED
+    assert status(row) == X.UNREADABLE                                        # nobody read it
+    assert status(row | {'label': 'Leverage'}, reading) == X.UNREADABLE       # another control of the same column
+    assert status(row | {'parameter_id': 'p', 'recorded': '0.12'}, reading) == X.UNREADABLE
+    dash = row | {'label': None, 'note': 'Asset Growth', 'check': 'unrecorded row', 'status': X.UNCLEAR}
+    assert status(dash, reading | {'check': 'unrecorded row', 'item': 'Asset Growth'}) == X.CONFIRMED
+    assert status(dash, reading | {'check': 'unrecorded row', 'item': 'Industry q'}) == X.UNCLEAR
+
+
 def on_page(rows, sideways=False, gap=80):
     """Numbers of a page as review_position reads them; a row lists its cells by column, None where the cell is empty."""
     spots = [(X.canonical(n), 200 + gap * c, 100 + 12 * i, True) for i, row in enumerate(rows) for c, n in enumerate(row) if n]
