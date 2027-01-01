@@ -3,9 +3,12 @@
 % the linked records, reports and site/progress_overrides.json. A paper can
 % have both feasibility checks. Each original-period attempt here is a paper,
 % regardless of the number of analyses, code revisions or technical retries.
-\documentclass[tikz,border=3mm]{standalone}
+\documentclass[letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\pagestyle{empty}
 \usepackage[T1]{fontenc}
 \usepackage{newtxtext}
+\usepackage{tikz}
 \usetikzlibrary{arrows.meta,shapes.geometric}
 \ifdefined\pdfinfoomitdate
   \pdfinfoomitdate=1
@@ -86,24 +89,34 @@
 \definecolor{lineink}{gray}{0.23}
 \definecolor{muted}{gray}{0.26}
 \definecolor{shade}{gray}{0.95}
-\newcommand{\smalltext}{\fontsize{9}{10.6}\selectfont}
-\newcommand{\maintext}{\fontsize{10}{11.5}\selectfont}
-\newcommand{\head}[1]{{\bfseries\fontsize{11}{12.5}\selectfont #1}}
+\newcommand{\smalltext}{\fontsize{9}{10}\selectfont}
+\newcommand{\maintext}{\fontsize{9.5}{10.5}\selectfont}
+\newcommand{\head}[1]{{\bfseries\fontsize{10.5}{11.5}\selectfont #1}}
 \newcommand{\subline}[1]{{\smalltext\color{muted}#1}}
 
 \begin{document}
-% Coordinates in millimetres from the upper left.
+% Fit the grid to the 6.5 by 9 inch text area, allowing for the outer
+% box strokes. Only positions and box dimensions use the grid units.
+\newlength{\chartX}
+\newlength{\chartY}
+\setlength{\chartX}{\dimexpr\linewidth-1pt\relax}
+\divide\chartX by 176
+\setlength{\chartY}{\textheight}
+\divide\chartY by 275
+
+\centering
 \begin{tikzpicture}[
-  x=1mm,y=-1mm,font=\maintext,text=ink,
+  x=\chartX,y=-\chartY,font=\maintext,text=ink,
   every node/.style={align=center,inner sep=0pt,outer sep=0pt},
   box/.style={draw=lineink,line width=.55pt,fill=white,
-              minimum width=50mm,minimum height=13mm},
+              minimum width=50\chartX,minimum height=13\chartY},
   endbox/.style={box,rounded corners=2.2mm,fill=shade},
-  question/.style={box,diamond,aspect=4.1,minimum width=53.3mm,
-                   minimum height=13mm,font=\maintext\bfseries},
+  question/.style={box,diamond,aspect=4.85,minimum width=58\chartX,
+                   minimum height=13.5\chartY,font=\maintext\bfseries,
+                   text height=.7em,text depth=.07em},
   >={Stealth[length=1.8mm,width=1.5mm]},
   flow/.style={draw=lineink,line width=.62pt,->},
-  tag/.style={font=\smalltext\bfseries,fill=white,inner sep=1.3pt},
+  tag/.style={font=\smalltext\bfseries,inner sep=1.3pt},
   branch/.style={font=\smalltext\bfseries,above=1mm},
   rule/.style={draw=black!45,line width=.4pt},
   review/.style={flow,dash pattern=on 2.5pt off 1.8pt}
@@ -111,44 +124,44 @@
 
 % Named nodes match the interactive chart. A hyphen marks a junction on a branch.
 % Paper selection
-\node[font=\fontsize{16}{18}\selectfont\bfseries] at (88,3)
+\node[anchor=north,inner ysep=1.5pt,font=\fontsize{16}{18}\selectfont\bfseries] at (88,0)
   {Sample selection and replication workflow};
-\node[box,rounded corners=3mm,minimum width=149mm,minimum height=14mm]
+\node[box,rounded corners=3mm,minimum width=149\chartX,minimum height=14\chartY]
   (samples) at (88,16)
   {\head{Sample extraction for \TotalPapers{} papers}\\[2pt]
    \Cited{} citation-ranked papers and \Journal{} \textit{Journal of Accounting Research} papers, with \Overlap{} in both groups};
 \node[question] (archive) at (88,34) {Eligible archival study?};
-\node[box,minimum width=50mm,minimum height=15mm] (models) at (88,56.5)
+\node[box,minimum width=50\chartX,minimum height=15\chartY] (models) at (88,56.5)
   {\head{Model extraction}\\[2pt]\subline{\Models{} selected papers}};
 \node[question] (baseline) at (88,74) {Baseline regression?};
 \draw[flow] (samples) -- (archive);
 
 % Both exclusions lead to one terminal. The manual screen is distinct
 % from either finding of ineligibility.
-\node[endbox,minimum width=53mm,minimum height=18mm] (na) at (26.5,56.5)
+\node[endbox,minimum width=53\chartX,minimum height=18\chartY] (na) at (26.5,56.5)
   {\head{\NotApplicable{} not applicable}\\[2pt]
    \subline{\Nonarchival{} with no eligible archival study}\\
    \subline{\NoBaseline{} with no baseline regression}};
 \draw[flow] (archive.west) -| node[branch,pos=.25]{No} (na.north);
 \draw[flow] (baseline.west) -| node[branch,pos=.25]{No} (na.south);
-\node[endbox,minimum width=53mm,minimum height=18mm] (manual) at (149.5,56.5)
+\node[endbox,minimum width=53\chartX,minimum height=18\chartY] (manual) at (149.5,56.5)
   {\head{Manual selection}\\[2pt]
    \subline{\textbf{\ScreenedOut{} blocked} based on data sources}\\
    \subline{identified during sample extraction}};
 \coordinate (archive-selection) at (88,44.5);
-\draw[flow] (archive.south) -- node[tag,left=1mm]{Yes, \Archival} (archive-selection) -- (models.north);
+\draw[flow] (archive.south) -- node[tag,left=1.8mm,pos=.63]{Yes, \Archival} (archive-selection) -- (models.north);
 \draw[flow] (archive-selection) -| (manual.north);
 \fill[lineink] (archive-selection) circle[radius=.54mm];
 \draw[flow] (models) -- (baseline);
 
 % Screening for author code does not imply that runnable code was supplied.
 \node[question] (screen) at (88,92) {Check for author code?};
-\draw[flow] (baseline) -- node[tag,right=1mm]{Yes, \Baseline} (screen);
-\node[box,minimum width=60mm,minimum height=13mm] (feasibility_execution) at (146,103)
+\draw[flow] (baseline) -- node[tag,right=1.8mm]{Yes, \Baseline} (screen);
+\node[box,minimum width=60\chartX,minimum height=13\chartY] (feasibility_execution) at (146,103)
   {\head{Check execution feasibility}\\[1pt]
    \subline{Assess author code and data.}};
 \node[question] (usable) at (146,121) {Usable author code?};
-\node[box,minimum width=60mm,minimum height=18mm] (feasibility_reproduction) at (30,121)
+\node[box,minimum width=60\chartX,minimum height=18\chartY] (feasibility_reproduction) at (30,121)
   {\head{Assess reproduction from scratch}\\[2pt]
    \subline{\ReproductionChecks{} feasibility records}\\
    \subline{One paper had both feasibility checks.}};
@@ -158,21 +171,21 @@
 \draw[flow] (usable.west) -- node[branch]{No} (feasibility_reproduction.east);
 
 % Preparation serves both routes and can also reveal a blocker.
-\node[box,minimum width=46mm,minimum height=15mm] (preparations) at (88,138)
+\node[box,minimum width=46\chartX,minimum height=15\chartY] (preparations) at (88,138)
   {\head{Data preparation}\\[1pt]
    \subline{\WithPrep{} preparation records}};
 % Combine the two stopping points. Some papers stopped before there was
 % a preparation record, so classify by timing rather than inferred cause.
-\node[endbox,minimum width=46mm,minimum height=23mm] (blocked) at (88,162.5)
+\node[endbox,minimum width=46\chartX,minimum height=23\chartY] (blocked) at (88,162.5)
   {\head{\LateBlocked{} blocked}\\[2pt]
    \subline{\NoAttempt{} before a run}\\
    \subline{\RunBlocked{} during reproduction}};
 \draw[flow] (preparations.south) -- (blocked.north);
-\node[box,minimum width=60mm,minimum height=17mm] (reproductions) at (30,171)
+\node[box,minimum width=60\chartX,minimum height=17\chartY] (reproductions) at (30,171)
   {\head{\Reproductions{} reproduction attempts}\\[1pt]
    \subline{\DirectReproductions{} direct, \Referred{} after author-code review}\\
    \subline{\Reproduced{} with a baseline result}};
-\node[box,minimum width=60mm,minimum height=17mm] (executions) at (146,171)
+\node[box,minimum width=60\chartX,minimum height=17\chartY] (executions) at (146,171)
   {\head{\Executions{} author-code executions}\\[1pt]\subline{\Executions{} with a baseline result}};
 \draw[flow] (feasibility_reproduction.south) -- (reproductions.north);
 \draw[flow] (usable.south) -- node[tag,right=1mm,pos=.13]{Yes} (executions.north);
@@ -191,21 +204,21 @@
 \draw[flow] (executions.west) -- (blocked.east |- executions.west);
 
 % A paper advances after at least one original-period baseline was estimated.
-\node[box,minimum width=95mm,minimum height=14mm] (original) at (88,193)
+\node[box,minimum width=100\chartX,minimum height=14\chartY] (original) at (88,193)
   {\head{\Analyzed{} papers with original-period results}\\[1pt]
    \subline{Of \Attempts{} attempts, \Analyzed{} yielded at least one baseline estimate.}};
 \draw[flow] (reproductions) |- (original.west);
 \draw[flow] (executions) |- (original.east);
 
 % The target is five additional years. Actual coverage varies by paper.
-\node[box,minimum width=95mm,minimum height=13mm] (replications) at (88,211)
+\node[box,minimum width=100\chartX,minimum height=13\chartY] (replications) at (88,211)
   {\head{Extended-sample replication}\\[1pt]
    \subline{The target window covers the original period and the next five years.}};
 \draw[flow] (original.south) -- (replications.north);
-\node[box,minimum width=84mm,minimum height=18mm] (extended) at (42,232)
+\node[box,minimum width=84\chartX,minimum height=18\chartY] (extended) at (42,232)
   {\head{\Extended{} papers with extended samples}\\[2pt]
    \Full{} full extensions\\\Partial{} partial extensions};
-\node[endbox,minimum width=84mm,minimum height=18mm] (remaining) at (134,232)
+\node[endbox,minimum width=84\chartX,minimum height=18\chartY] (remaining) at (134,232)
   {\head{\NotExtended{} papers without an extension}\\[2pt]
    \ExtensionBlocked{} blocked, \NoAdded{} with no added observations,\\\ExtensionNA{} not applicable and \Failed{} failed};
 \coordinate (replications-split) at (88,220);
@@ -216,17 +229,17 @@
 % Review is a comparison of evidence, separate from the flow of papers.
 \draw[rule] (0,247) -- (176,247);
 \node[fill=white,inner xsep=3mm] at (88,247) {\head{Final review}};
-\node[box,minimum width=28mm,minimum height=16mm] (paper) at (14,260)
+\node[box,minimum width=28\chartX,minimum height=16\chartY] (paper) at (14,260)
   {\textbf{Published}\\\textbf{paper}};
-\node[box,minimum width=58mm,minimum height=16mm] (verify) at (65,260)
+\node[box,minimum width=58\chartX,minimum height=16\chartY] (verify) at (65,260)
   {\textbf{1. Model extraction}\\[1pt]\subline{Verify the extracted specifications and}\\
    \subline{estimates against the paper.}};
-\node[box,minimum width=74mm,minimum height=16mm] (compare) at (139,260)
+\node[box,minimum width=74\chartX,minimum height=16\chartY] (compare) at (139,260)
   {\textbf{2. Results}\\[1pt]\subline{Compare reproduction, execution and extension}\\
    \subline{results with the verified model extraction.}};
 \draw[review] (paper) -- (verify);
 \draw[review] (verify) -- (compare);
-\node[font=\smalltext,text=muted] at (88,273)
+\node[anchor=south,inner ysep=1pt,font=\smalltext,text=muted] at (88,275)
   {Sample extraction and data preparation are outside the scope of the final review.};
 \end{tikzpicture}
 \end{document}
