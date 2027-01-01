@@ -26,6 +26,7 @@ START = re.compile(
 # to a variable, URI paths, regexes, and mathematical division have different meaning.
 SEGMENT = re.compile(r"""[^\s"'`<>|,;!?()[\]{}=*]+""")
 DRIVE_OR_FILE = re.compile(r'^(?:file:|[A-Za-z]:|\\\\|//|~[/\\])', re.I)
+WRDS_LIBRARY = re.compile(r'/wrds/\w+/sasdata/(?!\.)')  # the same for every WRDS subscriber
 MARK = re.compile(r'\[redacted-path-[0-9a-f]{12}\]')
 AGENT = re.compile(r'/root/[\w.-]+(?:/[\w.-]+)*\Z')
 
@@ -52,6 +53,12 @@ def redact_download_footer(text):
 _UNSAFE_DOWNLOAD = re.compile(
     r'\bdownloaded\s+(?:by|from)\b.{0,128}?(?:(?:\d{1,3}\.){3}\d{1,3}\b|'
     r'\b[a-f0-9:]*:[a-f0-9:]*:[a-f0-9:]+\s+on\b)', re.I | re.S)
+
+
+def check_private_folders(document):
+    """Evidence must make sense without this checkout's private files: cite a checksum or describe the file."""
+    if found := re.search(r'(?<![\w.-])\.local/[^\s"`]*', json.dumps(document, ensure_ascii=False)):
+        raise ValueError(f'Private path in a published record: {found[0]}')
 
 
 def check_download_privacy(value):
@@ -186,6 +193,8 @@ class PublicPaths:
             if m.start() < end or m.lastgroup == 'url':
                 continue
             start = m.start()
+            if WRDS_LIBRARY.match(value, start):
+                continue
             pre = value[:start]
             if m.group('unc'):
                 host = m.group('unc').split('/')[2]

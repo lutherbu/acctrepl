@@ -8,7 +8,9 @@ from scripts.publication import inside, relative
 
 ENV = 'ACCTREPL_PREPARATION_SCRATCH'
 CONFIG = '.local/preparation-scratch.json'
-LEGACY_CAMPAIGN = '.local/preparation_campaign'  # Spelling in older private receipts.
+LOCAL_SCRATCH = '.local/preparations'
+LEGACY_SCRATCH = 'candidate_search/preparations'  # Two spellings in older private receipts.
+LEGACY_CAMPAIGN = '.local/preparation_campaign'
 LEGACY_DATA = Path('output/preparations/data')
 HANDOFF_DATA = Path('output/reproductions/resources/prepared_inputs')
 
@@ -21,9 +23,15 @@ def scratch(root):
         setting = json.loads(config.read_bytes())['path']
     if setting is not None and (not isinstance(setting, str) or not setting.strip()):
         raise ValueError('Set a directory for preparation scratch')
-    path = (root / Path(setting or '../candidate_search/preparations').expanduser()).resolve()
-    if path.is_relative_to(root) or root.is_relative_to(path):
-        raise ValueError('Preparation scratch must be outside the repository and cannot contain the repository')
+    local = root / LOCAL_SCRATCH
+    requested = root / Path(setting or LOCAL_SCRATCH).expanduser()
+    if requested == local:
+        return inside(root, LOCAL_SCRATCH)
+    path = requested.resolve()
+    if (Path(os.path.abspath(requested)).is_relative_to(root)
+            or path.is_relative_to(root) or root.is_relative_to(path)):
+        raise ValueError(f'Preparation scratch must be outside the repository or at {LOCAL_SCRATCH}, '
+                         'and cannot contain the repository')
     return path
 
 
@@ -32,11 +40,11 @@ def campaign(root):
 
 
 def campaign_file(root, path):
-    """Resolve a private campaign filename, including a historical pre-migration spelling."""
+    """Resolve a private campaign filename, including either historical storage path."""
+    root = Path(root).resolve()
     base = campaign(root)
-    old = Path(root).resolve() / LEGACY_CAMPAIGN
     path = Path(path).absolute()
-    for prefix in (base, old):
+    for prefix in (base, root / LEGACY_CAMPAIGN, root.parent / LEGACY_SCRATCH / 'campaign'):
         if path != prefix and path.is_relative_to(prefix):
             return inside(base, path.relative_to(prefix).as_posix())
     raise ValueError('Expected a plain, private campaign file')

@@ -132,6 +132,12 @@ def papers(models_, statistics_, checked, catalog, notes, outcomes):
     return out
 
 
+def keep_extension(rows, published, papers_, columns, *more):
+    """Papers reviewed again without the private evidence of their extension keep its columns from the last run."""
+    last = {key(r, *more): r for r in published if r['paper_id'] in papers_}
+    return [r | {c: last[key(r, *more)][c] for c in columns} if key(r, *more) in last else r for r in rows]
+
+
 def write(root, steps, checked, notes, current):
     """Write the three files. Papers in `current` that have no step files here keep the rows of the last run."""
     step = {n: read(steps / f'{n}.csv') for n in ('numbers', 'fits', 'extended_numbers', 'extended_fits')}
@@ -142,11 +148,15 @@ def write(root, steps, checked, notes, current):
         step[name] = [r for r in step[name] if r['paper_id'] in found]
     fits = models(step['fits'], step['extended_fits'])
     numbers = statistics(step['numbers'], step['extended_numbers'])
+    published = {name: read(root / path) for name, path in TABLES.items()}
+    alone = found - {r['paper_id'] for r in step['extended_fits']}
+    fits = keep_extension(fits, published['models'], alone, LONGER_MODEL)
+    numbers = keep_extension(numbers, published['statistics'], alone, [*LONGER_STATISTIC, 'extended_note'], 'parameter_id', 'statistic')
     outcomes = {p: json.loads((root / EXTENSIONS / p / 'report.json').read_text())['outcome'] for p in found if (root / EXTENSIONS / p / 'report.json').is_file()}
     table = papers(fits, numbers, checked, {r['paper_id']: r for r in read(root / CATALOG)}, notes, outcomes)
     for name, rows in (('statistics', numbers), ('models', fits), ('papers', table)):
-        kept = [r for r in read(root / TABLES[name]) if r['paper_id'] in current and r['paper_id'] not in found]
-        names = list(rows[0]) if rows else []
+        kept = [r for r in published[name] if r['paper_id'] in current and r['paper_id'] not in found]
+        names = list((rows or kept or [{}])[0])
         if any(set(r) != set(names) for r in kept):
             raise ValueError(f'{TABLES[name]} has other columns; run the review for all papers')
         save(root / TABLES[name], sorted(kept + rows, key=lambda r: r['paper_id']), names)

@@ -10,8 +10,10 @@ import re
 import tempfile
 
 if __package__:
+    from .pinned_records import pinned_as
     from .sample_scope import excluded
 else:
+    from pinned_records import pinned_as
     from sample_scope import excluded
 
 
@@ -97,7 +99,7 @@ def index_workflow(project, name):
             note = plain(project, source.parent / 'reviews' / f'{pid}.json')
             if note.exists():
                 review, checksum = payload(note)
-                if (review.get(identity) != pid or review['evidence']['assessment_sha256'] != digest
+                if (review.get(identity) != pid or pinned_as(review['evidence']['assessment_sha256']) != pinned_as(digest)
                         or review['evidence']['assessment'] != entry['path']):
                     raise ValueError(f'Feasibility review differs from assessment: {note}')
                 entry['review'] = {'path': note.relative_to(project).as_posix(), 'sha256': checksum}

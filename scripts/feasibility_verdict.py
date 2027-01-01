@@ -9,6 +9,7 @@ import sys
 # Also support scripts invoked directly from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.frozen_extractions import find_extraction, workflow_for
+from scripts.pinned_records import pinned_as
 _rules = import_module('skills.check-replication-feasibility.scripts.verdicts')
 execution_verdict = _rules.execution_verdict
 reproduction_verdict = _rules.reproduction_verdict
@@ -46,7 +47,7 @@ def matches_frozen_input(path, expected, project, digest):
         return find_extraction(project, workflow, path.stem, expected) is not None
     if not path.is_file():
         return False
-    if digest(path) == expected:
+    if expected in (digest(path), pinned_as(digest(path))):
         return True
     records = project / 'output/feasibility_reproduction/records'
     packages = project / 'output/feasibility_execution/packages'

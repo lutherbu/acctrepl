@@ -119,12 +119,20 @@ class PreparationCampaignTests(unittest.TestCase):
         self.assertEqual(self.store, self.root.parent/'private-data/campaign')
         job = self.store_returned_draft(self.pid)
         revision = c.read(job/'revision.json')
-        old_root = self.root / c.preparation_paths.LEGACY_CAMPAIGN
-        historic = old_root / job.relative_to(self.store) / 'rejection.json'
-        c.write(job/'revision.json', {**revision, 'review':str(historic)})
-        self.assertEqual(c.correction_draft(job, c.REVIEW_CORRECTION, root=self.root), revision['draft_sha256'])
-        self.assertEqual(c.preparation_paths.campaign_file(self.root, historic), job/'rejection.json')
-        self.assertFalse(old_root.exists())
+        old_roots = (
+            self.root / c.preparation_paths.LEGACY_CAMPAIGN,
+            self.root.parent / c.preparation_paths.LEGACY_SCRATCH / 'campaign',
+        )
+        for old_root in old_roots:
+            with self.subTest(old_root=old_root):
+                historic = old_root / job.relative_to(self.store) / 'rejection.json'
+                c.write(job/'revision.json', {**revision, 'review':str(historic)})
+                self.assertEqual(c.correction_draft(job, c.REVIEW_CORRECTION, root=self.root),
+                                 revision['draft_sha256'])
+                self.assertEqual(c.preparation_paths.campaign_file(self.root, historic), job/'rejection.json')
+                self.assertFalse(old_root.exists())
+                with self.assertRaises(ValueError):
+                    c.preparation_paths.campaign_file(self.root, old_root/'jobs/../../outside.json')
         for setting in ('../overridden', '.', '..'):
             with self.subTest(setting=setting), patch.dict(os.environ, {c.preparation_paths.ENV:setting}):
                 if setting == '../overridden':
@@ -132,6 +140,39 @@ class PreparationCampaignTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(ValueError, 'outside the repository'):
                         c.directory(self.root)
+
+    @patch.dict(os.environ)
+    def test_default_preparation_scratch_and_explicit_override(self):
+        paths = c.preparation_paths
+        os.environ.pop(paths.ENV, None)
+        local = self.root / paths.LOCAL_SCRATCH
+        outside = self.root.parent / paths.LEGACY_SCRATCH
+        outside.mkdir(parents=True)
+        self.assertEqual(paths.scratch(self.root), local)
+        self.assertFalse(local.exists())
+        c.write(self.root / paths.CONFIG, {'path': str(outside)})
+        self.assertEqual(paths.scratch(self.root), outside)
+        os.environ[paths.ENV] = paths.LOCAL_SCRATCH
+        self.assertEqual(paths.scratch(self.root), local)
+
+    @patch.dict(os.environ)
+    def test_preparation_scratch_rejects_checkout_aliases(self):
+        paths = c.preparation_paths
+        local = self.root / paths.LOCAL_SCRATCH
+        local.parent.mkdir()
+        external = self.root.parent / 'other'
+        external.mkdir()
+        local.symlink_to(external, target_is_directory=True)
+        os.environ[paths.ENV] = paths.LOCAL_SCRATCH
+        with self.assertRaisesRegex(ValueError, 'Unexpected symlink'):
+            paths.scratch(self.root)
+        alias = self.root / '.local/alias'
+        alias.symlink_to(external, target_is_directory=True)
+        for prohibited in ('.local', '.local/alias', 'output/preparations'):
+            os.environ[paths.ENV] = prohibited
+            with self.subTest(prohibited=prohibited):
+                with self.assertRaisesRegex(ValueError, 'outside the repository'):
+                    paths.scratch(self.root)
 
     def test_retry_and_paper_resume_preserve_operator_maintenance_hold(self):
         pause = self.store/'paused.json'

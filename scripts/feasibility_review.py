@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 from scripts import publication as pub
 from scripts.sample_scope import require_paper
 from scripts.feasibility_verdict import execution_verdict, reproduction_verdict
+from scripts.pinned_records import pinned_as
 from scripts.preparation_record import catalog_row, check_public_text, clean_url, expected_pairs, read
 from scripts.update_paper_catalog import _atomic_write
 
@@ -41,7 +42,7 @@ def scope(root, paper, package, basis):
     assessment = read(assessment_path)
     if assessment.get('classification') == 'not_applicable':
         raise ValueError('Do not replace a no-data assessment with an availability review')
-    proof = {'assessment': name, 'assessment_sha256': pub.sha(assessment_path)}
+    proof = {'assessment': name, 'assessment_sha256': pinned_as(pub.sha(assessment_path))}
     code = None
     if package:
         if assessment['package_id'] != package:
@@ -68,7 +69,8 @@ def scope(root, paper, package, basis):
         prep = read(pub.inside(root, path))
         if (prep['review']['status'] != 'accepted' or prep['paper_id'] != paper
                 or prep['package_id'] != package or prep['cohort'] != ('jar' if package else 'cited')
-                or prep['provenance']['feasibility'] != {'path': name, 'sha256': proof['assessment_sha256']}):
+                or prep['provenance']['feasibility']['path'] != name
+                or pinned_as(prep['provenance']['feasibility']['sha256']) != proof['assessment_sha256']):
             raise ValueError('Expected the matching reviewed preparation and assessment')
         rows = prep['fits']
         source = prep

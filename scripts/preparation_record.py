@@ -15,6 +15,7 @@ from scripts import publication as pub
 from scripts import preparation_paths as paths
 from scripts.sample_scope import require_paper
 from scripts.frozen_extractions import find_extraction
+from scripts.pinned_records import pinned_as
 from scripts.preparation_release_files import validate_public_file
 from scripts.rebuild_indexes import encoded
 from scripts.update_paper_catalog import read_jsonl, _atomic_write
@@ -290,7 +291,7 @@ def validate_record(root, record, *, with_data=False, required_only=False):
         source_docs[key] = read(pin)
     feas = proof['feasibility']
     assessment_path = row['feasibility_execution_path' if jar else 'feasibility_reproduction_path']
-    if feas['path'] != assessment_path or pub.sha(pub.inside(root, assessment_path)) != feas['sha256']:
+    if feas['path'] != assessment_path or pinned_as(pub.sha(pub.inside(root, assessment_path))) != pinned_as(feas['sha256']):
         raise ValueError('Feasibility pin mismatch')
     for key in ('reading', 'pdf'):
         ref = proof[key]

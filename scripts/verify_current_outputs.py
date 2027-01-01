@@ -73,6 +73,8 @@ def verify(project=ROOT, *, with_data=False, catalog_snapshots=()):
             d = read(f)
             if wf in ('samples', 'models', 'feasibility_reproduction', 'feasibility_execution'):
                 pub.check_download_privacy(d)
+            if wf not in ('samples', 'models'):                    # those name their own page images, a local cache
+                pub.check_private_folders(d)
             if wf == 'samples' and excluded(d):
                 check_retirement(root, item['id'])
             if wf == 'models' and no_regression(d):

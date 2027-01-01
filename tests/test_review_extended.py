@@ -232,15 +232,19 @@ def test_the_job_must_hold_the_published_code(project):
     assert X.job_of('W1', report, root) is None
 
 
-def test_summary_separates_records_that_wait_from_those_reviewed(project, capsys):
+def test_an_extension_without_its_private_job_keeps_its_rows_and_the_summary(project, capsys):
     root, report = project
-    blocked = report | {'analyses': [report['analyses'][0] | {'status': 'blocked'}], 'earlier_launches': []}
-    for paper, text in (('W1', blocked), ('W2', report)):
+    def package(paper, text):
         (root / X.PACKAGES / paper).mkdir(parents=True)
         (root / X.PACKAGES / paper / 'report.json').write_text(json.dumps(text))
-    review.step_extended(root, set(), 1, 60, RULES, False)
-    text = (root / review.OUT / 'extended_summary.md').read_text()
-    assert '| made with an earlier skill | 1 |' in text and '| nothing to rerun | 1 |' in text and '| blocked | 1 |' in text
+        review.step_extended(root, set(), 1, 60, RULES, False)
+        return [(root / review.OUT / name).read_text() for name in ('extended_summary.md', 'extended_checks.csv')]
+    summary, checks = package('W1', report | {'analyses': [report['analyses'][0] | {'status': 'blocked'}]})
+    assert '| nothing to rerun | 1 |' in summary and '| blocked | 1 |' in summary
+    (root / review.OUT / 'extended_checks.csv').write_text(checks + checks.splitlines()[1].replace('W1', 'W2', 1) + '\n')
+    again, kept = package('W2', report)
+    assert again == summary and [r.split(',')[0] for r in kept.splitlines()[1:]].count('W2') == 1
+    assert 'their extension is not in this checkout: W2' in capsys.readouterr().out
     assert not list((root / X.PACKAGES).rglob('*.csv'))
 
 

@@ -13,7 +13,7 @@ Use this step when the selected feasibility decision calls for data preparation.
 
 ## Scratch and final output
 
-Run `python skills/prepare-reproduction-data/scripts/acquire.py locations --paper PAPER_ID` from the repository root to find the installation’s scratch directory, resource map and final report. Scratch defaults to `../candidate_search/preparations/`. Configure the directory in the private `.local/preparation-scratch.json` (`{"path":"../candidate_search/preparations"}`), or override it with `ACCTREPL_PREPARATION_SCRATCH`. Use the current repository helper for storage, including when working from frozen scientific instructions.
+Run `python skills/prepare-reproduction-data/scripts/acquire.py locations --paper PAPER_ID` from the repository root to find the installation’s scratch directory, resource map and final report. Scratch defaults to the ignored `.local/preparations/` directory. Set the `path` in private `.local/preparation-scratch.json` to select the scratch location, or override it with `ACCTREPL_PREPARATION_SCRATCH`. Use the current repository helper for storage, including when working from frozen scientific instructions.
 
 Keep working files in the assigned scratch directory. The downloader stores pilots and partial transfers in `transfers/` and verified files in `accepted/<paper_id>/` under scratch. A `fetch` receipt’s `path` opens the staged bytes. In an `accept` receipt, `local_path` opens the verified bytes and `path` is the portable value to enter in the report’s `locator.path`, alongside the size and SHA-256. To open a file from an existing report, pass its locator to `acquire.py locations --paper PAPER_ID --path LOCATOR`.
 

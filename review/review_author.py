@@ -28,13 +28,24 @@ def folder_of(paper_id, root):
     return folder if (folder / 'report.json').is_file() else None
 
 
-def scripts(folder):
-    """Stata stages that can run from the supplied files alone: {stage: script}."""
+def stages(folder):
+    """Stata stages that can run from the supplied files alone: {stage: path of its script}."""
     local = json.loads((folder / 'local_inputs.json').read_bytes())
     if local.get('local_input_files') or local.get('prepared_input_files'):
         return {}
-    return {s['id']: (folder / s['script']).read_text(encoding='utf-8', errors='replace')
-            for s in local['stages'] if s['language'] == 'stata'}
+    return {s['id']: folder / s['script'] for s in local['stages'] if s['language'] == 'stata'}
+
+
+def scripts(folder):
+    return {name: path.read_text(encoding='utf-8', errors='replace') for name, path in stages(folder).items()}
+
+
+def lacks_files(folder):
+    """Whether the author's scripts, or the private log that holds the only estimates, are missing in this checkout."""
+    if paths := stages(folder).values():
+        return not all(p.is_file() for p in paths)
+    artifacts = json.loads((folder / 'report.json').read_bytes()).get('artifacts', [])
+    return not stored(folder) and any(a.get('kind') == 'native_result_log' for a in artifacts)
 
 
 def fits(folder, root):

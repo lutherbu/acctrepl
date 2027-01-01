@@ -29,6 +29,7 @@ from scripts import preparation_paths
 from scripts import prepared_reproduction
 from scripts.feasibility_verdict import matches_frozen_input
 from scripts.frozen_extractions import find_extraction
+from scripts.publication import check_private_folders
 from scripts.sample_scope import require_paper
 
 BASE = ROOT / '.local/runs/extended_replications'
@@ -1485,6 +1486,7 @@ def finish(job):
         need((job/'worker.json').is_file(), 'Register the actual fresh agent before finishing')
         draft = read(job/'draft.json')
         need(draft['paper_id']==task['paper_id'] and draft['years']==task['years'], 'Mismatched draft')
+        check_private_folders(draft)
         scopes = {s['scope_id']:s for s in task['scopes']}
         rows = draft['analyses']
         need(set(scopes)=={r['scope_id'] for r in rows} and len({r['key'] for r in rows})==len(rows), 'Every assigned scope must have a disposition and unique keys')

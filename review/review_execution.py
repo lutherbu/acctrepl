@@ -80,12 +80,33 @@ def instrument(code, folder, workdir, root=ROOT, threads=THREADS):
     return f'capture set processors {threads}\n{code.rstrip()}\nexit, clear\n'
 
 
+def data_names(code):
+    """Data named literally in the cell."""
+    return sorted(set(re.findall(r'(?<=[\s"])([\w.][\w./-]*?\.dta)\b', code)))
+
+
 def data_files(code, folder):
     if folder.parent.parent.name == 'executions':
         return sorted((folder / 'work').glob('*.dta'))
-    """Data named literally in the cell; hashed once per file."""
-    names = sorted(set(re.findall(r'(?<=[\s"])([\w.][\w./-]*?\.dta)\b', code)))
-    return [folder / n for n in names if (folder / n).is_file()]
+    return [folder / n for n in data_names(code) if (folder / n).is_file()]
+
+
+def lacks_files(paper_id, root=ROOT):
+    folder = package(paper_id, root)
+    return folder.parent == Path(root) / author.PACKAGES and author.lacks_files(folder)
+
+
+def lacks_data(paper_id, root=ROOT):
+    """Whether the licensed data behind a package are missing, as in a fresh clone. Packages compared from stored tables need none."""
+    if lacks_files(paper_id, root):
+        return True
+    jobs = jobs_for([paper_id], root)
+    return bool(jobs) and not any(data_files(code, folder) for *_, code, folder, _ in jobs)
+
+
+def lacks_estimates(paper_id, root=ROOT):
+    """The same for the comparison, which can also use the estimates of an earlier rerun."""
+    return lacks_files(paper_id, root) or not (Path(root) / RUNS / paper_id).is_dir() and lacks_data(paper_id, root)
 
 
 class Hashes:

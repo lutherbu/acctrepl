@@ -11,7 +11,8 @@
 
 The results are review/statistics.csv, review/models.csv and review/papers.csv. Summaries, checks and open cases
 go to output/reviews/, where the files of `extended` start with extended_. Reruns and caches stay in .local/reviews/.
-Add --papers ID [ID ...] to review only some papers.
+Add --papers ID [ID ...] to review only some papers. Papers whose data, parsed text or private job is not in this
+checkout keep their published results.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -61,6 +62,25 @@ def merge(path, rows, papers, first=()):
     return rows
 
 
+def here(papers, wanted, missing, what):
+    """The papers that can be reviewed in this checkout, and the ones whose rows to replace (empty: all). The others keep the rows of the last run."""
+    absent = sorted(p for p in papers if missing(p))
+    if not absent:
+        return papers, wanted
+    print(f"{len(absent)} papers keep their published results; {what} not in this checkout: {', '.join(absent[:5])}{' ...' if absent[5:] else ''}")
+    left = [p for p in papers if p not in absent]
+    return left, set(left)
+
+
+def not_reviewed(root, name, published):
+    """Published papers without step files here. A summary written now would leave them out."""
+    path = root / STEPS / f'{name}.csv'
+    left = set(published) - {r['paper_id'] for r in (read(path) if path.is_file() else [])}
+    if left:
+        print(f'Summary and open cases stay as published: {len(left)} of {len(set(published))} papers were not reviewed in this checkout')
+    return left
+
+
 def model_papers(root, papers):
     return sorted(p for p in (root / 'output/models/records').glob('*.json') if not papers or p.stem in papers)
 
@@ -89,7 +109,11 @@ def step_extraction(root, papers, workers):
     checks = json.loads(path.read_text())['papers'] if path.is_file() else {}
     with Pool(min(workers, 8)) as pool:
         rows = [r for found in pool.imap_unordered(_extract, [(root, p, checks.get(p.stem)) for p in model_papers(root, papers)], chunksize=4) for r in found]
-    rows = merge(root / OUT / 'extraction.csv', rows, papers)
+    unread = {r['paper_id'] for r in rows if r.get('cause') == extraction.NO_READING}
+    done, papers = here(sorted({r['paper_id'] for r in rows}), papers, unread.__contains__, 'their parsed text is')
+    if not done:
+        return
+    rows = merge(root / OUT / 'extraction.csv', [r for r in rows if r['paper_id'] not in unread], papers)
     for role in ('research interest', 'other', 'model'):
         count = Counter(r['status'] for r in rows if r['role'] == role)
         print(f"{role}: {sum(count.values())} checked, {sum(count[s] for s in SETTLED)} settled, "
@@ -111,7 +135,8 @@ def one_record(root, path):
 
 
 def step_run(root, papers, workers, timeout, force):
-    results = review_execution.run(package_papers(root, papers), workers, timeout, root, force)
+    todo, _ = here(package_papers(root, papers), papers, lambda p: review_execution.lacks_data(p, root), 'their data are')
+    results = review_execution.run(todo, workers, timeout, root, force)
     print(f"{len(results)} cells, {sum(r['clean'] for r in results)} clean, {sum(bool(r['table_differences']) for r in results)} with a table that "
           f"differs from the published one, {sum(r['cached'] for r in results)} reused")
 
@@ -138,8 +163,10 @@ def _links(job):
 
 
 def step_links(root, papers, workers):
-    todo = [p for p in package_papers(root, papers) if any((f.get('cell_id') or f.get('stored')) and not f.get('blocked_reason')
-            for f in review_execution.fits_of(p, root)[1])]
+    todo, papers = here(package_papers(root, papers), papers, lambda p: review_execution.lacks_estimates(p, root), 'their data are')
+    todo = [p for p in todo if any((f.get('cell_id') or f.get('stored')) and not f.get('blocked_reason') for f in review_execution.fits_of(p, root)[1])]
+    if not todo:
+        return
     with Pool(min(workers, 8)) as pool:
         found = pool.map(_links, [(root, p) for p in todo], chunksize=2)
     for paper_id, status, rows, waiting, errors in found:
@@ -169,7 +196,9 @@ def step_compare(root, papers, workers, rules):
             grades[r['paper_id']][(r['model_id'], r['result_set_id'], r['parameter_id'])][r['check']] = r['status']
         elif r['check'] == 'included' and r['parameter_id']:
             grades[r['paper_id']][(r['model_id'], r['result_set_id'], r['parameter_id'])]['estimate'] = r['status']
-    todo = package_papers(root, papers)
+    todo, papers = here(package_papers(root, papers), papers, lambda p: review_execution.lacks_estimates(p, root), 'their data are')
+    if not todo:
+        return
     with Pool(min(workers, 8)) as pool:
         found = pool.map(_compare, [(root, p, rules, dict(grades[p])) for p in todo], chunksize=2)
     numbers = merge(root / STEPS / 'numbers.csv', [r for n, _ in found for r in n], papers)
@@ -220,6 +249,9 @@ def write_tables(root):
 
 def step_queue(root):
     """Everything still open, one line per case, most frequent cause first."""
+    results = root / review_tables.TABLES['papers']
+    if results.is_file() and not_reviewed(root, 'fits', {r['paper_id'] for r in read(results)}):
+        return
     folder, steps, queue, closed = root / OUT, root / STEPS, [], Counter()
     if (folder / 'extraction.csv').is_file():
         for r in read(folder / 'extraction.csv'):
@@ -362,9 +394,13 @@ def step_extended(root, papers, workers, timeout, rules, force):
             state[paper_id] = 'nothing to rerun'
         else:
             found[paper_id] = review_extended.job_of(paper_id, report, root)
-            state[paper_id] = 'rerun' if found[paper_id] else review_extended.NO_JOB if 'earlier_launches' in report else review_extended.WAITING
+            state[paper_id] = 'rerun' if found[paper_id] else review_extended.NO_JOB
             if found[paper_id]:
                 found[paper_id] = found[paper_id], review_extended.extension_of(paper_id, root, report, found[paper_id])
+    done, papers = here(sorted(found), papers, lambda p: state[p] == review_extended.NO_JOB, 'the private job behind their extension is')
+    if not done:
+        return
+    found, state = {p: found[p] for p in done}, {p: state[p] for p in done}
     folder, hashes, runs = root / OUT, review_execution.Hashes(root / review_execution.WORK / 'extended/hashes.json'), []
     cells = [(e, c, t) for pair in found.values() if pair for e in [pair[1]] for c, t in review_extended.cells_to_run(e)[2].items()]
     with ThreadPoolExecutor(workers) as pool:
@@ -381,8 +417,10 @@ def step_extended(root, papers, workers, timeout, rules, force):
     merge(folder / 'extended_runs.csv', runs, papers)
     merge(root / STEPS / 'extended_papers.csv', [{'paper_id': p, 'state': s} for p, s in state.items()], papers)
     write_tables(root)
-    (folder / 'extended_summary.md').write_text(extended_summary(root, rules, explanations(root)))
-    print(f"{len(found)} papers, summary in {folder / 'extended_summary.md'}")
+    print(f'{len(found)} papers reviewed')
+    if not not_reviewed(root, 'extended_papers', review_extended.papers(root)):
+        (folder / 'extended_summary.md').write_text(extended_summary(root, rules, explanations(root)))
+        print(f"summary in {folder / 'extended_summary.md'}")
 
 
 def explanations(root):

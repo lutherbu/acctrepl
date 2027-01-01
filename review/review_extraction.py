@@ -18,6 +18,7 @@ VERIFIED, UNCLEAR, MISMATCH = 'verified', 'on page, position unclear', 'mismatch
 SIGN, UNREADABLE, MISSING = 'sign conflict', 'source unreadable', 'not found'
 INCLUDED, OMITTED_FOUND, OMITTED = 'included', 'recorded as omitted but found', 'omission confirmed'
 CONFIRMED = 'confirmed in the PDF'
+NO_READING = 'reading missing'
 OPEN = {UNCLEAR, MISMATCH, SIGN, UNREADABLE, MISSING, OMITTED_FOUND, 'conflict'}
 
 DASHES = '\u2212\u2013\u2014\u2010\u2011\u2012\u00ad\ufe63\uff0d'
@@ -908,7 +909,7 @@ def load(root, path):
         return record, None, None
     reading = root / source['path']
     if not reading.is_file():
-        return record, None, 'reading missing'
+        return record, None, NO_READING
     if sha(reading) != source['sha256']:
         return record, None, 'reading differs from the pinned checksum'
     return record, json.loads(reading.read_bytes()), None

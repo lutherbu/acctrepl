@@ -1407,8 +1407,8 @@ Run estimate, fetch --phase pilot, inspect payload, pilot-ok --source ID --note 
 fetch --phase bulk, validate full coverage, then accept --source ID --note TEXT.
 Accepted files return a portable path for the report and a private local_path for
 inspection. Use locations --paper ID --path PATH to resolve it after handoff.
-ACCTREPL_PREPARATION_SCRATCH selects an external workspace. The presence of
-transfers/download-pause.json in that workspace pauses provider requests.
+ACCTREPL_PREPARATION_SCRATCH overrides the private preparation workspace.
+The presence of transfers/download-pause.json there pauses provider requests.
 The default per-paper upper bound is 500 decimal GB with no elapsed-time limit.
 Estimates below 100 GB run directly. From 100 GB up, authorized transfers share
 one FIFO across all papers. Above 500 GB requires explicit operator approval.

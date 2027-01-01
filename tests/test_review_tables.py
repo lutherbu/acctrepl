@@ -52,6 +52,20 @@ def test_writing_some_papers_keeps_the_others(tmp_path):
     assert (paper['reproduced_pass'], paper['extended_models'], paper['extended_fail'], paper['lost'], paper['held']) == ('1', '', '1', '1', '0')
 
 
+def test_a_paper_reviewed_without_its_private_extension_keeps_the_extended_columns(tmp_path):
+    steps = {'fits': [FIT], 'numbers': [NUMBER], 'extended_fits': [LONG], 'extended_numbers': [NUMBER | {'extended': '1.3', 'against_paper': 'fail: not significant', 'note': 'n'}]}
+    for name, rows in steps.items():
+        review.save(tmp_path / f'steps/{name}.csv', rows)
+    T.write(tmp_path, tmp_path / 'steps', [], lambda p: '', {'P'})
+    before = [T.read(tmp_path / path) for path in T.TABLES.values()]
+    for name in ('extended_fits', 'extended_numbers'):
+        (tmp_path / f'steps/{name}.csv').unlink()
+    review.save(tmp_path / 'steps/numbers.csv', [NUMBER | {'reproduced': '1.2'}])
+    T.write(tmp_path, tmp_path / 'steps', [], lambda p: '', {'P'})
+    (number,), (model,), (paper,) = (T.read(tmp_path / path) for path in T.TABLES.values())
+    assert number == before[0][0] | {'reproduced': '1.2'} and [model] == before[1] and [paper] == before[2]
+
+
 def test_published_files_agree_with_each_other():
     statistics, models, papers = (T.read(ROOT / path) for path in T.TABLES.values())
     assert len({T.key(m) for m in models}) == len(models) and len({T.key(s, 'parameter_id', 'statistic') for s in statistics}) == len(statistics)
