@@ -548,6 +548,11 @@ class PaperBrowserTests(unittest.TestCase):
             with self.subTest(width=width):
                 self.page.set_viewport_size({'width': width, 'height': 900})
                 self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                toolbar = self.page.locator('#project #deliverables')
+                self.assertTrue(toolbar.get_by_role('group', name='Deliverables view').is_visible())
+                self.assertEqual(toolbar.get_by_role('link').all_text_contents(), ['PDF', 'LaTeX'])
+                self.assertLessEqual(toolbar.bounding_box()['y'] + toolbar.bounding_box()['height'],
+                                     chart.bounding_box()['y'])
                 self.assertEqual(chart.locator('.flow-lines').is_visible(), width >= 900)
                 boxes = chart.locator('[data-node], [data-review]').evaluate_all(
                     'els => els.map(el => el.getBoundingClientRect().toJSON())')
@@ -579,7 +584,18 @@ class PaperBrowserTests(unittest.TestCase):
         papers = self.page.locator('#papers')
         papers.get_by_role('heading', name=f'{len(self.rows)} catalog records', exact=True).wait_for()
         self.assertEqual(self.page.locator('#top > section').evaluate_all('(items) => items.map(el => el.id)'),
-                         ['project', 'deliverables', 'papers'])
+                         ['project', 'papers'])
+        self.assertEqual(self.page.get_by_role('heading', level=1).count(), 1)
+        self.assertTrue(self.page.get_by_role('heading', level=1, name='Accounting Paper Replications',
+                                              exact=True).is_visible())
+        self.assertEqual(self.page.locator('.hero h1').count(), 0)
+        project = self.page.get_by_role('region', name='Project overview and deliverables')
+        self.assertEqual(project.locator('h2').count(), 1)
+        self.assertTrue(project.locator('.cohort-details summary').is_visible())
+        self.assertTrue(project.locator('#workflow-chart').is_visible())
+        self.assertEqual(project.locator('#workflow-cards').count(), 1)
+        nav = self.page.get_by_role('navigation', name='Main navigation')
+        self.assertEqual(nav.locator('a[href^="#"]').all_text_contents(), ['Project', 'Papers'])
         self.assertEqual(self.page.evaluate('scrollY'), 0)
         summary = self.page.get_by_role('group', name='Project at a glance')
         progress = json.loads((ROOT/'site/progress.json').read_bytes())
@@ -594,7 +610,7 @@ class PaperBrowserTests(unittest.TestCase):
         for workflow, field in [('reproductions', 'reproduction_path'), ('executions', 'execution_path'),
                                 ('preparations', 'preparation_path')]:
             total = sum(bool(row.get(field)) for row in self.rows)
-            label = self.page.locator(f'#deliverables [data-workflow-count="{workflow}"]')
+            label = project.locator(f'[data-workflow-count="{workflow}"]')
             self.assertEqual(label.text_content(), f'{total:,}')
         overlap = sum('top_100_cited' in row['cohorts'] and bool(row['jar_packages']) for row in self.rows)
         self.assertIn(f"{progress['cited']['total']} top-cited papers + {progress['jar']['total']} JAR papers "
@@ -627,6 +643,23 @@ class PaperBrowserTests(unittest.TestCase):
         self.page.get_by_text('Page 2 of', exact=False).wait_for()
         self.page.wait_for_function(catalog_at_top)
         self.assertFalse(any('/output/' in url or 'site/files.json' in url for url in self.requests))
+
+    def test_project_and_flowchart_links_share_one_section(self):
+        self.page.emulate_media(reduced_motion='reduce')
+        self.visit(doc='README.md')
+        self.page.locator('.prose h1').wait_for()
+        self.assertEqual(self.page.locator('h1').count(), 1)
+        self.assertTrue(self.page.get_by_role('link', name='Accounting Paper Replications home').is_visible())
+        nav = self.page.get_by_role('navigation', name='Main navigation')
+        nav.get_by_role('link', name='Project', exact=True).click()
+        self.page.wait_for_url(self.base+'index.html#project')
+        self.page.locator('#workflow-chart').wait_for()
+        self.page.wait_for_function('Math.abs(document.querySelector("#project").getBoundingClientRect().top) < 2')
+        self.page.get_by_role('link', name='Explore project outputs').click()
+        self.page.wait_for_url(self.base+'index.html#deliverables')
+        self.page.wait_for_function('Math.abs(document.querySelector("#deliverables").getBoundingClientRect().top) < 2')
+        self.assertLess(self.page.locator('#project-title').bounding_box()['y'], 0)
+        self.assertTrue(self.page.locator('#project #workflow-chart').is_visible())
 
     def test_project_headline_uses_snapshot_independently_of_cohort_counts(self):
         progress = json.loads((ROOT/'site/progress.json').read_bytes())

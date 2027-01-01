@@ -336,6 +336,9 @@ async function start() {
   if (params.has("paper") || params.has("doc")) {
     document.getElementById("top").classList.add("reader-view");
     section.removeAttribute("aria-labelledby");
+    // The reader supplies its own page heading. Keep the site name as a home link.
+    const siteTitle = document.querySelector(".topbar h1");
+    siteTitle?.replaceWith(...siteTitle.childNodes);
     for (const a of document.querySelectorAll('.topbar a[href^="#"], .footer a[href^="#"]')) {
       a.href = "index.html" + a.hash;
     }
@@ -366,7 +369,8 @@ async function start() {
   // The browser can reach the fragment before the list gives the page its full height.
   const requestedCatalog = location.hash === "#papers" ||
     (!location.hash && [...formFields, "page"].some(key => params.has(key)));
-  const target = requestedCatalog ? section : location.hash === "#deliverables" && document.getElementById("deliverables");
+  const target = requestedCatalog ? section :
+    ["#project", "#deliverables"].includes(location.hash) && document.getElementById(location.hash.slice(1));
   if (target && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") {
     requestAnimationFrame(() => target.scrollIntoView({behavior: "instant"}));
   }
