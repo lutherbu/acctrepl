@@ -1,6 +1,6 @@
 ---
 name: check-execution-feasibility
-description: Assess whether author-provided accounting replication packages can be attempted with local resources, public acquisition, or restricted inputs, and produce evidence-linked patch proposals for their full and analysis-only workflows.
+description: Assess whether author code for an accounting study can run with local resources, public acquisition, or restricted inputs, and produce evidence-linked patch proposals for the full and analysis-only workflows.
 ---
 
 # Check execution feasibility
@@ -11,11 +11,11 @@ Read the assigned work item, [output schema](references/output.schema.json) and 
 
 Record data availability and code readiness separately for the full workflow and any analysis-only branch. The finalizer applies the [classification contract](../check-replication-feasibility/references/feasibility_classification.schema.json) to each scope and publishes the analysis-only verdict when available, otherwise the full-workflow verdict. Keep the scope visible.
 
-**Ready** requires local data and one of three code dispositions. Send `execute` and `prepare_and_execute` routes to [author execution](../execute-author-analysis/SKILL.md) for one attempt including code setup. Send `reproduce` (no runnable code) to [reconstruction feasibility](../check-replication-feasibility/SKILL.md) first. Identify the baseline models, reusable deposit inputs and missing steps. Send uncovered targets from an independently reviewed author attempt through that same check.
+**Ready** requires local data and one of three code dispositions. Send `execute` and `prepare_and_execute` routes to [author-code execution](../execute-author-analysis/SKILL.md) for one attempt including code setup. Send `reproduce` (no runnable code) to [reconstruction feasibility](../check-replication-feasibility/SKILL.md) first. Identify the baseline models, reusable deposit inputs and missing steps. Send uncovered targets from an independently reviewed author-code attempt through that same check.
 
 Public inputs that still need acquisition give **Preparation required** for those same code dispositions. Check reconstruction feasibility first if there is no runnable code. When data preparation is required, wait for an accepted `prepared` report before a run. A mandatory access barrier gives **Blocked** and ends that route. A scope requiring no observed data gives **N/A**. Hold **Undetermined** for review, including local or public data with blocked or unresolved code.
 
-## Prepare an author package
+## Prepare the supplements for author-code review
 
 Use the supplied paper identity, an authorized author ZIP and your installation’s resource catalog. The helper prepares a local study directory, its source inventory and its work item. It reads `output/feasibility_reproduction/resources/catalog.json` by default. Use `--catalog FILE` to select another snapshot. [Catalog setup](../../README.md#build-a-local-resource-catalog)
 

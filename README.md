@@ -1,8 +1,10 @@
 # Accounting-paper extraction and reproduction
 
-This repository pairs accounting papers with their extracted samples and reported regressions, assessments of data access, and results obtained from running code. The catalog covers 500 citation-ranked papers published in 2000–2020 and 158 author packages from the Journal of Accounting Research (JAR), volumes 51–58, issue years 2013–2020. Each JAR paper has one package containing its downloaded supplements. Nine papers overlap the citation cohort, giving 649 catalog records. The CSV and JSONL link each record to its outputs using repository-relative paths. [Browse papers on GitHub Pages](https://lutherbu.github.io/acctrepl/#papers) · [CSV catalog](docs/papers.csv) · [JSONL catalog](docs/papers.jsonl)
+This repository pairs accounting papers with their extracted samples and reported regressions, assessments of data access, and results obtained from running code. The catalog covers 500 citation-ranked papers published in 2000–2020 and 158 papers from the Journal of Accounting Research (JAR), volumes 51–58, issue years 2013–2020. We check the JAR supplements for usable author code. Nine papers overlap the citation cohort, giving 649 catalog records. The CSV and JSONL link each record to its outputs using repository-relative paths. [Browse papers on GitHub Pages](https://lutherbu.github.io/acctrepl/#papers) · [CSV catalog](docs/papers.csv) · [JSONL catalog](docs/papers.jsonl)
 
 ## Workflow for one paper
+
+Open the [interactive flowchart](https://lutherbu.github.io/acctrepl/#deliverables) to follow the screening and replication steps. Select a stage to read its skill or a count to browse the corresponding papers. The [PDF](flowchart.pdf) and [LaTeX source](flowchart.tex) show the same workflow.
 
 Start with the [sample screen](skills/extract-accounting-samples/SKILL.md). A paper qualifies if at least one eligible study analyzes archival observations. For mixed methods, follow the qualifying archival baseline. Papers developing and testing an accounting measure on archival records qualify.
 
@@ -16,8 +18,8 @@ For a paper with baseline regressions, follow the applicable route. The nine ove
 
 | Starting point | Check | Next action |
 | --- | --- | --- |
-| JAR package | [Check the author workflow](skills/check-execution-feasibility/SKILL.md) | If the code is usable after any required setup, give it one author-code attempt. Refer a package without runnable code to reconstruction feasibility. |
-| Citation paper or JAR reconstruction referral | [Check reconstruction feasibility](skills/check-replication-feasibility/SKILL.md) | Check the sources and joins needed to build the assigned regressions. After an author attempt, carry forward only the uncovered baselines. Distinguish a build that needs deposited observations from an independent reconstruction. |
+| JAR paper | [Check author-code feasibility](skills/check-execution-feasibility/SKILL.md) | Check the supplements first. Run usable author code once, including any required setup. If no code is runnable, assess reproduction from scratch. |
+| Citation paper or JAR reconstruction referral | [Check reconstruction feasibility](skills/check-replication-feasibility/SKILL.md) | Check the sources and joins needed to build the assigned regressions. After an author-code attempt, carry forward only the uncovered baselines. Distinguish a build that needs deposited observations from an independent reconstruction. |
 | Either route needs data preparation | [Prepare the data](skills/prepare-reproduction-data/SKILL.md) | Verify the inputs for the assigned models and return to the selected route only after independent acceptance of a `prepared` report. Skip this stage when the inputs are already ready. |
 | Cleared route | [Execute author code](skills/execute-author-analysis/SKILL.md) or [reproduce the models](skills/reproduce-accounting-models/SKILL.md) | Verify the required numerical results. Send any uncovered author-code targets back to reconstruction feasibility. |
 
@@ -25,30 +27,30 @@ For a paper with baseline regressions, follow the applicable route. The nine ove
 
 ## Per-paper publications
 
-| Workflow | Contents | Papers or packages |
+| Workflow | Contents | Papers |
 | --- | --- | ---: |
 | [Samples](output/samples/records/) | Archival screening decisions or baseline sample sizes, units, periods, data sources and supporting text | 649 |
 | [Models](output/models/records/) | Specifications, variable definitions, reported estimates, inference and descriptive statistics | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=models#papers) |
 | [Reproduction feasibility](output/feasibility_reproduction/records/) | Assessment of independent reconstruction with the resources available at the time | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=feasibility_reproduction#papers) |
 | [Data preparation](output/preparations/records/) | Per-paper evidence, verified input locations, public acquisition recipes and outstanding access requirements | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=preparations#papers) |
 | [Reproductions](output/reproductions/packages/) | Independent reconstructions, baseline comparisons and documented blockers | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=reproductions#papers) |
-| [Execution feasibility](output/feasibility_execution/packages/) | An assessment, proposed patch and review for each assessed author package | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=feasibility_execution#papers) |
-| [Executions](output/executions/packages/) | Reviewed author analyses, available results and recipes for the required inputs | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=executions#papers) |
+| [Author-code feasibility](output/feasibility_execution/packages/) | An assessment, proposed patch and review for each paper checked for author code | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=feasibility_execution#papers) |
+| [Author-code executions](output/executions/packages/) | Reviewed runs of author code, available results and recipes for the required inputs | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=executions#papers) |
 | [Extended-sample replications](output/replications/packages/) | Paper-level reports, replay code and results for the default five-year extension | [Catalog](https://lutherbu.github.io/acctrepl/?workflow=replications#papers) |
 
-The [project page](https://lutherbu.github.io/acctrepl/#papers) counts a paper once when at least one required original-period analysis finishes successfully. The workflow cards count papers with a report, including documented failures. A paper can have both an author-code report and an independent reconstruction. Agreement with the published estimates is assessed separately.
+The [project page](https://lutherbu.github.io/acctrepl/#papers) counts a paper once when at least one required original-period analysis finishes successfully. The flowchart and cards show how many papers have a report for each stage, including documented failures. A paper can have both an author-code report and an independent reconstruction. Agreement with the published estimates is assessed separately.
 
-The initial release retained 47 original-period reconstructions and three completed author analyses. Three exploratory partial author runs and their derivative extension reports were excluded.
+The initial release retained 47 original-period reconstructions and three completed runs of author code. Three exploratory partial runs of author code and their derivative extension reports were excluded.
 
 Earlier releases included successful analyses that later fell outside the study scope. These include the nine tests by Chen, Jermias, and Panggabean using a one-time experiment with 60 participants. Execution totals reflect the currently retained studies. A separate feasibility decision can still rule out a particular workflow for an eligible paper.
 
 For Daske et al., the build could not verify the historical firm listing assignments needed for the nine fully specified Table 6 regressions.
 
-Both feasibility skills assign **Ready**, **Preparation required**, **Blocked**, **Undetermined**, or **N/A**. The [shared classification contract](skills/check-replication-feasibility/references/feasibility_classification.schema.json) retains data access and code readiness separately. A Ready JAR package may still need code setup or new code. In the latter case, the `reproduce` route calls for a reconstruction feasibility check before starting a new build. Earlier JAR reconstructions may have the baseline input check recorded in the package review and preparation report without a separate independent assessment.
+Both feasibility skills assign **Ready**, **Preparation required**, **Blocked**, **Undetermined**, or **N/A**. The [shared classification contract](skills/check-replication-feasibility/references/feasibility_classification.schema.json) retains data access and code readiness separately. A JAR paper marked Ready may still need code setup or new code. In the latter case, the `reproduce` route calls for a reconstruction feasibility check before starting a new build. Earlier JAR reconstructions may have the baseline input check recorded in the author-code review and preparation report without a separate independent assessment.
 
 Preparation can recommend **Blocked** when an essential input is unavailable. Execution and reconstruction can also recommend **Preparation required** when a concrete acquisition or assembly step will resolve the gap. Document the affected baseline, the evidence and alternatives checked. A coordinator reviews the finding before applying a verdict. An installation problem, a failed command or a different estimate alone cannot establish a data barrier. See the [post-attempt rules](skills/check-replication-feasibility/references/assessment_rules.md#post-attempt-decisions).
 
-When a definition or historical coverage is uncertain, both skills use the [available-data review](skills/check-replication-feasibility/references/assessment_rules.md#available-data-review). Each [paper review](output/feasibility_reproduction/reviews/) or [package review](output/feasibility_execution/reviews/) records the proposed classification, sources, definition alternatives and checks on usable observations. Run `python3 scripts/feasibility_review.py check` to validate the reviews against the original assessments and baseline links.
+When a definition or historical coverage is uncertain, both skills use the [available-data review](skills/check-replication-feasibility/references/assessment_rules.md#available-data-review). Each [paper review](output/feasibility_reproduction/reviews/) or [author-code review](output/feasibility_execution/reviews/) records the proposed classification, sources, definition alternatives and checks on usable observations. Run `python3 scripts/feasibility_review.py check` to validate the reviews against the original assessments and baseline links.
 
 A review can recommend **Ready** with a shorter usable period. Preparation must still verify the actual inputs before a prepared run. Reproduction records the primary interpretation and reports alternative definitions separately. Original assessments, execution history and manual verdicts remain independent of the review helper.
 
@@ -67,11 +69,13 @@ python3 scripts/verify_current_outputs.py
 
 Each workflow gets one Git-ignored `index.json`. Its records contain the stable ID, repository-relative primary result path and SHA-256, sorted by ID. For a reproduction, the builder follows `accepted.json` and checks the outcome hash. `output/manifest.json` lists the workflow directories, indexes and counts found in this checkout. Rebuilding after adding a paper picks it up automatically. Use `rebuild_indexes.py --check` to detect stale indexes and `update_paper_catalog.py` to refresh catalog links.
 
-The paper catalog appears below Deliverables on the homepage and reads `docs/papers.jsonl` directly. The package and documentation reader uses a separate list of published filenames. After staging additions, renames or removals in those directories, run `python3 scripts/rebuild_site_inventory.py` and include `site/files.json` in the commit. Use `--check` to verify the list. To preview Pages locally, serve a public checkout with `python3 -m http.server --bind 127.0.0.1` and open `index.html#papers` through the server.
+The [flowchart](https://lutherbu.github.io/acctrepl/#deliverables) reads linked counts from the paper catalog. When the records change, update the counts in `flowchart.tex` and the screening and outcome labels in `index.html`. Branches in `site/flowchart.js` use the same step names as the LaTeX source. Build the PDF with `latexmk -pdf flowchart.tex`. Run `python3 -m unittest discover -s tests -p test_paper_site.py` to check the counts against the published records. With Playwright and Chromium available, the tests also compare the rendered chart with the LaTeX source and check the links.
+
+The paper catalog appears below Project deliverables on the homepage and reads `docs/papers.jsonl` directly. The package and documentation reader uses a separate list of published filenames. After staging additions, renames or removals in those directories, run `python3 scripts/rebuild_site_inventory.py` and include `site/files.json` in the commit. Use `--check` to verify the list. To preview Pages locally, serve a public checkout with `python3 -m http.server --bind 127.0.0.1` and open `index.html#papers` through the server.
 
 The homepage reads `site/progress.json`. The headline counts each paper once when at least one required analysis finishes successfully for the original sample period. The snapshot also records how many papers were attempted. Agreement with published estimates is evaluated separately.
 
-The two bars show feasibility by workflow and display the snapshot's UTC update time. The citation bar covers from-scratch reconstructions among 500 citation-ranked papers. The JAR bar counts a package once if its author code ran a required analysis or if newly written code ran one using that package's deposited data. The JAR cohort covers 158 packages. Colors identify the five feasibility classes, and stripes identify entries without a successful run under the corresponding workflow.
+The two bars show feasibility by workflow and display the snapshot's UTC update time. The citation bar covers from-scratch reconstructions among 500 citation-ranked papers. The JAR bar covers 158 papers. A paper counts once if a required analysis succeeded with author code or with newly written code using data from the paper’s supplements. Colors identify the five feasibility classes, and stripes identify entries without a successful run under the corresponding workflow.
 
 The homepage applies the project author's [manual verdicts](site/progress_overrides.json) to the assessed scopes. In the citation cohort, individual paper verdicts include manual exclusions under Blocked. For JAR, the existing cohort rule sets undetermined data availability to public acquisition before combining it with code readiness. The sample and model screens take precedence over earlier feasibility verdicts. For papers that pass both screens, explicit individual final classifications take precedence. The JSON snapshot reports how many entries in each class received a manual verdict. Execution counts always come from the run records.
 
@@ -85,7 +89,7 @@ The export helper writes one JSONL each for samples, models, both feasibility wo
 
 ## Paper inputs and licensed resources
 
-Both cohorts use `papers/pdf/<paper_id>.pdf` for the main article and `papers/parsed/<paper_id>.json` for its page-linked text. The catalog records each file's path and checksum. Use the catalog's paper ID for a JAR package that overlaps the citation cohort. Some local article copies are accepted manuscripts. The JAR importer, `scripts/import_jar_packages.py`, copies author-deposited materials into `papers/packages/` and selects volumes 51 through 58 inclusive by default. It groups supplements with the same DOI in the same paper folder under one package ID and preserves the original files. Article files and author deposits are supplied locally and are Git-ignored. Published tables, descriptive statistics, code and the bibliographic paper catalog are versioned. Install the relevant Python dependencies from [docs/requirements.txt](docs/requirements.txt).
+Both cohorts use `papers/pdf/<paper_id>.pdf` for the main article and `papers/parsed/<paper_id>.json` for its page-linked text. The catalog records each file's path and checksum. Use the catalog's paper ID for a JAR paper that overlaps the citation cohort. Some local article copies are accepted manuscripts. The JAR importer, `scripts/import_jar_packages.py`, copies author-deposited materials into `papers/packages/` and selects volumes 51 through 58 inclusive by default. It groups supplements with the same DOI in the same paper folder under one package ID and preserves the original files. Article files and author deposits are supplied locally and are Git-ignored. Published tables, descriptive statistics, code and the bibliographic paper catalog are versioned. Install the relevant Python dependencies from [docs/requirements.txt](docs/requirements.txt).
 
 ```sh
 python3 scripts/pdf_to_json.py --help
@@ -125,11 +129,11 @@ Published runs record the checksum of the catalog they used. Keep a copy if you 
 | [Check reproduction feasibility](skills/check-replication-feasibility/SKILL.md) | A sample record, model record and resource catalog |
 | [Prepare reproduction data](skills/prepare-reproduction-data/SKILL.md) | An original-period assessment, sample and baseline models. Author materials and the paper supply missing definitions, data or identifiers |
 | [Reproduce accounting models](skills/reproduce-accounting-models/SKILL.md) | The baseline model, sample, assessment, local resource catalog, authorized source data and [Stata notebook template](skills/reproduce-accounting-models/references/stata.template.ipynb) |
-| [Check execution feasibility](skills/check-execution-feasibility/SKILL.md) | The author archive, its bibliographic identity and a local resource catalog |
-| [Execute author analysis](skills/execute-author-analysis/SKILL.md) | A reviewed analysis scope and its author package |
-| [Replicate on an extended sample](skills/replicate-extended-samples/SKILL.md) | A completed reproduction or author execution, with its accepted input record where data were prepared, and sources supporting additional observations |
+| [Check author-code feasibility](skills/check-execution-feasibility/SKILL.md) | The archive of supplements, its bibliographic identity and a local resource catalog |
+| [Execute author code](skills/execute-author-analysis/SKILL.md) | A reviewed analysis scope, author code and required inputs |
+| [Replicate on an extended sample](skills/replicate-extended-samples/SKILL.md) | A completed reproduction or run of author code, with its accepted input record where data were prepared, and sources supporting additional observations |
 
-After checking reconstruction feasibility for a package with local data and no runnable author code, freeze any needed deposited files with `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir .local/deposit/PACKAGE_ID`. For an execution fallback, supply the accepted execution review using `--execution-review`. The [reproduction skill](skills/reproduce-accounting-models/SKILL.md) covers the build, independent review, and publication for this route.
+After checking reconstruction feasibility for a paper with local data and no runnable author code, freeze any needed deposited files with `python3 scripts/deposit_reproduction.py prepare --package-id PACKAGE_ID --work-dir .local/deposit/PACKAGE_ID`. For an execution fallback, supply the accepted execution review using `--execution-review`. The [reproduction skill](skills/reproduce-accounting-models/SKILL.md) covers the build, independent review, and publication for this route.
 
 To replay an `author_deposit` reconstruction, work in a private copy of its `attempt_01` folder. Keep the published tables intact for comparison. Read `work_item.json`, `design.md` and the source paths to identify the required inputs, local libraries and relative directories. Git omits private data, logs and empty folders. From the private working directory, create the folders the scripts use before starting SAS or Stata, for example with `mkdir -p data logs tables`. Some builds also use `private/data`. Restore the authorized inputs separately and check that relative paths for Stata packages resolve in the copy.
 
@@ -139,7 +143,7 @@ The runner stops on SAS exit code 1. A coordinator can review a completed prepar
 
 The repository excludes installed ado files. Make the required commands available on Stata’s search path before replay. For a project-local installation, use `output/reproductions/resources/ado/` and check that the notebook resolves this directory from its installed attempt folder.
 
-For a published author package, use its `local_inputs.json` to restore the minimum required data from an authorized ZIP. The recipe gives its expected archive checksum and exact members, including nested archives. It also identifies the template for each executable file. Running the materializer twice reuses verified inputs. This example stages a reviewed Stata plan without launching it.
+To replay a published run of author code, use its `local_inputs.json` to restore the minimum required data from an authorized ZIP. The recipe gives its expected archive checksum and exact members, including nested archives. It also identifies the template for each executable file. Running the materializer twice reuses verified inputs. This example stages a reviewed Stata plan without launching it.
 
 ```sh
 python3 scripts/materialize_execution_inputs.py --package-id jar-5b21d99d25c5
@@ -213,9 +217,9 @@ Results are published in [`output/reviews/`](output/reviews/); start with [`summ
 
 ## Publishing one paper
 
-After validation, use `python3 scripts/publish_record.py samples RECORD.json` or substitute `models`. For a reviewed author-package assessment, run `python3 scripts/publish_record.py feasibility_execution ASSESSMENT.json --item WORK_ITEM.json --review REVIEW.json` with the finalized patch proposal alongside the assessment. The command checks the review and source quotations before preparing the public files.
+After validation, use `python3 scripts/publish_record.py samples RECORD.json` or substitute `models`. For a reviewed author-code assessment, run `python3 scripts/publish_record.py feasibility_execution ASSESSMENT.json --item WORK_ITEM.json --review REVIEW.json` with the finalized patch proposal alongside the assessment. The command checks the review and source quotations before preparing the public files.
 
-To install a reviewed author execution, keep the replay recipe and its sibling `code/` templates together and run `python3 scripts/author_analysis_runs.py promote --campaign CAMPAIGN --package-id PACKAGE_ID --recipe RECIPE.json`. The command verifies the accepted plan, archive, input members and reviewed code, installs the package, and refreshes the workflow indexes. The controller’s `publish` command produces the private campaign summary.
+To install a reviewed run of author code, keep the replay recipe and its sibling `code/` templates together and run `python3 scripts/author_analysis_runs.py promote --campaign CAMPAIGN --package-id PACKAGE_ID --recipe RECIPE.json`. The command verifies the accepted plan, archive, input members and reviewed code, installs the package, and refreshes the workflow indexes. The controller’s `publish` command produces the private campaign summary.
 
 A `[redacted-path-…]` marker in saved evidence represents a filesystem location. A package’s `publication_receipt.json` binds edited files to their original and distributed SHA-256 digests. For edited source quotations it also records the source digest, line range and both quote digests. The controller retains the working evidence privately. Executable paths needed for replay use repository-relative paths, configuration or template substitution.
 

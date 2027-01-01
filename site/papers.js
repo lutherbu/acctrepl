@@ -2,6 +2,7 @@ import {asset, count, disclosure, element as el, facts, link, loadText, route, w
 import {fileActions, fileTree, jsonTree, previewFile} from "./files.js";
 import {summaries} from "./results.js";
 import {showCohortProgress} from "./progress.js";
+import {showFlowchart} from "./flowchart.js";
 
 const main = document.querySelector("#content");
 const site = new URL("./", document.baseURI);
@@ -157,6 +158,7 @@ function resolveReference(href, sourcePath, files, currentPackage) {
   if (href.startsWith("#")) return href;
   // The README links to the hosted catalog for people reading it on GitHub.
   if (href === "https://lutherbu.github.io/acctrepl/#papers") return route();
+  if (href === "https://lutherbu.github.io/acctrepl/#deliverables") return "index.html#deliverables";
   let url;
   try {
     url = new URL(href, new URL(asset(sourcePath), site));
@@ -173,7 +175,7 @@ function resolveReference(href, sourcePath, files, currentPackage) {
   }
   const workflow = workflows.find(w => [`output/${w.id}/packages/`, `output/${w.id}/records/`].includes(path));
   if (workflow) return route({workflow: workflow.id});
-  if (["docs/papers.csv", "docs/papers.jsonl", "utils/review.html", "utils/filter.html", "utils/verdict.html", "index.html"].includes(path)) {
+  if (["docs/papers.csv", "docs/papers.jsonl", "flowchart.pdf", "flowchart.tex", "utils/review.html", "utils/filter.html", "utils/verdict.html", "index.html"].includes(path)) {
     return asset(path) + url.search + url.hash;
   }
   return null;
@@ -190,7 +192,9 @@ async function documentation(path) {
   if (!files.documents.includes(path)) throw new Error("This document is outside the published guide.");
   const nav = el("nav", "doc-menu", el("h2", "", "Documentation"));
   nav.setAttribute("aria-label", "Guides");
-  for (const [file, label] of [["README.md", "Project README"], ...workflows.map(w => [reference(w), w.name])]) {
+  const guides = [["README.md", "Project README"], ...workflows.map(w => [reference(w), w.name]),
+    ["skills/link-reported-results/SKILL.md", "Link reported results"]];
+  for (const [file, label] of guides) {
     const a = link(label, route({doc: file}));
     if (file === path) a.setAttribute("aria-current", "page");
     nav.append(a);
@@ -214,7 +218,7 @@ function overview(row) {
       ["OpenAlex citations", row.cited_by_count != null ? count(row.cited_by_count) : null],
       ["Field-weighted citation impact", row.fwci], ["Journal citation rank", row.rank_in_journal]]));
   for (const unit of row.jar_packages || []) {
-    panel.append(el("h3", "", "Author package"), facts([["Package ID", unit.package_id], ["Archive", archiveName(unit)]]));
+    panel.append(el("h3", "", "JAR supplements"), facts([["Archive ID", unit.package_id], ["Archive", archiveName(unit)]]));
     for (const note of unit.identity_notes || []) panel.append(el("p", "", note));
   }
   return panel;
@@ -352,17 +356,19 @@ async function start() {
   }
   if (params.has("paper")) return paper(rows, params);
   // These counts describe the full catalog, including reports of failed attempts.
+  const totals = new Map(workflows.map(w => [w.id, count(rows.filter(row => row[w.field]).length)]));
   for (const label of document.querySelectorAll("[data-workflow-count]")) {
-    const workflow = workflowById(label.dataset.workflowCount);
-    label.textContent = count(rows.filter(row => row[workflow.field]).length);
+    label.textContent = totals.get(label.dataset.workflowCount);
   }
+  showFlowchart(totals);
   catalog(rows);
   await chartsReady;
   // The browser can reach the fragment before the list gives the page its full height.
   const requestedCatalog = location.hash === "#papers" ||
     (!location.hash && [...formFields, "page"].some(key => params.has(key)));
-  if (requestedCatalog && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") {
-    requestAnimationFrame(() => section.scrollIntoView({behavior: "instant"}));
+  const target = requestedCatalog ? section : location.hash === "#deliverables" && document.getElementById("deliverables");
+  if (target && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") {
+    requestAnimationFrame(() => target.scrollIntoView({behavior: "instant"}));
   }
 }
 

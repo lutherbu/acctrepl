@@ -8,7 +8,7 @@ const legacyLabels = {
   no_observed_data_required: "No observed data required",
   unclassified: "Outside classification",
 };
-const titles = {cited: "Citation-selected papers · from-scratch reconstructions", jar: "JAR packages"};
+const titles = {cited: "Citation-selected papers · from-scratch reconstructions", jar: "JAR papers · author code and reconstruction"};
 const percent = new Intl.NumberFormat("en-US", {style: "percent", maximumFractionDigits: 1});
 
 function showProjectTotals(project) {
@@ -67,7 +67,7 @@ function cohortChart(id, data, contract) {
   table.setAttribute("aria-label", title + " by " + heading.toLowerCase() + " and execution");
   const note = id === "cited"
     ? "Each executed paper ran independently reconstructed code for the original period."
-    : "A package counts as executed when a required analysis succeeds using the authors’ code or newly written code with data from that package.";
+    : "A JAR paper counts as executed when a required analysis succeeds using author code or newly written code with data from the paper’s supplements.";
   const figure = el("figure", "cohort-chart", caption, track, table, el("p", "cohort-note", note));
   figure.dataset.cohort = id;
   return figure;

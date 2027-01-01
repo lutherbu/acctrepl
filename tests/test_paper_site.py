@@ -1,4 +1,5 @@
 """Check the public Pages inventory and its reader under a project-site URL."""
+from collections import Counter
 import csv
 from datetime import datetime
 from functools import partial
@@ -15,7 +16,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 from scripts.rebuild_site_inventory import inventory
-from scripts import site_progress
+from scripts import sample_scope, site_progress
 from scripts.site_progress import cohort_progress
 from scripts.update_paper_catalog import RESULT_FIELDS, read_jsonl
 from test_reviewer import BROWSER, HAS_PLAYWRIGHT, ROOT
@@ -25,7 +26,99 @@ def tracked_files(root=ROOT):
     return set(subprocess.check_output(['git', 'ls-files', '-z'], cwd=root).decode().split('\0')) - {''}
 
 
+def flowchart_source():
+    """The standalone print chart names its counts, nodes and branch junctions."""
+    source = re.sub(r'%[^\n]*', '', (ROOT/'flowchart.tex').read_text())
+    counts = {name: int(value) for name, value in re.findall(r'\\newcommand\{\\(\w+)\}\{(\d+)\}', source)}
+    return counts, source.split(r'\begin{tikzpicture}', 1)[1]
+
+
 class InventoryTests(unittest.TestCase):
+    def test_flowchart_static_counts_match_latex(self):
+        """Compare the numbers present before JS supplies the linked catalog counts."""
+        counts, drawing = flowchart_source()
+        html = (ROOT/'index.html').read_text().split('id="workflow-chart"', 1)[1].split('</figure>', 1)[0]
+        boxes = re.findall(r'<div data-node="(\w+)"[^>]*>(.*?)</div>', html, re.S)
+        steps = re.findall(r'\\node\[[^\]]+\]\s+\((\w+)\) at ', drawing)
+        self.assertCountEqual(steps, [name for name, _ in boxes] + re.findall(r'data-review="(\w+)"', html))
+        # Check each location in reading order. Equal totals on different branches
+        # must stay tied to their own named quantities when the records change.
+        labels = {
+            'samples': ['Cited', 'Journal', 'Overlap'], 'archive': ['Archival'],
+            'manual': ['ScreenedOut'], 'baseline': ['Baseline'],
+            'na': ['NotApplicable', 'Nonarchival', 'NoBaseline'], 'screen': ['AuthorCodeChecks', 'DirectChecks'],
+            'reproductions': ['DirectReproductions', 'Referred', 'Reproduced'], 'executions': ['Executions'],
+            'blocked': ['LateBlocked', 'NoAttempt', 'RunBlocked'], 'original': ['Analyzed', 'Attempts', 'Analyzed'],
+            'extended': ['Extended', 'Full', 'Partial'],
+            'remaining': ['NotExtended', 'ExtensionBlocked', 'NoAdded', 'ExtensionNA', 'Failed'],
+        }
+        for key, body in boxes:
+            with self.subTest(stage=key):
+                text = re.sub(r'<[^>]*>', ' ', body)
+                self.assertEqual([int(n) for n in re.findall(r'\b\d+\b', text)],
+                                 [counts[name] for name in labels.get(key, [])])
+
+    def test_flowchart_counts_match_published_studies(self):
+        rows = {row['paper_id']: row for row in read_jsonl(ROOT/'docs/papers.jsonl')}
+
+        def linked(field):
+            return {key for key, row in rows.items() if row[field]}
+
+        def record(key, field):
+            return json.loads((ROOT/rows[key][field]).read_bytes())
+
+        papers = set(rows)
+        cited = {key for key, row in rows.items() if 'top_100_cited' in row['cohorts']}
+        jar = linked('jar_packages')
+        self.assertEqual(cited | jar, papers)
+        self.assertEqual(linked('sample_path'), papers)
+        excluded = {key for key in papers if sample_scope.excluded(record(key, 'sample_path'))}
+        archival = papers - excluded
+        models = linked('model_path')
+        self.assertLessEqual(models, archival)
+        manual = archival - models
+        self.assertLessEqual(manual, set(site_progress.read_overrides(ROOT)['cited']['ids_by_verdict']['blocked']))
+        no_baseline = {key for key in models if sample_scope.no_regression(record(key, 'model_path'))}
+        baseline = models - no_baseline
+        author = linked('feasibility_execution_path')
+        direct = baseline - jar
+        checks = linked('feasibility_reproduction_path')
+        self.assertEqual(author, baseline & jar)
+        self.assertEqual(checks | author, baseline)
+        self.assertEqual(len(checks & author), 1)
+        reproductions = linked('reproduction_path')
+        executions = linked('execution_path')
+        self.assertFalse(reproductions & executions)
+        self.assertLessEqual(executions, author)
+        attempts = reproductions | executions
+        self.assertLessEqual(attempts, baseline)
+        reproduced = {key for key in reproductions if site_progress._reconstruction_ran(record(key, 'reproduction_path'))}
+        for key in executions:
+            review = (ROOT/rows[key]['execution_path']).with_name('review.json')
+            self.assertTrue(site_progress._author_ran(record(key, 'execution_path'), json.loads(review.read_bytes())), key)
+        analyzed = reproduced | executions
+        self.assertEqual(linked('replication_path'), analyzed)
+        outcomes = Counter()
+        for key in analyzed:
+            report = record(key, 'replication_path')
+            self.assertEqual(report['years'], 5, key)
+            outcomes[report['outcome']] += 1
+        extended = outcomes['extended_full'] + outcomes['extended_partial']
+        counts, _ = flowchart_source()
+        self.assertEqual(counts, dict(
+            TotalPapers=len(papers), Cited=len(cited), Journal=len(jar), Overlap=len(cited & jar),
+            Nonarchival=len(excluded), Archival=len(archival), ScreenedOut=len(manual), Models=len(models),
+            NoBaseline=len(no_baseline), NotApplicable=len(excluded | no_baseline), Baseline=len(baseline),
+            DirectChecks=len(direct), AuthorCodeChecks=len(author), ReproductionChecks=len(checks),
+            WithPrep=len(linked('preparation_path')), NoAttempt=len(baseline - attempts),
+            DirectReproductions=len(direct & reproductions), Referred=len(author & reproductions),
+            Reproductions=len(reproductions), Executions=len(executions), Attempts=len(attempts),
+            RunBlocked=len(reproductions - reproduced), Reproduced=len(reproduced),
+            LateBlocked=len(baseline - analyzed), Analyzed=len(analyzed), Extended=extended,
+            Full=outcomes['extended_full'], Partial=outcomes['extended_partial'], NotExtended=len(analyzed) - extended,
+            ExtensionBlocked=outcomes['blocked'], NoAdded=outcomes['no_added_observations'],
+            ExtensionNA=outcomes['not_applicable'], Failed=outcomes['failed']))
+
     def test_publication_and_catalog_coverage(self):
         files = tracked_files()
         published = json.loads((ROOT/'site/files.json').read_bytes())
@@ -348,7 +441,7 @@ class PaperBrowserTests(unittest.TestCase):
         site_assets = {f.relative_to(ROOT).as_posix() for f in (ROOT/'site').rglob('*') if f.is_file()}
         files = tracked_files()
         cls.server.public_files = {p for p in files if p.startswith(('docs/', 'output/', 'skills/', 'utils/'))}
-        cls.server.public_files.update(site_assets | {'index.html', 'README.md', 'LICENSE'})
+        cls.server.public_files.update(site_assets | {'index.html', 'README.md', 'LICENSE', 'flowchart.pdf', 'flowchart.tex'})
         cls.base = f'http://127.0.0.1:{cls.server.server_port}/acctrepl/'
         Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.addClassCleanup(cls.server.server_close)
@@ -374,6 +467,109 @@ class PaperBrowserTests(unittest.TestCase):
     def visit(self, **params):
         self.page.goto(self.base+'index.html?'+urlencode(params))
 
+    def test_interactive_flowchart_matches_latex(self):
+        counts, source = flowchart_source()
+
+        def printed(text):
+            # Ignore line breaks and font commands, preserving the words and the order of numbers.
+            text = re.sub(r'\\\\(?:\[\d+pt\])?', ' ', text)
+            text = re.sub(r'\\(?:head|subline|textbf|textit)\b', '', text)
+            text = re.sub(r'\\(\w+)', lambda m: str(counts[m[1]]), text)
+            return ' '.join(text.replace('{', '').replace('}', '').split())
+
+        nodes = re.findall(r'\\node\[([^\]]+)\]\s+\((\w+)\) at \([^)]+\)\s+\{(.*?)\};', source, re.S)
+        self.page.goto(self.base+'#deliverables')
+        chart = self.page.locator('#workflow-chart')
+        chart.locator('.flow-lines [data-from]').first.wait_for(state='attached')
+        self.assertIn(chart.get_attribute('aria-label'), source)
+        self.assertIn(chart.locator('.flow-review > p').inner_text(), source)
+        self.assertNotRegex(chart.inner_text(), r'(?i)author[- ]package')
+        parts = chart.locator('[data-node], [data-review]').evaluate_all("""els => els.map(el => [
+            el.dataset.node || el.dataset.review,
+            el.querySelector('h3, h4, strong')?.innerText || el.innerText,
+            el.querySelector('.flow-count')?.innerText || '',
+            el.querySelector('p')?.innerText || '',
+            el.matches('.flow-end') ? 'endbox' : el.matches('.flow-question') ? 'question' : 'box'
+        ])""")
+        self.assertCountEqual([name for _, name, _ in nodes], [row[0] for row in parts])
+        web = {key: (title, count, note, shape) for key, title, count, note, shape in parts}
+        for style, key, body in nodes:
+            with self.subTest(stage=key):
+                title, count, note, shape = web[key]
+                self.assertEqual(shape, style.split(',')[0])
+                # The web chart separates each skill link from its catalog link.
+                if key == 'samples':
+                    title += ' for'
+                elif key in ('executions', 'reproductions'):
+                    title = ''  # The print heading is the linked count itself.
+                elif key in ('feasibility_execution', 'replications'):
+                    expected = counts['AuthorCodeChecks' if key == 'feasibility_execution' else 'Analyzed']
+                    self.assertEqual(count, f'{expected} papers assessed')
+                    count = ''  # Repeated on the web for navigation.
+                self.assertEqual(' '.join(f'{title} {count} {note}'.split()), printed(body))
+
+        # Named junctions such as archive-selection belong to the upstream node.
+        arrows = []
+        reviews = []
+        for kind, both, path in re.findall(r'\\draw\[(flow|review)(,<->)?\]([^;]*);', source):
+            names = re.findall(r'\((\w+)', path)
+            label = re.search(r'node\[[^\]]+\]\{(.*?)\}', path)
+            if kind == 'review':
+                reviews.append((names[0], names[-1]))
+            else:
+                arrows.append([names[0], names[-1], bool(both), printed(label[1]) if label else ''])
+        lines = chart.locator('.flow-lines [data-from]').evaluate_all("""els => els.map(el => [
+            el.dataset.from, el.dataset.to, el.querySelector('path').hasAttribute('marker-start'), el.textContent
+        ])""")
+        self.assertCountEqual(lines, arrows)
+        self.assertIn(['executions', 'blocked', False, ''], lines)
+        steps = chart.locator('[data-review]').evaluate_all('els => els.map(e => e.dataset.review)')
+        self.assertEqual(list(zip(steps, steps[1:])), reviews)
+
+    def test_flowchart_navigation_and_layout(self):
+        self.page.goto(self.base+'#deliverables')
+        chart = self.page.locator('#workflow-chart')
+        chart.wait_for()
+        self.page.wait_for_function('Math.abs(document.querySelector("#deliverables").getBoundingClientRect().top) < 2')
+        cards = self.page.locator('#workflow-cards')
+        self.assertTrue(cards.is_hidden())
+        self.assertEqual(chart.locator('.flow-skill').count(), len(RESULT_FIELDS))
+        for link in cards.locator('a').all():
+            href = link.get_attribute('href')
+            self.assertEqual(chart.locator(f'a[href="{href}"]').count(), 1, href)
+        for link in chart.locator('a[href*="SKILL.md"]').all():
+            path = parse_qs(urlsplit(link.get_attribute('href')).query)['doc'][0]
+            self.assertIn(path, self.inventory['documents'])
+        for width in [1600, 900, 768, 390, 320, 1280]:
+            with self.subTest(width=width):
+                self.page.set_viewport_size({'width': width, 'height': 900})
+                self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                self.assertEqual(chart.locator('.flow-lines').is_visible(), width >= 900)
+                boxes = chart.locator('[data-node], [data-review]').evaluate_all(
+                    'els => els.map(el => el.getBoundingClientRect().toJSON())')
+                for i, a in enumerate(boxes):
+                    for b in boxes[i+1:]:
+                        self.assertTrue(a['bottom'] <= b['top'] or b['bottom'] <= a['top'] or
+                                        a['right'] <= b['left'] or b['right'] <= a['left'], (a, b))
+        self.page.get_by_role('button', name='Cards', exact=True).click()
+        self.assertTrue(cards.is_visible())
+        self.page.get_by_role('button', name='Flowchart', exact=True).click()
+        self.assertTrue(chart.is_visible())
+        chart.locator('[data-node="executions"] .flow-skill').click()
+        self.page.locator('.prose h1').wait_for()
+        self.assertEqual(parse_qs(urlsplit(self.page.url).query)['doc'], ['skills/execute-author-analysis/SKILL.md'])
+        self.page.go_back()
+        chart.locator('[data-node="executions"] .flow-count').click()
+        total = sum(bool(row.get('execution_path')) for row in self.rows)
+        self.page.get_by_role('heading', name=f'{total} catalog records', exact=True).wait_for()
+        self.assertEqual(self.page.locator('#filter-workflow').input_value(), 'executions')
+        chart.get_by_role('link', name='Review method').click()
+        self.page.locator('#review-the-published-numbers').wait_for()
+        self.page.go_back()
+        chart.get_by_role('link', name='Link reported results skill').click()
+        self.page.locator('.prose h1').wait_for()
+        self.assertEqual(self.page.locator('.doc-menu [aria-current]').inner_text(), 'Link reported results')
+
     def test_homepage_links_and_responsive_alignment(self):
         self.page.goto(self.base)
         papers = self.page.locator('#papers')
@@ -393,7 +589,7 @@ class PaperBrowserTests(unittest.TestCase):
             label = self.page.locator(f'#deliverables [data-workflow-count="{workflow}"]')
             self.assertEqual(label.text_content(), f'{total:,}')
         overlap = sum('top_100_cited' in row['cohorts'] and bool(row['jar_packages']) for row in self.rows)
-        self.assertIn(f"{progress['cited']['total']} top-cited papers + {progress['jar']['total']} JAR packages "
+        self.assertIn(f"{progress['cited']['total']} top-cited papers + {progress['jar']['total']} JAR papers "
                       f"− {overlap} overlaps", summary.inner_text())
         for width in [1600, 390]:
             self.page.set_viewport_size({'width': width, 'height': 900})
@@ -401,7 +597,10 @@ class PaperBrowserTests(unittest.TestCase):
             self.assertAlmostEqual(stats['x']*2 + stats['width'], width, delta=1)
             first, second = [box.bounding_box() for box in summary.locator('.stat').all()]
             self.assertEqual(first['y'] == second['y'], width == 1600)
-        cards = self.page.locator('#deliverables article')
+        self.page.get_by_role('button', name='Cards', exact=True).click()
+        cards = self.page.locator('#workflow-cards article')
+        self.assertTrue(cards.first.is_visible())
+        self.assertFalse(self.page.locator('#workflow-chart').is_visible())
         for i, workflow, skill in [(3, 'reproductions', 'reproduce-accounting-models'),
                                    (4, 'feasibility_execution', 'check-execution-feasibility')]:
             self.assertEqual(cards.nth(i).locator('.number').inner_text(), f'{i+1:02}')
@@ -480,6 +679,11 @@ class PaperBrowserTests(unittest.TestCase):
         self.addCleanup(context.close)
         page = context.new_page()
         page.goto(self.base+'index.html#papers')
+        self.assertTrue(page.locator('#workflow-cards').is_visible())
+        for ext in ['pdf', 'tex']:
+            path = 'flowchart.' + ext
+            self.assertTrue(page.locator(f'#deliverables a[href="{path}"][download]').is_visible())
+            self.assertEqual(page.request.get(self.base+path).body(), (ROOT/path).read_bytes())
         catalog = page.locator('#papers')
         self.assertIn('Enable JavaScript', catalog.inner_text())
         for label in ['CSV', 'JSONL']:
@@ -507,7 +711,7 @@ class PaperBrowserTests(unittest.TestCase):
             with self.subTest(cohort=cohort):
                 self.assertTrue(chart.locator('figcaption').is_visible())
                 if cohort == 'jar':
-                    self.assertIn('the authors’ code or newly written code with data from that package',
+                    self.assertIn('author code or newly written code with data from the paper’s supplements',
                                   chart.locator('.cohort-note').inner_text())
                 rows = chart.locator('.cohort-table tbody tr[data-category]')
                 rows.first.wait_for(state='attached')

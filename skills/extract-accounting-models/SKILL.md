@@ -13,7 +13,7 @@ Use variable-centered schema 3.0 in [output.schema.json](references/output.schem
 
 Use supplied input paths literally. A worklist's `reading_json` may be a verified reading outside `papers/parsed`; never reconstruct its path from the paper ID. Hash and validate the assigned version.
 
-After validating a nonempty baseline inventory, send JAR packages to [execution feasibility](../check-execution-feasibility/SKILL.md) and citation-ranked studies to [reconstruction feasibility](../check-replication-feasibility/SKILL.md). For an overlap, share this model record across both routes.
+After validating a nonempty baseline inventory, send JAR papers to [author-code feasibility](../check-execution-feasibility/SKILL.md) and citation-ranked studies to [reconstruction feasibility](../check-replication-feasibility/SKILL.md). For an overlap, share this model record across both routes.
 
 ## Scope
 

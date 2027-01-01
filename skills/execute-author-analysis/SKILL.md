@@ -1,9 +1,9 @@
 ---
 name: execute-author-analysis
-description: Execute an assigned, feasibility-reviewed branch of an author-provided accounting replication package in a reviewed working copy, recording source-supported edits, the approved execution mode, runtime evidence and result-comparison limits.
+description: Execute the assigned, feasibility-reviewed branch of the author code in a reviewed working copy, recording source-supported edits, the approved execution mode, runtime evidence and result-comparison limits.
 ---
 
-# Execute author analysis
+# Execute author code
 
 Check the sample and model records before starting. Resolve the paper ID through the catalog’s package entry before opening the deposit. Stop at N/A if the sample has `uses_archival_data: false` or a completed model extraction reports `status: no_baseline_regression` with `models: []`. Keep the record that established N/A and create no downstream record. Hold missing, unreadable or incomplete extractions for review. For mixed methods, use only the archival baseline.
 

@@ -1,6 +1,6 @@
 # Assessment and proposal rules
 
-Assess the supplied author-package variant, not an independently rebuilt model.
+Assess the supplied version of the author code and inputs. Keep independent reconstruction outside this assessment.
 Use the frozen work item and its output header. Full pipeline is mandatory;
 analysis-only is a separate scope when the authors supply usable inputs and code
 for that route. A complete analysis-only route cannot make full pipeline ready.

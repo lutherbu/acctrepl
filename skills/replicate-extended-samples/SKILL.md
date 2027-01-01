@@ -1,6 +1,6 @@
 ---
 name: replicate-extended-samples
-description: Replay previously executed accounting studies on a pooled sample spanning the original period and additional years, using current local data and accepted code. Use for an assigned reconstruction or author-package branch when temporal generalization is the question.
+description: Replay previously executed accounting studies on a pooled sample spanning the original period and additional years, using current local data and accepted code. Use for an assigned reconstruction or author-code branch when temporal generalization is the question.
 ---
 
 # Replicate on an extended sample
