@@ -1,9 +1,11 @@
 """The match rule and the comparison arithmetic of the script-based review."""
+import json
 import math
 
 import pytest
 
 from scripts import review_compare as C
+from scripts.review import far_off
 
 ONE = C.check_rules({'p': [0.1], 'coef_tolerance': None})
 MANY = C.check_rules({'p': [0.05, 0.01, 0.1]})
@@ -151,6 +153,32 @@ def test_clustering(clusters, command, labels, verdict):
     (['industry'], 'mean x', 'unclear')])
 def test_fixed_effects(effects, command, verdict):
     assert C.specification(model(effects=effects), fit(command))['fixed effects'][0] == verdict
+
+
+def test_a_reading_of_the_code_settles_a_difference_until_the_code_changes(tmp_path):
+    (tmp_path / 'build.sas').write_text('t = fyear;')
+    cell = 'reghdfe y x, absorb(sic2 t)'
+    reading = {'cell_id': 'c', 'check': 'fixed effects', 'paper': 'industry, year', 'stata': 'sic2 t', 'result': 'same',
+               'reason': 't is the fiscal year', 'code_sha256': C.code_hash(cell, tmp_path)}
+    file = tmp_path / C.SPECIFICATION_CHECKS
+    file.parent.mkdir(parents=True)
+    file.write_text(json.dumps({'papers': {'P': {'readings': [reading]}}}))
+    saved = C.specification_readings(tmp_path, 'P', {'c': cell}, tmp_path)['c', 'fixed effects']
+    assert C.with_reading('unclear', 'industry, year', 'sic2 t', saved) == 'same, read in the code'
+    assert C.with_reading('same', 'industry, year', 'sic2 t', saved) == 'same'
+    assert C.with_reading('different', 'industry, year, state', 'sic2 t', saved) == 'different'      # the record changed
+    assert C.with_reading('different', 'industry, year', 'sic2 t', None) == 'different'
+    assert not C.specification_readings(tmp_path, 'P', {'c': cell + ' vce(robust)'}, tmp_path)
+    assert not C.specification_readings(tmp_path, 'Q', {'c': cell}, tmp_path)
+    (tmp_path / 'build.sas').write_text('t = month;')
+    assert not C.specification_readings(tmp_path, 'P', {'c': cell}, tmp_path)
+
+
+def test_far_off_lists_passes_of_another_size():
+    row = {'quantity': 'coefficient', 'research_interest': 'True', 'outcome': 'pass'}
+    found = far_off([row | {'ratio': '25.9'}, row | {'ratio': '0.0352'}, row | {'ratio': '9.9'}, row | {'ratio': ''}, row | {'ratio': '0.0'},
+                     row | {'ratio': '40', 'outcome': 'fail: not significant'}, row | {'ratio': '40', 'research_interest': 'False'}])
+    assert [r['times'] for r in found] == ['26 times larger', '28 times smaller']
 
 
 def auxiliary(pid, label, text):

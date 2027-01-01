@@ -1,5 +1,6 @@
 """Compare published and reproduced numbers through saved links, and apply the match rule. Makes no model calls."""
 from collections import Counter
+import hashlib
 import json
 from math import sqrt
 from pathlib import Path
@@ -11,6 +12,7 @@ from scripts import review_execution as execution
 from scripts.review_extraction import N_LABEL, R2_LABEL, STEMS, cells, clean, digits, negative, r2_kind, rows_of, typed_statistics
 
 LINKS = Path('output/reviews/links')
+SPECIFICATION_CHECKS = Path('output/reviews/specification_checks.json')
 UNITS = 'units differ by an unknown factor'
 UNTESTED = 'the paper prints no test for any row of this column'
 UNTESTED_ROW = 'the paper tests another row of this variable, not this one'
@@ -349,6 +351,26 @@ def specification(model, fit, labels=None):
     return out
 
 
+def code_hash(code, folder):
+    """Identifies the Stata cell and the data build behind it; a reading of the code lapses when either changes."""
+    build = Path(folder) / 'build.sas'
+    return hashlib.sha256(code.encode() + b'\0' + (build.read_bytes() if build.is_file() else b'')).hexdigest()
+
+
+def specification_readings(root, paper_id, cells_, folder):
+    """Saved readings of the code, by cell and check, for differences that names alone cannot settle."""
+    path = Path(root) / SPECIFICATION_CHECKS
+    found = json.loads(path.read_text())['papers'].get(paper_id, {}).get('readings', []) if path.is_file() else []
+    return {(r['cell_id'], r['check']): r for r in found if r['cell_id'] in cells_ and r['code_sha256'] == code_hash(cells_[r['cell_id']], folder)}
+
+
+def with_reading(verdict, paper, stata, reading):
+    """The reading's result, if it is about this same pair of specifications."""
+    if verdict in ('different', 'unclear') and reading and (reading['paper'], reading['stata']) == (paper, stata):
+        return reading['result'] + ', read in the code'
+    return verdict
+
+
 def unit_factor(rows):
     """A constant factor such as 100 across a fit's rows is probably a unit difference."""
     from math import log10
@@ -381,6 +403,7 @@ def compare(paper_id, root, rules, grades=None, store=None):
         meanings[name] = {k: [*given.get(k, []), defined.get(k, '')] for k in {*given, *defined}}
         for k, v in execution.data_labels(execution.data_files(cells_[name], folder)).items():
             meanings[name].setdefault(k, []).append(v)
+    checked = specification_readings(root, paper_id, cells_, folder)
     def partner(model_id, result_set_id):
         fit = next((f for f in fits if (f['model_id'], f['result_set_id']) == (model_id, result_set_id) and not f.get('blocked_reason')), None)
         link = fit and links.get((model_id, result_set_id, fit.get('linked_table', fit['table_basename'])))
@@ -499,7 +522,8 @@ def compare(paper_id, root, rules, grades=None, store=None):
                     'all_pass': every['pass'], 'all_tested': sum(n for k, n in every.items() if k == 'pass' or k.startswith('fail')),
                     'unit_factor': factor, 'published_n': model['sample_size'], 'reproduced_n': chosen['scalars'].get('N')}
         for name, (verdict, paper, stata) in (specification(model, chosen, meanings.get(fit['cell_id'])) if not fit.get('stored') else {}).items():
-            summary |= {name: verdict, name + ' in paper': paper, name + ' in Stata': stata}
+            summary |= {name: with_reading(verdict, paper, stata, checked.get((fit['cell_id'], name))), name + ' in paper': paper,
+                        name + ' in Stata': stata}
         verdict, summary['judged_on'] = settle(focal, same_way)
         if tested and link.get('tests'):
             summary['judged_on'] = 'joint or difference tests'

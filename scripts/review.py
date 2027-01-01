@@ -232,6 +232,17 @@ def table(header, rows):
     return ['| ' + ' | '.join(header) + ' |', '|' + '---|' * len(header)] + ['| ' + ' | '.join(map(str, r)) + ' |' for r in rows] + ['']
 
 
+def far_off(numbers, times=10):
+    """Research-interest coefficients that pass on direction and p although their size differs by `times` or more."""
+    found = []
+    for r in numbers:
+        if r['quantity'] == 'coefficient' and r['research_interest'] == 'True' and r['outcome'] == 'pass' and r['ratio']:
+            ratio = abs(float(r['ratio']))
+            if ratio >= times or 0 < ratio <= 1 / times:
+                found.append(r | {'times': f'{ratio:.0f} times larger' if ratio > 1 else f'{1 / ratio:.0f} times smaller'})
+    return found
+
+
 def summary(root, queue, size):
     folder = root / OUT
     lines = ['# Review summary', '', f"Written {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by `scripts/review.py`. No model calls.", '']
@@ -263,6 +274,12 @@ def summary(root, queue, size):
             lines += ['Regressions that the paper describes in more than one way:', '']
             lines += table(['Paper', 'Column', 'Main reading', 'Other readings', 'Verdict depends on it'],
                            [[f['paper_id'], f['result_set_id'], f['result'], f['other_readings'].replace(' | ', '<br>'), f['depends_on_reading']] for f in other])
+        if far := far_off(numbers):
+            verdicts = {(f['paper_id'], f['model_id'], f['result_set_id']): f['result'] for f in fits}
+            lines += ['Coefficients that pass on direction and p although their size is at least 10 times off (information only, no effect on the verdict):', '']
+            lines += table(['Paper', 'Column', 'Coefficient', 'Published', 'Reproduced', 'Size', 'Regression'],
+                           [[r['paper_id'], r['result_set_id'], r['label'], f"{float(r['published']):.4g}", f"{float(r['reproduced']):.4g}", r['times'],
+                             verdicts[r['paper_id'], r['model_id'], r['result_set_id']]] for r in far])
         methods = Counter(r['method'] for r in numbers if r['quantity'] == 'coefficient')
         drafted = methods.pop('drafted', 0)
         lines += [f'Links: {sum(methods.values())} rows settled by script, {drafted} drafted by a model and checked by script.', '']
