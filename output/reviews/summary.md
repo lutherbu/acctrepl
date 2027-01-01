@@ -1,6 +1,6 @@
 # Review summary
 
-Written 2027-01-01 04:26 UTC by `scripts/review.py`. No model calls.
+Written 2027-01-01 04:45 UTC by `scripts/review.py`. No model calls.
 
 ## 1. Extraction against the parsed paper
 
@@ -12,7 +12,7 @@ Written 2027-01-01 04:26 UTC by `scripts/review.py`. No model calls.
 
 ## 2. Reruns
 
-628 fits rerun from the supplied data, 628 clean, 15 with a table that differs from the published one.
+628 fits rerun from the supplied data, 628 clean, 2 with a table that differs from the published one.
 
 ## 3. Published against reproduced
 
@@ -91,8 +91,7 @@ Not listed because there is nothing to settle:
 | Cases | Count |
 |---|---|
 | coefficients for which the paper prints no test | 349 |
-| regressions whose regenerated table differs only by rounding | 14 |
-| regressions whose regenerated table differs for a known reason (`specification_checks.json`) | 1 |
+| regressions whose regenerated table differs only by rounding | 2 |
 | regressions in which most coefficients differ by the same factor, probably units; the match rule ignores size (`unit_factor` in `fits.csv`) | 1 |
 | coefficients that the text of the paper calls insignificant although its table leaves p < 0.1 possible | 6 |
 | coefficients without a star in a table whose weakest star stands for less than 10%; they count as insignificant, but p could still be below 0.1 | 3 |
@@ -114,3 +113,4 @@ Not listed because there is nothing to settle:
 | 2027-01-01 04:24 | 20685 | 0 | 1 |
 | 2027-01-01 04:25 | 20685 | 0 | 0 |
 | 2027-01-01 04:26 | 20685 | 0 | 0 |
+| 2027-01-01 04:45 | 20685 | 0 | 0 |

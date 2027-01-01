@@ -17,6 +17,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import csv
 from datetime import datetime, timezone
+import hashlib
 import importlib.util
 import json
 from multiprocessing import Pool
@@ -31,6 +32,7 @@ from scripts import review_compare, review_execution, review_extended, review_ex
 
 OUT, RULES = Path('output/reviews'), Path('scripts/review_rules.json')
 PDF_CHECKS = Path('output/reviews/pdf_checks.json')
+EXPLAINED = Path('output/reviews/extended_checks.json')
 SETTLED = {extraction.VERIFIED, extraction.INCLUDED, extraction.OMITTED, extraction.CONFIRMED}
 SOURCE = {extraction.UNREADABLE}
 
@@ -370,12 +372,21 @@ def step_extended(root, papers, workers, timeout, rules, force):
         merge(folder / f'{name}.csv', [r for result in results for r in result[i]], papers)
     merge(folder / 'runs.csv', runs, papers)
     merge(folder / 'papers.csv', [{'paper_id': p, 'state': s} for p, s in state.items()], papers)
-    (folder / 'summary.md').write_text(extended_summary(folder, rules))
+    (folder / 'summary.md').write_text(extended_summary(folder, rules, explanations(root)))
     print(f"{len(found)} papers, summary in {folder / 'summary.md'}")
 
 
-def extended_queue(folder):
-    """What a reader still has to look at, most frequent cause first."""
+def explanations(root):
+    return json.loads((root / EXPLAINED).read_text())['papers'] if (root / EXPLAINED).is_file() else {}
+
+
+def digest(lines):
+    """Short checksum of what an explanation covers, so that it lapses when any of it changes."""
+    return hashlib.sha256('\n'.join(sorted(lines)).encode()).hexdigest()[:16]
+
+
+def extended_queue(folder, explained=None):
+    """What a reader still has to look at, most frequent cause first, and the number of entries that `explained` settles by cause."""
     queue = [{'cause': c['check'] + (' (unclear)' if c['status'] == 'unclear' else ''), 'paper_id': c['paper_id'], 'where': c['scope_id'], 'found': c['found'], 'expected': c['expected']}
              for c in read(folder / 'checks.csv') if c['status'] != 'ok' and c['check'] != 'coefficients quoted in the report']      # free text
     for r in read(folder / 'runs.csv'):
@@ -390,13 +401,22 @@ def extended_queue(folder):
             queue.append(where | {'cause': 'no verdict for the longer sample', 'found': f.get('in_longer_period') or f.get('note')})
         if f.get('original_years') == 'different conclusion':
             queue.append(where | {'cause': 'the original years alone give another result than the accepted reproduction', 'found': f['what_changed']})
+    groups, statements = {}, {}
+    for c in read(folder / 'code_changes.csv'):
+        statements.setdefault((c['paper_id'], 'code: ' + c['kind']), []).append(f"{c['file']}|{c['statement']}")
+    for q in queue:
+        groups.setdefault((q['paper_id'], q['cause']), []).append('|'.join(q.get(k) or '' for k in ('where', 'found', 'expected')))
+    marks = {key: digest(statements.get(key, lines)) for key, lines in groups.items()}
+    known = {(p, cause): mark for p, entries in (explained or {}).items() for e in entries for cause, mark in e['causes'].items()}
+    settled = Counter(q['cause'] for q in queue if known.get((q['paper_id'], q['cause'])) == marks[q['paper_id'], q['cause']])
+    queue = [q | {'digest': marks[q['paper_id'], q['cause']]} for q in queue if known.get((q['paper_id'], q['cause'])) != marks[q['paper_id'], q['cause']]]
     size = Counter(q['cause'] for q in queue)
-    return sorted(queue, key=lambda q: (-size[q['cause']], q['cause'], q['paper_id'])), size
+    return sorted(queue, key=lambda q: (-size[q['cause']], q['cause'], q['paper_id'])), size, settled
 
 
-def extended_summary(folder, rules):
-    queue, size = extended_queue(folder)
-    save(folder / 'queue.csv', queue, ('cause', 'paper_id', 'where', 'found', 'expected'))
+def extended_summary(folder, rules, explained=None):
+    queue, size, settled = extended_queue(folder, explained)
+    save(folder / 'queue.csv', queue, ('cause', 'paper_id', 'where', 'found', 'expected', 'digest'))
     fits, runs, states = (read(folder / f'{n}.csv') for n in ('fits', 'runs', 'papers'))
     mine = [f for f in fits if f['status'] in review_extended.EXTENDED]
     count = lambda name, rows=mine: Counter(f.get(name) or 'none' for f in rows).most_common()
@@ -415,7 +435,10 @@ def extended_summary(folder, rules):
     checks = read(folder / 'checks.csv')
     lines += ['## Checks', ''] + table(['Check', 'Good', 'Flagged', 'Unclear'], [[name, *(sum(c['check'] == name and c['status'] == s for c in checks) for s in ('ok', 'flag', 'unclear'))]
                                                                                 for name in dict.fromkeys(c['check'] for c in checks)])
-    return '\n'.join(lines + ['## To read', ''] + table(['Cause', 'Cases'], size.most_common()))
+    lines += ['## To read', ''] + (table(['Cause', 'Cases'], size.most_common()) if queue else ['Nothing.', ''])
+    if settled:
+        lines += [f'Read and explained in `{EXPLAINED}`:', ''] + table(['Cause', 'Cases'], settled.most_common())
+    return '\n'.join(lines)
 
 
 def main():

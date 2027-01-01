@@ -354,3 +354,43 @@ def test_a_deposit_study_reads_its_table_and_takes_full_precision_from_the_rerun
     found = extension.captured(fit)[0]
     assert found['name'] == '1' and found['terms']['My label']['b'] == 2.1234 and found['terms']['Printed only']['b'] == 9.
     assert extension.split_term('m / r', {'terms': {'x': {'b': 5.}}})['terms']['My label'] == {'b': 5.}
+
+
+def test_an_explanation_settles_its_entries_until_one_of_them_changes(tmp_path):
+    def write(found, statement):
+        review.save(tmp_path / 'checks.csv', [
+            {'paper_id': 'P', 'scope_id': 'm / r', 'check': 'original end', 'status': 'flag', 'found': found, 'expected': '2000'},
+            {'paper_id': 'P', 'scope_id': '', 'check': 'code: other change', 'status': 'flag', 'found': '1 statements', 'expected': ''},
+            {'paper_id': 'Q', 'scope_id': 'm / r', 'check': 'original end', 'status': 'flag', 'found': '1999', 'expected': '2000'}])
+        review.save(tmp_path / 'code_changes.csv', [{'paper_id': 'P', 'file': 'build.sas', 'kind': 'other change', 'statement': statement}])
+        for name, columns in (('runs', ('paper_id',)), ('fits', ('paper_id',))):
+            review.save(tmp_path / f'{name}.csv', [], columns)
+    causes = lambda queue: sorted((q['paper_id'], q['cause']) for q in queue)
+    write('2001', '+ x=1')
+    queue, _, settled = review.extended_queue(tmp_path)
+    assert len(queue) == 3 and not settled
+    explained = {'P': [{'reason': 'why', 'causes': {q['cause']: q['digest'] for q in queue if q['paper_id'] == 'P'}}]}
+    queue, size, settled = review.extended_queue(tmp_path, explained)
+    assert causes(queue) == [('Q', 'original end')] and sum(size.values()) == 1 and sum(settled.values()) == 2
+    write('2002', '+ x=1')
+    assert causes(review.extended_queue(tmp_path, explained)[0]) == [('P', 'original end'), ('Q', 'original end')]
+    write('2001', '+ x=2')                                         # the entry only counts statements, but the explanation covers their text
+    assert causes(review.extended_queue(tmp_path, explained)[0]) == [('P', 'code: other change'), ('Q', 'original end')]
+
+
+def test_a_paper_can_ask_for_its_own_number_of_processors(tmp_path):
+    assert E.processors('P', tmp_path) == E.THREADS
+    path = tmp_path / E.SETTINGS
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'papers': {'P': {'processors': 8, 'reason': 'why'}}}))
+    assert (E.processors('P', tmp_path), E.processors('Q', tmp_path)) == (8, E.THREADS)
+    folder, workdir = tmp_path / 'output/reproductions/packages/P/attempt_01', tmp_path / '.local/reviews/runs/P/c1'
+    assert E.instrument(CELL, folder, workdir, tmp_path, 8).startswith('capture set processors 8\n')
+
+
+def test_published_explanations_and_settings_are_complete():
+    root = Path(__file__).resolve().parents[1]
+    explained = review.explanations(root)
+    assert explained and all(e['reason'] and e['causes'] for entries in explained.values() for e in entries)
+    assert not review.extended_queue(root / 'output/reviews/extended', explained)[0]
+    assert all(s['reason'] and s['processors'] > 0 for s in json.loads((root / E.SETTINGS).read_text())['papers'].values())

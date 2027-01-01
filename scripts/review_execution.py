@@ -25,6 +25,7 @@ PACKAGES, WORK = Path('output/reproductions/packages'), Path(os.environ.get('REV
 RUNS = WORK / 'runs'
 ADO = Path('scripts/stata')
 THREADS = 4
+SETTINGS = Path('output/reviews/rerun_settings.json')
 
 
 def sha(path):
@@ -56,11 +57,17 @@ def fits_of(paper_id, root=ROOT):
     return folder, fits, {c['id']: source(c) for c in notebook['cells'] if c['cell_type'] == 'code'}
 
 
-def instrument(code, folder, workdir, root=ROOT):
+def processors(paper_id, root=ROOT):
+    """Stata's processors for one paper. Some estimates found by iteration differ in their last digits, or are not found, with another number."""
+    path = Path(root) / SETTINGS
+    return json.loads(path.read_text())['papers'].get(paper_id, {}).get('processors', THREADS) if path.is_file() else THREADS
+
+
+def instrument(code, folder, workdir, root=ROOT, threads=THREADS):
     """Same commands, read from the package folder, with a capture call before every CSV export."""
     if folder.parent == Path(root) / author.PACKAGES:              # runs unchanged next to a copy of its data
         code = author.with_capture(code, 'estimates.tsv', os.path.relpath(Path(root) / ADO, workdir))
-        return f'capture set processors {THREADS}\n{code.rstrip()}\nexit, clear\n'
+        return f'capture set processors {threads}\n{code.rstrip()}\nexit, clear\n'
     home = os.path.relpath(folder, workdir)
     code = re.sub(r'(?<=["\s])(?:\.\./){3}resources/', os.path.relpath(Path(root) / 'output/reproductions/resources', workdir) + '/', code)
     code = re.sub(r'(?<=[\s"])(?=(?:data/|[\w./-]*\.dta\b))(?![./]*\.\./)', home + '/', code)
@@ -70,7 +77,7 @@ def instrument(code, folder, workdir, root=ROOT):
                       lambda m: f'{m[1]} "{os.path.relpath(Path(root) / place, workdir)}"', code)
     code, _ = with_capture(code, 'estimates.tsv', os.path.relpath(Path(root) / ADO, workdir))
     # Stata/MP takes every core it may; a cap keeps parallel cells from slowing each other and the host.
-    return f'capture set processors {THREADS}\n{code.rstrip()}\nexit, clear\n'
+    return f'capture set processors {threads}\n{code.rstrip()}\nexit, clear\n'
 
 
 def data_files(code, folder):
@@ -336,7 +343,7 @@ def limit(seconds):
 
 def run_cell(paper_id, cell_id, code, folder, tables, hashes, timeout, root=ROOT, force=False, runs=RUNS):
     workdir = Path(root) / runs / paper_id / re.sub(r'[^\w.-]', '_', cell_id)
-    script = instrument(code, folder, workdir, root)
+    script = instrument(code, folder, workdir, root, processors(paper_id, root))
     data = data_files(code, folder)
     signature = hashlib.sha256(json.dumps([script, [[str(p.relative_to(root)), hashes.get(p)] for p in data],
                                            sha(Path(root) / ADO / 'review_capture.ado')]).encode()).hexdigest()
