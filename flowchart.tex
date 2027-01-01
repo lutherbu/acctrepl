@@ -77,6 +77,7 @@
 \checktotal{\Reproductions}{\Reproduced+\RunBlocked}
 \checktotal{\Analyzed}{\Reproduced+\Executions}
 \checktotal{\LateBlocked}{\NoAttempt+\RunBlocked}
+\checktotal{\Baseline}{\LateBlocked+\Analyzed}
 \checktotal{\TotalBlocked}{\ScreenedOut+\LateBlocked}
 \checktotal{\TotalPapers}{\NotApplicable+\TotalBlocked+\Analyzed}
 \checktotal{\Extended}{\Full+\Partial}
@@ -118,25 +119,27 @@
   {\head{Sample extraction for \TotalPapers{} papers}\\[2pt]
    \Cited{} citation-ranked papers and \Journal{} \textit{Journal of Accounting Research} papers, with \Overlap{} in both groups};
 \node[question] (arch) at (88,34) {Eligible archival study?};
-\node[box,minimum width=50mm,minimum height=15mm] (extract) at (88,53.5)
+\node[box,minimum width=50mm,minimum height=15mm] (extract) at (88,56.5)
   {\head{Model extraction}\\[2pt]\subline{\Models{} selected papers}};
-\node[question] (base) at (88,73) {Baseline regression?};
+\node[question] (base) at (88,74) {Baseline regression?};
 \draw[flow] (start) -- (arch);
 
 % Both exclusions lead to one terminal. The manual screen is distinct
 % from either finding of ineligibility.
-\node[endbox,minimum width=53mm,minimum height=18mm] (na) at (26.5,53.5)
+\node[endbox,minimum width=53mm,minimum height=18mm] (na) at (26.5,56.5)
   {\head{\NotApplicable{} not applicable}\\[2pt]
    \subline{\Nonarchival{} with no eligible archival study}\\
    \subline{\NoBaseline{} with no baseline regression}};
 \draw[flow] (arch.west) -| node[branch,pos=.25]{No} (na.north);
 \draw[flow] (base.west) -| node[branch,pos=.25]{No} (na.south);
-\node[box,minimum width=53mm,minimum height=18mm] (manual) at (149.5,53.5)
+\node[endbox,minimum width=53mm,minimum height=18mm] (manual) at (149.5,56.5)
   {\head{Manual selection}\\[2pt]
    \subline{\textbf{\ScreenedOut{} blocked} based on data sources}\\
    \subline{identified during sample extraction}};
-\draw[flow] (arch.east) -| node[branch,pos=.25]{Yes, \Archival} (manual.north);
-\draw[flow] (manual) -- (extract);
+\coordinate (selection) at (88,44.5);
+\draw[flow] (arch.south) -- node[tag,left=1mm]{Yes, \Archival} (selection) -- (extract.north);
+\draw[flow] (selection) -| (manual.north);
+\fill[lineink] (selection) circle[radius=.54mm];
 \draw[flow] (extract) -- (base);
 
 % Check an existing package first. Missing packages and baselines without
@@ -161,26 +164,28 @@
 \node[box,minimum width=54mm,minimum height=13mm] (prep) at (88,139)
   {\head{Data preparation as needed}\\[1pt]
    \subline{\WithPrep{} preparation records}};
-\node[endbox,minimum width=50mm,minimum height=10mm] (stop) at (88,153)
-  {\head{\NoAttempt{} blocked before a run}};
+% Combine the two stopping points. Some papers stopped before there was
+% a preparation record, so classify by timing rather than inferred cause.
+\node[endbox,minimum width=46mm,minimum height=23mm] (stop) at (88,161)
+  {\head{\LateBlocked{} blocked}\\[2pt]
+   \subline{\NoAttempt{} before a run}\\
+   \subline{\RunBlocked{} during reproduction}};
 \node[box,minimum width=60mm,minimum height=17mm] (repro) at (30,168.5)
   {\head{\Reproductions{} reproduction attempts}\\[1pt]
    \subline{\ReproWithoutPackage{} without a package, \Referred{} with one}\\
    \subline{\Reproduced{} with a baseline result}};
 \node[box,minimum width=60mm,minimum height=17mm] (exec) at (146,168.5)
   {\head{\Executions{} author-code executions}\\[1pt]\subline{\Executions{} with a baseline result}};
-\node[endbox,minimum width=46mm,minimum height=10mm] (fail) at (88,168.5)
-  {\head{\RunBlocked{} reproduction blocked}};
 \draw[flow] (scratch.south) -- (repro.north);
 \draw[flow] (usable.south) -- node[tag,right=1mm,pos=.16]{Yes} (exec.north);
 \foreach \x/\side in {30/west,146/east}{
   \draw[draw=lineink,line width=.62pt,
         {Stealth[length=1.8mm,width=1.5mm]}-{Stealth[length=1.8mm,width=1.5mm]}]
     (\x,139) -- (prep.\side);
-  \draw[flow] (\x,153) -- (stop.\side);
+  \draw[flow] (\x,153) -- (stop.\side |- \x,153);
   \fill[lineink] (\x,153) circle[radius=.54mm];
 }
-\draw[flow] (repro) -- (fail);
+\draw[flow] (repro.east) -- (stop.west |- repro.east);
 
 % A paper advances after at least one original-period baseline was estimated.
 \node[font=\smalltext,text=muted] at (88,181.5)
