@@ -21,7 +21,7 @@
 \newcommand{\Overlap}{9}
 \newcommand{\Nonarchival}{57}
 \newcommand{\Archival}{592}
-\newcommand{\ScreenedOut}{309} % Separate branch missing in the draft
+\newcommand{\ScreenedOut}{309}
 \newcommand{\Models}{283} % X2
 \newcommand{\NoBaseline}{10}
 \newcommand{\NotApplicable}{67} % X1
@@ -32,22 +32,13 @@
 \newcommand{\WithoutPackage}{149}
 \newcommand{\WithPackage}{124} % X5
 \newcommand{\ReproductionChecks}{150} % X4
-\newcommand{\PrepLeft}{107}
-\newcommand{\PrepRight}{80}
-\newcommand{\DirectLeft}{42}
-\newcommand{\DirectRight}{44}
 \newcommand{\WithPrep}{187} % X6
-\newcommand{\WithoutPrep}{86}
-\newcommand{\AttemptsWithPrep}{111}
-\newcommand{\AttemptsWithoutPrep}{45}
 
-% Original period. Of the 28 papers proceeding from the package route,
-% 21 went to reproduction and 7 to execution of the authors' code.
-\newcommand{\StopLeft}{21}
-\newcommand{\StopRight}{96}
+% Original period. For some early package-based reproductions the input
+% review is in the package and preparation records, with no separate
+% reproduction feasibility record. Count the actual attempts independently.
 \newcommand{\NoAttempt}{117}
-\newcommand{\ProceedLeft}{128}
-\newcommand{\ProceedRight}{28}
+\newcommand{\ReproWithoutPackage}{128}
 \newcommand{\Referred}{21}
 \newcommand{\Reproductions}{149} % X7
 \newcommand{\Executions}{7} % X8
@@ -68,7 +59,7 @@
 \newcommand{\ExtensionNA}{5}
 \newcommand{\Failed}{1}
 
-% Check the paper flows on every build, including both views of preparation.
+% Check the paper flows. Preparation is optional on either route.
 \newcommand{\checktotal}[2]{%
   \ifnum#1=\numexpr#2\relax\else
     \PackageError{flowchart}{Inconsistent count for \string#1}{Check the paper counts above.}%
@@ -80,16 +71,8 @@
 \checktotal{\NotApplicable}{\Nonarchival+\NoBaseline}
 \checktotal{\Baseline}{\WithoutPackage+\WithPackage}
 \checktotal{\ReproductionChecks}{\WithoutPackage+1}
-\checktotal{\WithoutPackage}{\PrepLeft+\DirectLeft}
-\checktotal{\WithPackage}{\PrepRight+\DirectRight}
-\checktotal{\WithPrep}{\PrepLeft+\PrepRight}
-\checktotal{\WithoutPrep}{\DirectLeft+\DirectRight}
-\checktotal{\WithoutPackage}{\StopLeft+\ProceedLeft}
-\checktotal{\WithPackage}{\StopRight+\ProceedRight}
-\checktotal{\NoAttempt}{\StopLeft+\StopRight}
-\checktotal{\ProceedRight}{\Referred+\Executions}
-\checktotal{\Reproductions}{\ProceedLeft+\Referred}
-\checktotal{\Attempts}{\AttemptsWithPrep+\AttemptsWithoutPrep}
+\checktotal{\Baseline}{\NoAttempt+\Attempts}
+\checktotal{\Reproductions}{\ReproWithoutPackage+\Referred}
 \checktotal{\Attempts}{\Reproductions+\Executions}
 \checktotal{\Reproductions}{\Reproduced+\RunBlocked}
 \checktotal{\Analyzed}{\Reproduced+\Executions}
@@ -110,8 +93,7 @@
 \newcommand{\subline}[1]{{\smalltext\color{muted}#1}}
 
 \begin{document}
-% Coordinates are in millimetres from the upper left. The three main
-% columns have centres at 25, 88 and 151. Solid arrows carry paper counts.
+% Coordinates in millimetres from the upper left.
 \begin{tikzpicture}[
   x=1mm,y=-1mm,font=\maintext,text=ink,
   every node/.style={align=center,inner sep=0pt,outer sep=0pt},
@@ -136,76 +118,73 @@
   {\head{Sample extraction for \TotalPapers{} papers}\\[2pt]
    \Cited{} citation-ranked papers and \Journal{} \textit{Journal of Accounting Research} papers, with \Overlap{} in both groups};
 \node[question] (arch) at (88,34) {Eligible archival study?};
-\node[box,minimum width=57mm,minimum height=16mm] (screen) at (88,53)
-  {\head{Manual selection}\\[1pt]\subline{Based on data sources identified}\\
-   \subline{during sample extraction}};
-\node[box,minimum width=57mm,minimum height=10mm] (extract) at (88,70)
-  {\head{Model extraction (\Models{} papers)}};
-\node[question] (base) at (88,86) {Baseline regression?};
+\node[box,minimum width=50mm,minimum height=15mm] (extract) at (88,53.5)
+  {\head{Model extraction}\\[2pt]\subline{\Models{} selected papers}};
+\node[question] (base) at (88,73) {Baseline regression?};
 \draw[flow] (start) -- (arch);
-\draw[flow] (arch) -- node[tag,right=1mm]{Yes, \Archival} (screen);
-\draw[flow] (screen) -- node[tag,right=1mm]{Selected} (extract);
+
+% Both exclusions lead to one terminal. The manual screen is distinct
+% from either finding of ineligibility.
+\node[endbox,minimum width=53mm,minimum height=18mm] (na) at (26.5,53.5)
+  {\head{\NotApplicable{} not applicable}\\[2pt]
+   \subline{\Nonarchival{} with no eligible archival study}\\
+   \subline{\NoBaseline{} with no baseline regression}};
+\draw[flow] (arch.west) -| node[branch,pos=.25]{No} (na.north);
+\draw[flow] (base.west) -| node[branch,pos=.25]{No} (na.south);
+\node[box,minimum width=53mm,minimum height=18mm] (manual) at (149.5,53.5)
+  {\head{Manual selection}\\[2pt]
+   \subline{\textbf{\ScreenedOut{} blocked} based on data sources}\\
+   \subline{identified during sample extraction}};
+\draw[flow] (arch.east) -| node[branch,pos=.25]{Yes, \Archival} (manual.north);
+\draw[flow] (manual) -- (extract);
 \draw[flow] (extract) -- (base);
 
-\node[box] (nonarch) at (25,34)
-  {\head{\Nonarchival{} papers}\\[1pt]\subline{No eligible archival study}};
-\node[box] (nobase) at (25,86)
-  {\head{\NoBaseline{} papers}\\[1pt]\subline{No baseline regression}};
-\node[endbox] (na) at (25,53) {\head{\NotApplicable{} not applicable}};
-\draw[flow] (arch) -- node[branch]{No} (nonarch);
-\draw[flow] (base) -- node[branch]{No} (nobase);
-\draw[flow] (nonarch) -- (na);
-\draw[flow] (nobase) -- (na);
-\node[endbox] (early) at (151,53)
-  {\head{\ScreenedOut{} blocked}\\[1pt]\subline{Before model extraction}};
-\draw[flow] (screen) -- (early);
-
-% Two feasibility routes. This is a partition by package availability.
-\node[question] (pkg) at (88,105) {Author package?};
+% Check an existing package first. Missing packages and baselines without
+% usable author code both lead to the check for reproduction from scratch.
+\node[question] (pkg) at (88,92) {Author package?};
 \draw[flow] (base) -- node[tag,right=1mm]{Yes, \Baseline} (pkg);
-\node[box,minimum height=15mm] (leftcheck) at (25,105)
-  {\head{\WithoutPackage{} without a package}\\[1pt]\subline{Reproduction feasibility}};
-\node[box,minimum height=15mm] (rightcheck) at (151,105)
-  {\head{\WithPackage{} with a package}\\[1pt]\subline{Execution feasibility}};
-\draw[flow] (pkg) -- node[branch]{No} (leftcheck);
-\draw[flow] (pkg) -- node[branch]{Yes} (rightcheck);
-\node[font=\smalltext,text=muted] at (88,117)
-  {The \ReproductionChecks{} reproduction feasibility checks include one paper with an author package.};
+\node[box,minimum width=60mm,minimum height=13mm] (author) at (146,103)
+  {\head{Check execution feasibility}\\[1pt]
+   \subline{Assess the authors' code and data.}};
+\node[question] (usable) at (146,121) {Usable author code?};
+\node[box,minimum width=60mm,minimum height=18mm] (scratch) at (30,121)
+  {\head{Assess reproduction from scratch}\\[2pt]
+   \subline{Separate feasibility records for \ReproductionChecks{} papers,}\\
+   \subline{including one with an author package}};
+\draw[flow] (pkg.east) -| node[branch,pos=.25]{Yes, \WithPackage} (author.north);
+\draw[flow] (pkg.west) -| node[branch,pos=.25]{No, \WithoutPackage} (scratch.north);
+\draw[flow] (author) -- (usable);
+\draw[flow] (usable.west) -- node[branch]{No} (scratch.east);
 
-% A preparation record is evidence of work on inputs, not a pass/fail gate.
-\draw[draw=lineink,line width=.55pt] (0,121) rectangle (176,138);
-\draw[rule] (56,123) -- (56,136) (120,123) -- (120,136);
-\node at (25,129.5) {\textbf{\PrepLeft} with a record\\\textbf{\DirectLeft} without};
-\node at (88,129.5) {\head{Data preparation}\\[1pt]
-  \subline{We attempted analysis for \AttemptsWithPrep{} of \WithPrep{} papers}\\
-  \subline{with a record and \AttemptsWithoutPrep{} of \WithoutPrep{} without one.}};
-\node at (151,129.5) {\textbf{\PrepRight} with a record\\\textbf{\DirectRight} without};
-\draw[flow] (leftcheck) -- (25,121);
-\draw[flow] (rightcheck) -- (151,121);
-
-% Disposition of the two routes and the transfer to reconstruction.
-\node[endbox,minimum height=10mm,minimum width=55mm] (stop) at (88,146)
+% Optional preparation serves both routes. The number of records is not a
+% denominator for either the original-period attempts or the blocked papers.
+\node[box,minimum width=54mm,minimum height=13mm] (prep) at (88,139)
+  {\head{Data preparation as needed}\\[1pt]
+   \subline{\WithPrep{} preparation records}};
+\node[endbox,minimum width=50mm,minimum height=10mm] (stop) at (88,153)
   {\head{\NoAttempt{} blocked before a run}};
-\draw[flow] (25,138) |- node[tag,pos=.76]{\StopLeft} (stop.west);
-\draw[flow] (151,138) |- node[tag,pos=.76]{\StopRight} (stop.east);
-\draw[draw=lineink,line width=.62pt] (25,146) -- node[tag,right=1mm]{\ProceedLeft} (25,157)
-                                      (151,146) -- node[tag,right=1mm]{\ProceedRight} (151,157);
-\draw[flow] (151,157) -- node[tag]{\Referred{} papers with packages assigned to reproduction} (25,157);
-\foreach \x in {25,151}
-  \foreach \y in {146,157} \fill[lineink] (\x,\y) circle[radius=.54mm];
-\node[box,minimum height=14mm] (repro) at (25,170)
-  {\head{\Reproductions{} reproduction attempts}\\[1pt]\subline{\Reproduced{} with a baseline result}};
-\node[box,minimum height=14mm] (exec) at (151,170)
+\node[box,minimum width=60mm,minimum height=17mm] (repro) at (30,168.5)
+  {\head{\Reproductions{} reproduction attempts}\\[1pt]
+   \subline{\ReproWithoutPackage{} without a package, \Referred{} with one}\\
+   \subline{\Reproduced{} with a baseline result}};
+\node[box,minimum width=60mm,minimum height=17mm] (exec) at (146,168.5)
   {\head{\Executions{} author-code executions}\\[1pt]\subline{\Executions{} with a baseline result}};
-\node[endbox,minimum width=55mm,minimum height=10mm] (fail) at (88,170)
+\node[endbox,minimum width=46mm,minimum height=10mm] (fail) at (88,168.5)
   {\head{\RunBlocked{} reproduction blocked}};
-\draw[flow] (25,157) -- (repro);
-\draw[flow] (151,157) -- (exec);
+\draw[flow] (scratch.south) -- (repro.north);
+\draw[flow] (usable.south) -- node[tag,right=1mm,pos=.16]{Yes} (exec.north);
+\foreach \x/\side in {30/west,146/east}{
+  \draw[draw=lineink,line width=.62pt,
+        {Stealth[length=1.8mm,width=1.5mm]}-{Stealth[length=1.8mm,width=1.5mm]}]
+    (\x,139) -- (prep.\side);
+  \draw[flow] (\x,153) -- (stop.\side);
+  \fill[lineink] (\x,153) circle[radius=.54mm];
+}
 \draw[flow] (repro) -- (fail);
 
 % A paper advances after at least one original-period baseline was estimated.
 \node[font=\smalltext,text=muted] at (88,181.5)
-  {\TotalBlocked{} papers blocked before extension (\ScreenedOut{} at selection and \LateBlocked{} after model extraction).};
+  {\TotalBlocked{} blocked before extension (\ScreenedOut{} at selection and \LateBlocked{} after model extraction)};
 \node[box,minimum width=95mm,minimum height=14mm] (original) at (88,193)
   {\head{\Analyzed{} papers with original-period results}\\[1pt]
    \subline{Of the \Attempts{} attempts, \Analyzed{} yielded at least one baseline estimate.}};
