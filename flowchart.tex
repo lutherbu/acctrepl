@@ -1,0 +1,246 @@
+% Build with latexmk -pdf flowchart.tex. The drawing needs no external assets.
+% Counts are unique paper IDs in docs/papers.jsonl at b4ff9734, matched to
+% the linked records, reports and site/progress_overrides.json. A paper can
+% have both feasibility checks. Each original-period attempt here is a paper,
+% regardless of the number of analyses, code revisions or technical retries.
+\documentclass[tikz,border=3mm]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[default,tabular]{sourcesanspro}
+\usetikzlibrary{arrows.meta,shapes.geometric}
+\ifdefined\pdfinfoomitdate
+  \pdfinfoomitdate=1
+  \pdftrailerid{}
+  \pdfsuppressptexinfo=15
+  \pdfinfo{/Title (Sample selection and replication workflow)}
+\fi
+
+% Screening. The manual exclusions occur before model extraction.
+\newcommand{\TotalPapers}{649}
+\newcommand{\Cited}{500}
+\newcommand{\Journal}{158}
+\newcommand{\Overlap}{9}
+\newcommand{\Nonarchival}{57}
+\newcommand{\Archival}{592}
+\newcommand{\ScreenedOut}{309} % Separate branch missing in the draft
+\newcommand{\Models}{283} % X2
+\newcommand{\NoBaseline}{10}
+\newcommand{\NotApplicable}{67} % X1
+\newcommand{\Baseline}{273}
+
+% Feasibility and preparation. The additional assessment is for
+% The Reluctant Analyst, already counted among the 124 author packages.
+\newcommand{\WithoutPackage}{149}
+\newcommand{\WithPackage}{124} % X5
+\newcommand{\ReproductionChecks}{150} % X4
+\newcommand{\PrepLeft}{107}
+\newcommand{\PrepRight}{80}
+\newcommand{\DirectLeft}{42}
+\newcommand{\DirectRight}{44}
+\newcommand{\WithPrep}{187} % X6
+\newcommand{\WithoutPrep}{86}
+\newcommand{\AttemptsWithPrep}{111}
+\newcommand{\AttemptsWithoutPrep}{45}
+
+% Original period. Of the 28 papers proceeding from the package route,
+% 21 went to reproduction and 7 to execution of the authors' code.
+\newcommand{\StopLeft}{21}
+\newcommand{\StopRight}{96}
+\newcommand{\NoAttempt}{117}
+\newcommand{\ProceedLeft}{128}
+\newcommand{\ProceedRight}{28}
+\newcommand{\Referred}{21}
+\newcommand{\Reproductions}{149} % X7
+\newcommand{\Executions}{7} % X8
+\newcommand{\Attempts}{156}
+\newcommand{\RunBlocked}{1}
+\newcommand{\Reproduced}{148}
+\newcommand{\LateBlocked}{118} % X9
+\newcommand{\TotalBlocked}{427}
+\newcommand{\Analyzed}{155}
+
+% Extended sample. Use the paper outcome, not the count of regression rows.
+\newcommand{\Extended}{124}
+\newcommand{\Full}{100}
+\newcommand{\Partial}{24}
+\newcommand{\NotExtended}{31}
+\newcommand{\ExtensionBlocked}{19} % X10
+\newcommand{\NoAdded}{6}
+\newcommand{\ExtensionNA}{5}
+\newcommand{\Failed}{1}
+
+% Check the paper flows on every build, including both views of preparation.
+\newcommand{\checktotal}[2]{%
+  \ifnum#1=\numexpr#2\relax\else
+    \PackageError{flowchart}{Inconsistent count for \string#1}{Check the paper counts above.}%
+  \fi}
+\checktotal{\TotalPapers}{\Cited+\Journal-\Overlap}
+\checktotal{\TotalPapers}{\Nonarchival+\Archival}
+\checktotal{\Archival}{\ScreenedOut+\Models}
+\checktotal{\Models}{\NoBaseline+\Baseline}
+\checktotal{\NotApplicable}{\Nonarchival+\NoBaseline}
+\checktotal{\Baseline}{\WithoutPackage+\WithPackage}
+\checktotal{\ReproductionChecks}{\WithoutPackage+1}
+\checktotal{\WithoutPackage}{\PrepLeft+\DirectLeft}
+\checktotal{\WithPackage}{\PrepRight+\DirectRight}
+\checktotal{\WithPrep}{\PrepLeft+\PrepRight}
+\checktotal{\WithoutPrep}{\DirectLeft+\DirectRight}
+\checktotal{\WithoutPackage}{\StopLeft+\ProceedLeft}
+\checktotal{\WithPackage}{\StopRight+\ProceedRight}
+\checktotal{\NoAttempt}{\StopLeft+\StopRight}
+\checktotal{\ProceedRight}{\Referred+\Executions}
+\checktotal{\Reproductions}{\ProceedLeft+\Referred}
+\checktotal{\Attempts}{\AttemptsWithPrep+\AttemptsWithoutPrep}
+\checktotal{\Attempts}{\Reproductions+\Executions}
+\checktotal{\Reproductions}{\Reproduced+\RunBlocked}
+\checktotal{\Analyzed}{\Reproduced+\Executions}
+\checktotal{\LateBlocked}{\NoAttempt+\RunBlocked}
+\checktotal{\TotalBlocked}{\ScreenedOut+\LateBlocked}
+\checktotal{\TotalPapers}{\NotApplicable+\TotalBlocked+\Analyzed}
+\checktotal{\Extended}{\Full+\Partial}
+\checktotal{\NotExtended}{\ExtensionBlocked+\NoAdded+\ExtensionNA+\Failed}
+\checktotal{\Analyzed}{\Extended+\NotExtended}
+
+\definecolor{ink}{gray}{0.09}
+\definecolor{lineink}{gray}{0.23}
+\definecolor{muted}{gray}{0.26}
+\definecolor{shade}{gray}{0.95}
+\newcommand{\smalltext}{\fontsize{9}{10.6}\selectfont}
+\newcommand{\maintext}{\fontsize{10}{11.5}\selectfont}
+\newcommand{\head}[1]{{\bfseries\fontsize{11}{12.5}\selectfont #1}}
+\newcommand{\subline}[1]{{\smalltext\color{muted}#1}}
+
+\begin{document}
+% Coordinates are in millimetres from the upper left. The three main
+% columns have centres at 25, 88 and 151. Solid arrows carry paper counts.
+\begin{tikzpicture}[
+  x=1mm,y=-1mm,font=\maintext,text=ink,
+  every node/.style={align=center,inner sep=0pt,outer sep=0pt},
+  box/.style={draw=lineink,line width=.55pt,fill=white,
+              minimum width=50mm,minimum height=13mm},
+  endbox/.style={box,rounded corners=2.2mm,fill=shade},
+  question/.style={box,diamond,aspect=4.1,minimum width=53.3mm,
+                   minimum height=13mm,font=\maintext\bfseries},
+  flow/.style={draw=lineink,line width=.62pt,
+               -{Stealth[length=1.8mm,width=1.5mm]}},
+  tag/.style={font=\smalltext\bfseries,fill=white,inner sep=1.3pt},
+  branch/.style={font=\smalltext\bfseries,above=1mm},
+  rule/.style={draw=black!45,line width=.4pt},
+  review/.style={flow,dash pattern=on 2.5pt off 1.8pt}
+]
+
+% Paper selection
+\node[font=\fontsize{16}{18}\selectfont\bfseries] at (88,3)
+  {Sample selection and replication workflow};
+\node[box,rounded corners=3mm,minimum width=149mm,minimum height=14mm]
+  (start) at (88,16)
+  {\head{Sample extraction for \TotalPapers{} papers}\\[2pt]
+   \Cited{} citation-ranked papers and \Journal{} \textit{Journal of Accounting Research} papers, with \Overlap{} in both groups};
+\node[question] (arch) at (88,34) {Eligible archival study?};
+\node[box,minimum width=57mm,minimum height=16mm] (screen) at (88,53)
+  {\head{Manual selection}\\[1pt]\subline{Based on data sources identified}\\
+   \subline{during sample extraction}};
+\node[box,minimum width=57mm,minimum height=10mm] (extract) at (88,70)
+  {\head{Model extraction (\Models{} papers)}};
+\node[question] (base) at (88,86) {Baseline regression?};
+\draw[flow] (start) -- (arch);
+\draw[flow] (arch) -- node[tag,right=1mm]{Yes, \Archival} (screen);
+\draw[flow] (screen) -- node[tag,right=1mm]{Selected} (extract);
+\draw[flow] (extract) -- (base);
+
+\node[box] (nonarch) at (25,34)
+  {\head{\Nonarchival{} papers}\\[1pt]\subline{No eligible archival study}};
+\node[box] (nobase) at (25,86)
+  {\head{\NoBaseline{} papers}\\[1pt]\subline{No baseline regression}};
+\node[endbox] (na) at (25,53) {\head{\NotApplicable{} not applicable}};
+\draw[flow] (arch) -- node[branch]{No} (nonarch);
+\draw[flow] (base) -- node[branch]{No} (nobase);
+\draw[flow] (nonarch) -- (na);
+\draw[flow] (nobase) -- (na);
+\node[endbox] (early) at (151,53)
+  {\head{\ScreenedOut{} blocked}\\[1pt]\subline{Before model extraction}};
+\draw[flow] (screen) -- (early);
+
+% Two feasibility routes. This is a partition by package availability.
+\node[question] (pkg) at (88,105) {Author package?};
+\draw[flow] (base) -- node[tag,right=1mm]{Yes, \Baseline} (pkg);
+\node[box,minimum height=15mm] (leftcheck) at (25,105)
+  {\head{\WithoutPackage{} without a package}\\[1pt]\subline{Reproduction feasibility}};
+\node[box,minimum height=15mm] (rightcheck) at (151,105)
+  {\head{\WithPackage{} with a package}\\[1pt]\subline{Execution feasibility}};
+\draw[flow] (pkg) -- node[branch]{No} (leftcheck);
+\draw[flow] (pkg) -- node[branch]{Yes} (rightcheck);
+\node[font=\smalltext,text=muted] at (88,117)
+  {The \ReproductionChecks{} reproduction feasibility checks include one paper with an author package.};
+
+% A preparation record is evidence of work on inputs, not a pass/fail gate.
+\draw[draw=lineink,line width=.55pt] (0,121) rectangle (176,138);
+\draw[rule] (56,123) -- (56,136) (120,123) -- (120,136);
+\node at (25,129.5) {\textbf{\PrepLeft} with a record\\\textbf{\DirectLeft} without};
+\node at (88,129.5) {\head{Data preparation}\\[1pt]
+  \subline{We attempted analysis for \AttemptsWithPrep{} of \WithPrep{} papers}\\
+  \subline{with a record and \AttemptsWithoutPrep{} of \WithoutPrep{} without one.}};
+\node at (151,129.5) {\textbf{\PrepRight} with a record\\\textbf{\DirectRight} without};
+\draw[flow] (leftcheck) -- (25,121);
+\draw[flow] (rightcheck) -- (151,121);
+
+% Disposition of the two routes and the transfer to reconstruction.
+\node[endbox,minimum height=10mm,minimum width=55mm] (stop) at (88,146)
+  {\head{\NoAttempt{} blocked before a run}};
+\draw[flow] (25,138) |- node[tag,pos=.76]{\StopLeft} (stop.west);
+\draw[flow] (151,138) |- node[tag,pos=.76]{\StopRight} (stop.east);
+\draw[draw=lineink,line width=.62pt] (25,146) -- node[tag,right=1mm]{\ProceedLeft} (25,157)
+                                      (151,146) -- node[tag,right=1mm]{\ProceedRight} (151,157);
+\draw[flow] (151,157) -- node[tag]{\Referred{} papers with packages assigned to reproduction} (25,157);
+\foreach \x in {25,151}
+  \foreach \y in {146,157} \fill[lineink] (\x,\y) circle[radius=.54mm];
+\node[box,minimum height=14mm] (repro) at (25,170)
+  {\head{\Reproductions{} reproduction attempts}\\[1pt]\subline{\Reproduced{} with a baseline result}};
+\node[box,minimum height=14mm] (exec) at (151,170)
+  {\head{\Executions{} author-code executions}\\[1pt]\subline{\Executions{} with a baseline result}};
+\node[endbox,minimum width=55mm,minimum height=10mm] (fail) at (88,170)
+  {\head{\RunBlocked{} reproduction blocked}};
+\draw[flow] (25,157) -- (repro);
+\draw[flow] (151,157) -- (exec);
+\draw[flow] (repro) -- (fail);
+
+% A paper advances after at least one original-period baseline was estimated.
+\node[font=\smalltext,text=muted] at (88,181.5)
+  {\TotalBlocked{} papers blocked before extension (\ScreenedOut{} at selection and \LateBlocked{} after model extraction).};
+\node[box,minimum width=95mm,minimum height=14mm] (original) at (88,193)
+  {\head{\Analyzed{} papers with original-period results}\\[1pt]
+   \subline{Of the \Attempts{} attempts, \Analyzed{} yielded at least one baseline estimate.}};
+\draw[flow] (repro) |- (original.west);
+\draw[flow] (exec) |- (original.east);
+
+% The target is five additional years. Actual coverage varies by paper.
+\node[box,minimum width=95mm,minimum height=13mm] (extension) at (88,211)
+  {\head{Extended-sample replication}\\[1pt]
+   \subline{The target window covers the original period and the next five years.}};
+\draw[flow] (original.south) -- (extension.north);
+\node[box,minimum width=84mm,minimum height=18mm] (success) at (42,232)
+  {\head{\Extended{} papers with extended samples}\\[2pt]
+   \Full{} full extensions\\\Partial{} partial extensions};
+\node[endbox,minimum width=84mm,minimum height=18mm] (rest) at (134,232)
+  {\head{\NotExtended{} papers without an extension}\\[2pt]
+   \ExtensionBlocked{} blocked, \NoAdded{} with no added observations,\\\ExtensionNA{} not applicable and \Failed{} failed};
+\draw[draw=lineink,line width=.62pt] (extension.south) -- (88,220);
+\draw[flow] (88,220) -| (success.north);
+\draw[flow] (88,220) -| (rest.north);
+
+% Review is a comparison of evidence, separate from the flow of papers.
+\draw[rule] (0,247) -- (176,247);
+\node[fill=white,inner xsep=3mm] at (88,247) {\head{Final review}};
+\node[box,minimum width=28mm,minimum height=16mm] (paper) at (14,260)
+  {\textbf{Published}\\\textbf{paper}};
+\node[box,minimum width=58mm,minimum height=16mm] (verify) at (65,260)
+  {\textbf{1. Model extraction}\\[1pt]\subline{Verify the extracted specifications and}\\
+   \subline{estimates against the paper.}};
+\node[box,minimum width=74mm,minimum height=16mm] (compare) at (139,260)
+  {\textbf{2. Results}\\[1pt]\subline{Compare reproduction, execution and extension}\\
+   \subline{results with the verified model extraction.}};
+\draw[review] (paper) -- (verify);
+\draw[review] (verify) -- (compare);
+\node[font=\smalltext,text=muted] at (88,273)
+  {Sample extraction and data preparation are outside the scope of the final review.};
+\end{tikzpicture}
+\end{document}
