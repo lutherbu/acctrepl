@@ -1,12 +1,12 @@
 # Review summary
 
-Written 2026-12-31 16:53 UTC by `scripts/review.py`. No model calls.
+Written 2026-12-31 21:35 UTC by `scripts/review.py`. No model calls.
 
 ## 1. Extraction against the parsed paper
 
 | Checked | Items | Settled by script | Confirmed in the PDF | Source unreadable | Open |
 |---|---|---|---|---|---|
-| research interest (numbers) | 5078 | 4620 (91.0%) | 174 | 163 | 121 |
+| research interest (numbers) | 5633 | 5011 (89.0%) | 338 | 163 | 121 |
 | other variables (inclusion only) | 9950 | 9492 (95.4%) | 0 | 337 | 121 |
 | model level | 5102 | 4938 (96.8%) | 0 | 49 | 115 |
 
@@ -107,3 +107,4 @@ Links: 4881 rows settled by script, 880 drafted by a model and checked by script
 | 2026-12-31 13:26 | 19224 | 906 | 1008 |
 | 2026-12-31 14:56 | 19224 | 906 | 1008 |
 | 2026-12-31 16:53 | 19224 | 906 | 1008 |
+| 2026-12-31 21:35 | 19779 | 906 | 1008 |

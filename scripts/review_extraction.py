@@ -687,8 +687,10 @@ def confirm(rows, checks, record):
             and known.get((r['model_id'], r['result_set_id'], r['parameter_id'], r['check'])) == r['recorded'] else r for r in rows]
 
 
-def review(record, reading):
-    """Return one finding per checked item of a model record."""
+def review(record, reading, place_on_page=None):
+    """Return one finding per checked item of a model record.
+
+    With `place_on_page` (see review_position.py), values from rows with empty cells are also checked on the PDF page."""
     pages = {p['page']: p for p in reading['pages']}
     flats = {n: flat(p['text']) for n, p in pages.items()}
     out, everything, columns, claims = [], [], defaultdict(list), defaultdict(list)
@@ -750,6 +752,12 @@ def review(record, reading):
                     emit(model, result_set, row, result)
                 for result in arithmetic(row, result_set['significance_legend']):
                     emit(model, result_set, row, result)
+                if place_on_page and r in placed and (seen := place_on_page(stream, placed, r)):
+                    text = row['cells']['estimate']['text']
+                    status = {True: VERIFIED, False: 'conflict', None: UNCLEAR}[seen['answer']]
+                    emit(model, result_set, row, finding('column on the page', status, recorded=text, token=seen['token'], cause={
+                        'conflict': 'printed in another column of a row with empty cells',
+                        UNCLEAR: 'row with empty cells; its column could not be measured'}.get(status)))
             elif row['role'] == 'auxiliary':
                 label = row['result']['label']
                 given = typed.get((model['model_id'], result_set['result_set_id'], row['id']))

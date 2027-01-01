@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import review_extraction as X
+from scripts import review_extraction as X, review_position as P
 
 
 def cell(text):
@@ -193,3 +193,54 @@ def test_pdf_check_settles_only_the_same_open_number():
     assert status(row | {'recorded': '0.64'}, checks) == X.UNCLEAR            # the record changed after the check
     assert status(row, checks | {'pdf_sha256': 'b'}) == X.UNCLEAR             # another PDF was read
     assert status(row | {'status': X.VERIFIED}, checks) == X.VERIFIED and status(row, None) == X.UNCLEAR
+
+
+def on_page(rows, sideways=False, gap=80):
+    """Numbers of a page as review_position reads them; a row lists its cells by column, None where the cell is empty."""
+    spots = [(X.canonical(n), 200 + gap * c, 100 + 12 * i, True) for i, row in enumerate(rows) for c, n in enumerate(row) if n]
+    return [(n, y, 700 - x, fine) for n, x, y, fine in spots] if sideways else spots
+
+
+@pytest.mark.parametrize('sideways', [False, True])
+@pytest.mark.parametrize('column, status', [('(1)', 'conflict'), ('(3)', X.VERIFIED)])
+def test_value_of_a_row_with_an_empty_cell_is_checked_on_the_page(sideways, column, status):
+    """The parsed row 'Treatment 0.125 0.342' does not show that column (1) is the empty one."""
+    cells = [(None, '0.125', '0.342'), (None, '2.31', '4.05'), ('0.561', '0.478', '0.533'), ('3.13', '2.98', '3.01'),
+             ('0.218', '0.224', '0.231'), ('1.97', '2.02', '2.05'), ('0.037', '0.041', '0.039'), ('0.66', '0.71', '0.69')]
+    names = ['Treatment', 'Size', 'Leverage', 'Growth']
+    text = 'Table 1\n(1) (2) (3)\n' + '\n'.join(f"{a} {' '.join(filter(None, cells[2 * i]))}\n{' '.join(f'({t})' for t in cells[2 * i + 1] if t)}"
+                                                for i, a in enumerate(names)) + NOTE
+    printed, own = {'(1)': (1, 0), '(3)': (2, 2)}[column]                        # column (1) was given the value of column (2)
+    rows = [(a, not i, [(cells[2 * i][own if i else printed], f'({cells[2 * i + 1][own if i else printed]})')]) for i, a in enumerate(names)]
+    pages = lambda page: on_page(cells, sideways)
+    found = X.review(record(rows, 1234, (column,)), {'pages': [{'page': 1, 'text': text}]}, lambda *a: P.grade(*a, pages))
+    assert [r['status'] for r in found if r['check'] == 'column on the page'] == [status]
+    without = X.review(record(rows, 1234, (column,)), {'pages': [{'page': 1, 'text': text}]})
+    assert not [r for r in without if r['check'] == 'column on the page']         # nothing is claimed without the PDF
+
+
+def test_place_on_the_page_is_left_open_when_it_does_not_tell():
+    rows = [(['0.561', '0.478', '0.533'], 2), (['0.218', '0.224', '0.231'], 2), (['0.037', '0.041', '0.039'], 2)]
+    full = [('0.561', '0.478', '0.533'), ('0.218', '0.224', '0.231'), ('0.037', '0.041', '0.039')]
+    row = ['0.125', '0.342']
+    assert P.in_column(on_page([(None, '0.125', '0.342'), *full]), rows, row, 1) is True
+    assert P.in_column(on_page([(None, '0.125', '0.342'), *full]), rows, row, 0) is False
+    assert P.in_column(on_page(full), rows, row, 1) is None                                              # the row is not on the page
+    assert P.in_column(on_page([(None, '0.125', '0.342'), *full, (None, '0.342', None)]), rows, ['0.342'], 0) is None     # printed twice
+    stretched = [(n, x, y, y > 100) for n, x, y, _ in on_page([(None, '0.125', '0.342'), *full])]
+    assert P.in_column(stretched, rows, row, 1) is None                                                  # words of a stretched line
+
+
+def test_pages_are_read_only_from_the_pdf_of_the_record(tmp_path):
+    fitz = pytest.importorskip('fitz')
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((100, 200), 'Size 0.561***')
+    page.insert_text((300, 200), '(-2.98)')
+    page.set_rotation(90)
+    document.save(tmp_path / 'p.pdf')
+    source = {'path': 'p.pdf', 'sha256': X.sha(tmp_path / 'p.pdf')}
+    numbers = P.pages_of(tmp_path, {'source_inputs': {'pdf': source}})(1)
+    assert [n[0] for n in numbers] == ['0.561', '2.98'] and abs(numbers[0][1] - numbers[1][1]) < 2       # turned with the page
+    assert P.pages_of(tmp_path, {'source_inputs': {'pdf': source | {'sha256': 'x'}}}) is None
+    assert P.pages_of(tmp_path, {'source_inputs': {'pdf': source | {'path': 'q.pdf'}}}) is None

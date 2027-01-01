@@ -201,7 +201,7 @@ python3 scripts/review.py extended --papers ID ... # extended-sample replication
 
 | Step | What it does |
 |---|---|
-| `extraction` | Finds each recorded research-interest number, fixed effect, cluster, N and R² in the parsed paper, and checks that other variables appear in the table |
+| `extraction` | Finds each recorded research-interest number, fixed effect, cluster, N and R² in the parsed paper, and checks that other variables appear in the table. Where a table row has empty cells, it also checks on the PDF page that the value stands in its own column; this needs the PDF and PyMuPDF |
 | `run` | Reruns each analysis cell from the supplied `reg.dta` in `.local/reviews/runs/` and captures full-precision estimates. Packages without their data are compared from their stored tables |
 | `links` | Checks `output/reviews/links/`, which says which Stata term stands for each printed row. Draft missing links with [link-reported-results](skills/link-reported-results/SKILL.md) |
 | `compare` | Compares coefficients, standard errors, t, p, N, R², clustering and fixed effects |

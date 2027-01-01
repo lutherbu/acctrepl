@@ -26,7 +26,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from scripts import review_compare, review_execution, review_extended, review_extraction as extraction
+from scripts import review_compare, review_execution, review_extended, review_extraction as extraction, review_position
 
 OUT, RULES = Path('output/reviews'), Path('scripts/review_rules.json')
 PDF_CHECKS = Path('output/reviews/pdf_checks.json')
@@ -70,7 +70,13 @@ def _extract(job):
     record, reading, error = extraction.load(root, path)
     if error:
         return [{'paper_id': path.stem, 'role': 'model', 'check': 'reading', 'status': extraction.UNREADABLE, 'cause': error}]
-    return extraction.confirm(extraction.review(record, reading), checks, record) if reading else []
+    return extraction.confirm(extraction.review(record, reading, _places(root, record)), checks, record) if reading else []
+
+
+def _places(root, record):
+    """How to check a value's column on the PDF page; None without the PDF."""
+    pages = review_position.pages_of(root, record)
+    return pages and (lambda stream, placed, row: review_position.grade(stream, placed, row, pages))
 
 
 def step_extraction(root, papers, workers):
@@ -90,7 +96,7 @@ def one_record(root, path):
     record, reading, error = extraction.load(root, path)
     if error or not reading:
         raise SystemExit(error or 'the record has no models or no source_inputs.reading')
-    left = [r for r in extraction.review(record, reading) if r['status'] not in SETTLED and r['cause'] != extraction.IMAGE
+    left = [r for r in extraction.review(record, reading, _places(root, record)) if r['status'] not in SETTLED and r['cause'] != extraction.IMAGE
             and (r['role'] != 'other' or r['check'] == 'included')]
     for r in left:
         where = '/'.join(str(r[k]) for k in ('model_id', 'result_set_id', 'parameter_id') if r[k])
