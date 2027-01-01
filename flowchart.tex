@@ -101,8 +101,8 @@
   endbox/.style={box,rounded corners=2.2mm,fill=shade},
   question/.style={box,diamond,aspect=4.1,minimum width=53.3mm,
                    minimum height=13mm,font=\maintext\bfseries},
-  flow/.style={draw=lineink,line width=.62pt,
-               -{Stealth[length=1.8mm,width=1.5mm]}},
+  >={Stealth[length=1.8mm,width=1.5mm]},
+  flow/.style={draw=lineink,line width=.62pt,->},
   tag/.style={font=\smalltext\bfseries,fill=white,inner sep=1.3pt},
   branch/.style={font=\smalltext\bfseries,above=1mm},
   rule/.style={draw=black!45,line width=.4pt},
@@ -157,17 +157,17 @@
 \draw[flow] (author) -- (usable);
 \draw[flow] (usable.west) -- node[branch]{No} (scratch.east);
 
+% Preparation serves both routes and can also reveal a blocker.
+\node[box,minimum width=46mm,minimum height=15mm] (prep) at (88,138)
+  {\head{Data preparation}\\[1pt]
+   \subline{\WithPrep{} preparation records}};
 % Combine the two stopping points. Some papers stopped before there was
 % a preparation record, so classify by timing rather than inferred cause.
-\node[endbox,minimum width=46mm,minimum height=18mm] (stop) at (88,137)
+\node[endbox,minimum width=46mm,minimum height=23mm] (stop) at (88,162.5)
   {\head{\LateBlocked{} blocked}\\[2pt]
    \subline{\NoAttempt{} before a run}\\
    \subline{\RunBlocked{} during reproduction}};
-% Preparation serves both routes and can also reveal a blocker.
-\node[box,minimum width=46mm,minimum height=15mm] (prep) at (88,162.5)
-  {\head{Data preparation}\\[1pt]
-   \subline{\WithPrep{} preparation records}};
-\draw[flow] (prep.north) -- (stop.south);
+\draw[flow] (prep.south) -- (stop.north);
 \node[box,minimum width=60mm,minimum height=17mm] (repro) at (30,171)
   {\head{\Reproductions{} reproduction attempts}\\[1pt]
    \subline{\ReproWithoutPackage{} without a package, \Referred{} with one}\\
@@ -177,16 +177,11 @@
 \draw[flow] (scratch.south) -- (repro.north);
 \draw[flow] (usable.south) -- node[tag,right=1mm,pos=.13]{Yes} (exec.north);
 \foreach \x/\side in {30/west,146/east}{
-  \draw[flow] (\x,137) -- (stop.\side);
-  \fill[lineink] (\x,137) circle[radius=.54mm];
-  \draw[flow] (\x,157.5) -- (prep.\side |- \x,157.5);
-  \fill[lineink] (\x,157.5) circle[radius=.54mm];
+  \draw[flow,<->] (\x,138) -- (prep.\side);
+  \draw[flow] (\x,155) -- (stop.\side |- \x,155);
+  \fill[lineink] (\x,155) circle[radius=.54mm];
 }
-\draw[flow] (prep.west |- 0,167.5) -- (repro.east |- 0,167.5);
-\draw[flow] (prep.east |- 0,167.5) -- (exec.west |- 0,167.5);
-% The return from a blocked run crosses the preparation arrow without joining.
-\draw[flow,preaction={draw=white,line width=5pt,-}]
-  (53,162.5) |- (stop.west |- 0,143);
+\draw[flow] (repro.east) -- (stop.west |- repro.east);
 
 % A paper advances after at least one original-period baseline was estimated.
 \node[box,minimum width=95mm,minimum height=14mm] (original) at (88,193)
