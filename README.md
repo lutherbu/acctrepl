@@ -208,7 +208,7 @@ For packages with `route` set to `prepared_reconstruction` in `work_item.json`, 
 The code in `output/replications/packages/PAPER_ID/code/` is published as it ran in a private working folder. `replay_code` in the report names the accepted file that each one extends. Supply the inputs of the accepted reproduction, work in a private copy and check two paths first:
 
 - **Stata add-ons.** In most notebooks the `adopath` line counts folders up from the private working folder and does not resolve from `code/`. Point it to your own folder of add-ons, such as `output/reproductions/resources/ado/`.
-- **SEC indexes.** `build.sas` of W1264111865, W3022848728 and W3123833412 reads quarterly master indexes from `candidate_search/preparations/accepted/` beside the checkout, a folder that no longer exists. They are public files at `https://www.sec.gov/Archives/edgar/full-index/YEAR/QTR1/` to `QTR4/` (`master.idx`, `.gz` or `.zip`). Download the quarters named in the code and change the paths to your copies.
+- **SEC indexes.** `build.sas` of W1264111865, W3022848728 and W3123833412 reads quarterly master indexes from `candidate_search/preparations/accepted/` beside the checkout, a folder that no longer exists. They are public files at `https://www.sec.gov/Archives/edgar/full-index/YEAR/QTR1/` to `QTR4/` (`master.idx`, `.gz` or `.zip`). Download the quarters named in the code and change the paths to your copies. The SEC refuses scripts that don't declare a contact in the `User-Agent` header and allows at most 10 requests per second; see its [fair access policy](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data).
 
 ## Review the published numbers
 
