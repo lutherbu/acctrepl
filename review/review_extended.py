@@ -182,7 +182,7 @@ class ByAuthor(Extension):
         code = re.sub(r'(?m)^(?P<command>\s*(?:use|import\s+sas))\s+(?:"(?P<quoted>[^"]+)"|(?P<bare>[\w./$-]+))', from_job, code)
         code = re.sub(r'(?m)^(\s*save\s+)([\w-]+)\.dta\b', r'\1\2', code)          # stays in the review's own folder
         folders = {parent for m in re.finditer(r'"\$directory/([\w/]+)/[^/"]+"', code) for parent in reversed([Path(m[1]), *Path(m[1]).parents]) if str(parent) != '.'}
-        make = '\n'.join(f'capture mkdir "{f}"' for f in sorted(folders, key=lambda f: len(f.parts)))
+        make = '\n'.join(f'capture mkdir "{f}"' for f in sorted(folders))
         ado = self.root / execution.ADO
         return (f'* review_split {execution.sha(ado / "review_split.ado")[:16]}\nquietly adopath ++ "{execution.os.path.relpath(ado, place)}"\n'
                 f'{make}\n{code}')
