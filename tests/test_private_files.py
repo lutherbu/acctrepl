@@ -21,6 +21,14 @@ FOLDERS = {'archive', 'assessments', 'author_replays', 'deposit', 'evidence', 'e
            'preparations', 'publications', 'reports', 'reviews', 'runs'}
 
 
+def foreign(path):
+    """Whether a published file looks like an article page, a manual, a licensed listing or data."""
+    if re.search(r'/(source_pages|tmp|pdfs)/|^papers/(pdf|parsed|packages)/(?!\.gitkeep$)|/resources/catalog\.json$', path):
+        return True
+    return bool(re.search(r'\.(png|jpe?g|tiff?|gif|pdf|docx?|xlsx?|pptx?|zip|gz|7z|dta|sas7bdat|xpt|parquet|rds|rdata|sqlite|db)$', path, re.I)
+                and not re.match(r'flowchart\.pdf$|output/.*/(figures|results?)/', path))
+
+
 def unexpected(path, text):
     """Private files that a published file should not name."""
     found = {m.rstrip('.:/') for m in PRIVATE.findall(text)}
@@ -35,6 +43,23 @@ def test_no_published_file_depends_on_a_private_one():
     assert len(files) > 300                                        # the model records at least; an empty list would prove nothing
     found = {f: names[:3] for f in files if (names := unexpected(f, (ROOT / f).read_text(encoding='utf-8', errors='replace')))}
     assert not found
+
+
+def test_images_and_documents_are_our_own_results():
+    """Article pages, vendor manuals and data stay local. Our figures belong in figures/ or results/."""
+    listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    files = [f for f in listed.split('\0') if f and (ROOT / f).exists()]
+    assert 'flowchart.pdf' in files
+    assert not [f for f in files if foreign(f)]
+
+
+@pytest.mark.parametrize('path, blocked', [
+    ('output/reproductions/packages/P/attempt_02/audit/source_pages/table6-15.png', True), ('output/reproductions/packages/P/attempt_02/tmp/pdfs/paper_p12.PNG', True),
+    ('output/reproductions/packages/P/attempt_02/tmp/pdfs/crsp_stock_data.txt', True), ('papers/pdf/P.pdf', True), ('output/executions/packages/P/data/a.dta', True),
+    ('output/feasibility_reproduction/resources/catalog.json', True), ('output/reproductions/packages/P/attempt_02/figures/figure1.pdf', False),
+    ('output/replications/packages/P/results/outputs/a.pdf', False), ('output/reproductions/packages/P/attempt_02/tables/table1.csv', False)])
+def test_foreign_files_are_recognized(path, blocked):
+    assert foreign(path) == blocked
 
 
 @pytest.mark.parametrize('path, text, names', [
