@@ -2,6 +2,11 @@
 
 The accepted inventory has tests, not executable Stata cells. Explicitly bind a
 test to its accepted and extended code and table before granting a native stage.
+
+This is a record of how we ran and checked these studies on our own installation.
+Its paths, models and study rules are fixed on purpose. To rerun a study, use the
+code in output/replications/packages/PAPER_ID/code/ and the README section "Run
+the code of an extended sample".
 """
 from __future__ import annotations
 
